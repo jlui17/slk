@@ -51,7 +51,8 @@
 .notice.ask-preview { margin-top: var(--gap-block); }
 
 /* The forward picker: Jump's shade (jump.css) under its own class. */
-.forward-shade { position: fixed; inset: 0; z-index: 20; background: rgba(22, 17, 14, 0.6); }
+.forward-shade { position: fixed; inset: 0; z-index: 20; }
 .forward-shade[hidden] { display: none; }
+.forward-shade::before { background: rgba(22, 17, 14, 0.6); }
 .forward-shade .forward-what { flex: none; padding: 12px 16px 0; font: 500 12px/18px var(--label-face); color: var(--ink-muted); }
 .forward-shade .notice { flex: none; margin: 0 12px 12px; }

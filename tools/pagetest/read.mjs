@@ -160,9 +160,9 @@ check('narrowed so the thread takes the channel\'s place: at once, only the thre
 await size(1440, await js('innerHeight'));
 check('... widened again: at once, both', both(seen()), lastLook());
 
-// A shade over the columns (Jump, All keys) hides them: nobody reads
-// them through it, whatever is typed in it.
-for (const [what, open] of [['Jump', () => key('p', { ctrl: true })], ['All keys', () => key('?')]]) {
+// A shade over the columns (Jump, All keys, and All rules, which joins
+// the page as it first opens) hides them: nobody reads them through it.
+for (const [what, open] of [['Jump', () => key('p', { ctrl: true })], ['All keys', () => key('?')], ['All rules', () => tab.asReader('slk.foldall.open()')]]) {
   await open();
   check(`${what} open over the columns: nothing is seen`, seen() === '', lastLook());
   await key('d');

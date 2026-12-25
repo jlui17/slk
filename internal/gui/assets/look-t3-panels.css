@@ -12,7 +12,7 @@
 
 [data-look="t3"] {
   /* ---------- Shades: one grey for every panel ---------- */
-  .marks-shade, .people-shade, .forward-shade, .app-shade, .palette-shade { background: var(--shade); }
+  :is(.marks-shade, .people-shade, .forward-shade, .app-shade, .palette-shade)::before { background: var(--shade); }
   /* The list of actions marks its row as T3 Code's list of commands does:
      a 1px ring inside the fill, in the main colour. */
   .palette-shade .jump-row.at { box-shadow: inset 0 0 0 1px var(--primary); }

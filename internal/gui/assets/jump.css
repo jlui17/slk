@@ -2,8 +2,9 @@
    shade. A field, then the rows slk found: 38px each, with the list's
    shapes, dot and amber count. The keyboard's row has the selection's
    fill and the 3px bar. */
-.jump-shade, .marks-shade { position: fixed; inset: 0; z-index: 20; background: rgba(22, 17, 14, 0.6); }
+.jump-shade, .marks-shade { position: fixed; inset: 0; z-index: 20; }
 .jump-shade[hidden], .marks-shade[hidden] { display: none; }
+.jump-shade::before, .marks-shade::before { background: rgba(22, 17, 14, 0.6); }
 .jump-panel {
   position: absolute; top: 64px; left: 50%; transform: translateX(-50%);
   width: min(520px, calc(100% - 32px)); max-height: calc(100% - 96px);

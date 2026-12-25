@@ -27,7 +27,9 @@
   let sentAt = 0;
 
   // What covers the columns: the shades and the image viewer, made by
-  // scripts that load before and after this one.
+  // scripts that load before and after this one. All rules and a rule's
+  // dialog join the page as they first open, and are heard from then on.
+  const SHADES = '.jump-shade, .palette-shade, .marks-shade, .forward-shade, .people-shade, .app-shade, .allkeys, .viewer';
   let shades = [];
 
   // atNewest is whether stream shows its newest message: the bottom of
@@ -91,11 +93,36 @@
   // hidden or shown), which happens after this event.
   addEventListener('resize', () => requestAnimationFrame(report));
   // A shade opened or closed (All keys takes every key before this script
-  // hears it).
-  const shown = new MutationObserver(report);
+  // hears it). One that opens where a shade already stood (a row of the
+  // command palette that opens a dialog) comes whole: the fade of its
+  // dimming (its ::before, motion.css) is ended here, before a frame is
+  // drawn, so the page behind is never lighter than under a shade.
+  let shaded = false; // a shade stood when the shades last changed
+  const hear = (el) => shown.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+  const shown = new MutationObserver((changes) => {
+    let heard = false; // a shade or the frame changed, not only what else the body holds
+    for (const { type, target, addedNodes } of changes) {
+      const came = [...addedNodes].filter((el) => el.nodeType === 1 && el.matches(SHADES) && !shades.includes(el));
+      for (const el of came) {
+        shades.push(el);
+        hear(el);
+      }
+      if (type === 'childList' && !came.length) continue;
+      heard = true;
+      for (const el of type === 'childList' ? came : [target]) {
+        if (!shaded || el.hidden || !shades.includes(el)) continue;
+        void getComputedStyle(el, '::before').opacity; // its first style, from which its fade starts
+        for (const fade of el.getAnimations({ subtree: true })) if (fade instanceof CSSTransition && fade.effect.target === el) fade.finish();
+      }
+    }
+    if (!heard) return;
+    shaded = shades.some((el) => !el.hidden);
+    report();
+  });
   document.addEventListener('DOMContentLoaded', () => {
-    shades = [...document.querySelectorAll('.jump-shade, .palette-shade, .marks-shade, .forward-shade, .people-shade, .app-shade, .allkeys, .viewer')];
-    for (const el of shades) shown.observe(el, { attributes: true, attributeFilter: ['hidden'] });
+    shades = [...document.querySelectorAll(SHADES)];
+    shades.forEach(hear);
+    shown.observe(document.body, { childList: true });
     // P1.5: a narrow window shows the keyboard's column, named by the
     // frame's data-room (picker.js), which changes after a batch of parts.
     shown.observe(frameEl, { attributes: true, attributeFilter: ['data-room'] });

@@ -5,10 +5,17 @@
    frame (page.js, the still rule), and the end of a fade asks the click
    guard nothing (page.js hears a transition's end but for opacity's).
    Each is a transition, never an animation, so its end names what it
-   changed. --reveal is the time of what the pointer or the keyboard
-   brings out on a row, a message or a line. Every fade stands inside
-   the media query, so under reduced motion nothing here moves. */
+   changed. --reveal is the one time: of what the pointer or the keyboard
+   brings out on a row, a message or a line, and of the dimming of the
+   page under what a key raises. Every fade stands inside the media
+   query, so under reduced motion nothing here moves. */
 :root { --reveal: 120ms; --ease: ease-out; }
+
+/* The dimming of the page under what a key raises is its shade's
+   ::before: it fills the shade under the shade's panel, and each
+   shade's stylesheet gives its colour. It is apart from the panel so
+   that it alone fades (below). */
+:is(.jump-shade, .palette-shade, .marks-shade, .forward-shade, .people-shade, .app-shade, .allkeys)::before { content: ""; position: absolute; inset: 0; z-index: -1; }
 
 @media (prefers-reduced-motion: no-preference) {
   /* A sidebar row's buttons, and a group's (pinned.css): they stand in
@@ -37,6 +44,15 @@
      together. */
   [data-look="t3"] #session summary:is(:hover, :focus-visible) > .sp-chev,
   [data-look="t3"] #session details[open] > summary > .sp-chev { transition: opacity var(--reveal) var(--ease), transform 0.12s; }
+
+  /* What a key or a press raises over the page behind a shade (the
+     page's shades, as look.js lists them): the panel, its field with
+     the cursor and its rows are whole in the press's own frame, and
+     only the dimming of the page behind them fades in, and goes at
+     once. The picture viewer is its own ground, so it comes as a cut.
+     A menu hung on its button stays instant. */
+  :is(.jump-shade, .palette-shade, .marks-shade, .forward-shade, .people-shade, .app-shade, .allkeys)::before { transition: opacity var(--reveal) var(--ease); }
+  @starting-style { :is(.jump-shade, .palette-shade, .marks-shade, .forward-shade, .people-shade, .app-shade, .allkeys)::before { opacity: 0; } }
 }
 
 /* A fold's chevron turns in its fold's own stylesheet (pinned.css,

@@ -2,8 +2,9 @@
    of its own class, no taller than eleven rows, so its end shows over
    the key line in a short window too; palette.js cuts the list where
    its last row in view shows half. A row ends with its keys. */
-.palette-shade { position: fixed; inset: 0; z-index: 20; background: rgba(22, 17, 14, 0.6); }
+.palette-shade { position: fixed; inset: 0; z-index: 20; }
 .palette-shade[hidden] { display: none; }
+.palette-shade::before { background: rgba(22, 17, 14, 0.6); }
 .palette-shade .jump-panel { max-height: min(460px, calc(100% - 150px)); }
 /* In the slk look the panel starts under the list's "Jump to…" box,
    which a narrow window has it reach: its top edge cuts through no

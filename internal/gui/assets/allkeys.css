@@ -3,11 +3,12 @@
    search field stay at its top, over a line as Jump's field is, while
    the rows scroll under them, and the panel hangs from the shade's top,
    as Jump does: fewer rows make it shorter and move neither. */
-.allkeys { position: fixed; inset: 0; z-index: 20; background: rgba(22, 17, 14, 0.6); display: flex; align-items: flex-start; justify-content: center; padding: 24px; }
+.allkeys { position: fixed; inset: 0; z-index: 20; display: flex; align-items: flex-start; justify-content: center; padding: 24px; }
 /* It ends above the key line (32px), which draws over every shade: its
    last rows would sit under it. */
 .allkeys { padding-bottom: calc(24px + 32px); }
 .allkeys[hidden] { display: none; }
+.allkeys::before { background: rgba(22, 17, 14, 0.6); }
 .allkeys .panel {
   max-width: 760px; width: 100%; max-height: 100%; overflow-y: auto; box-sizing: border-box; padding: 0 28px 24px;
   background: var(--float); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4);

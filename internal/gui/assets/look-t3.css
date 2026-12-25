@@ -401,7 +401,7 @@
   .jump-to:hover { background: var(--sb-hover); color: var(--ink); }
 
   /* ---------- Over the page: Jump, All keys, the lists ---------- */
-  .jump-shade, .allkeys { background: var(--shade); }
+  :is(.jump-shade, .allkeys)::before { background: var(--shade); }
   .jump-panel {
     top: 84px; width: min(600px, calc(100% - 32px));
     background: var(--float); border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: var(--pop-shadow);

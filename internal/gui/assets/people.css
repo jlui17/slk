@@ -5,8 +5,9 @@
    value, then its buttons. The picker: the people picked as chips over
    Jump's field, Jump's rows with a tick on each one picked, and the Open
    button naming them. */
-.people-shade { position: fixed; inset: 0; z-index: 20; background: color-mix(in srgb, var(--ground) 70%, transparent); }
+.people-shade { position: fixed; inset: 0; z-index: 20; }
 .people-shade[hidden] { display: none; }
+.people-shade::before { background: color-mix(in srgb, var(--ground) 70%, transparent); }
 .people-shade .jump-panel { outline: 0; }
 .card-shade .jump-panel { width: min(420px, calc(100% - 32px)); overflow-y: auto; }
 

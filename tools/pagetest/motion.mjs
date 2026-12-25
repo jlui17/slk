@@ -3,7 +3,10 @@
 // a row, a message or a line of work fades in over 120 ms, opacity only,
 // in its place and taking a press from the first frame, and goes at once;
 // a bar slk draws again where a bar was shows whole, with no second fade
-// (a view's row has that row in views.mjs); the end of a fade asks the
+// (a view's row has that row in views.mjs); what a key raises over the
+// page behind a shade comes whole in the press's own frame, its panel in
+// place and its field with the cursor, and only the dimming of the page
+// behind it (the shade's ::before) fades in; the end of a fade asks the
 // click guard nothing; under reduced motion nothing eases; and no
 // stylesheet of the page eases a place or a size. Each fade is read from
 // the events of its own transition (what ran, of which property, for how
@@ -42,16 +45,22 @@ const page = await browser({ width: 1440, height: 900 });
 await page.open(s.url);
 const { js } = page;
 const REVEAL = 0.12; // s, motion.css's --reveal
+// The page's shades, as look.js lists them to hear one open.
+const SHADES = fs.readFileSync(path.join(assets, 'look.js'), 'utf8').match(/const SHADES = '([^']+)';/)[1];
 
 // hear starts a log of every transition and animation the page runs:
-// { type, of (the element's class), prop, s (its elapsedTime), and, as it
-// starts, the element's box and whether it takes a press }.
+// { type, of (the element's class), pseudo (the part of it that eased,
+// '::before' or ''), prop, s (its elapsedTime), and, as it starts, the
+// element's box, whether it takes a press, the box of what it holds
+// first (inner), the lesser strength of the two (whole), the strength
+// of its ::before (ground) and what has the cursor }.
 const hear = () => js(`(() => {
   window.__motion?.stop();
   const log = [];
   const on = (e) => {
     const r = e.target.getBoundingClientRect();
-    log.push({ type: e.type, of: e.target.getAttribute('class') || '', prop: e.propertyName || e.animationName, s: +e.elapsedTime.toFixed(3), box: [r.left, r.top, r.width, r.height].map(Math.round), press: getComputedStyle(e.target).pointerEvents });
+    const first = e.target.firstElementChild, i = first?.getBoundingClientRect(), a = document.activeElement;
+    log.push({ type: e.type, of: e.target.getAttribute('class') || '', pseudo: e.pseudoElement || '', prop: e.propertyName || e.animationName, s: +e.elapsedTime.toFixed(3), whole: Math.min(+getComputedStyle(e.target).opacity, first ? +getComputedStyle(first).opacity : 1), ground: +(+getComputedStyle(e.target, '::before').opacity).toFixed(3), box: [r.left, r.top, r.width, r.height].map(Math.round), press: getComputedStyle(e.target).pointerEvents, inner: i ? [i.left, i.top, i.width, i.height].map(Math.round) : null, cursor: a && a !== document.body ? a.tagName : '' });
   };
   const types = ['transitionrun', 'transitionend', 'transitioncancel', 'animationstart', 'animationend'];
   for (const t of types) addEventListener(t, on, true);
@@ -224,6 +233,80 @@ const MSG = '#thread article.msg:nth-of-type(3)';
   check('the pointer gone, the chevron is unseen in the next frame, with no fade out', !!at && gone.o === 0 && !leaving.length, { gone, leaving });
 }
 
+// ---------- what a key raises over the page, behind a shade ----------
+const RAISED = [
+  ['the command palette (Ctrl+K)', '.palette-shade', () => page.key('k', { ctrl: true }), 'INPUT'],
+  ['Jump (Ctrl+P)', '.jump-shade', () => page.key('p', { ctrl: true }), 'INPUT'],
+  ['All keys (?)', '.allkeys', () => page.key('?'), null],
+];
+// shadeOf reads a shade: o is the lesser strength of the shade and its
+// panel, own the colour the shade itself draws, dim and ground the
+// colour and the strength of its ::before.
+const NONE = 'rgba(0, 0, 0, 0)';
+const shadeOf = (sel) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}), i = e.firstElementChild.getBoundingClientRect(), g = getComputedStyle(e, '::before'); return { shown: !e.hidden && e.getClientRects().length > 0, o: Math.min(+getComputedStyle(e).opacity, +getComputedStyle(e.firstElementChild).opacity), own: getComputedStyle(e).backgroundColor, dim: g.backgroundColor, ground: +g.opacity, inner: [i.left, i.top, i.width, i.height].map(Math.round) }; })()`);
+for (const [name, sel, open, cursor] of RAISED) {
+  const cls = sel.slice(1);
+  await away();
+  await sleep(300);
+  await hear();
+  await open();
+  await until(async () => (await heard()).some((e) => e.type === 'transitionend' && e.of.includes(cls)), 1500);
+  const log = (await heard()).filter((e) => e.of.includes(cls));
+  const up = await shadeOf(sel);
+  check(`${name} comes whole in the press's own frame and only the dimming of the page behind it fades in: one transition, of the opacity of the shade's ::before, 120 ms long, and as it starts the shade and its panel are at full strength, the panel in its place${cursor ? ' and the cursor in its field' : ''}`,
+    up.shown && up.o === 1 && up.ground === 1 && log.length === 2 && log.every((e) => e.prop === 'opacity' && e.pseudo === '::before' && e.whole === 1) && log[0].type === 'transitionrun' && log[0].ground < 0.5 && log[1].type === 'transitionend' && log[1].s === REVEAL
+    && JSON.stringify(log[0].inner) === JSON.stringify(up.inner) && (!cursor || log[0].cursor === cursor), { up, log });
+  check(`${name}'s shade draws no colour of its own: the dimming is its ::before's`, up.own === NONE && up.dim !== NONE, { own: up.own, dim: up.dim });
+  await hear();
+  await page.key('Escape');
+  await frames();
+  const down = await js(`document.querySelector(${JSON.stringify(sel)}).hidden`);
+  const closing = (await heard()).filter((e) => e.of.includes(cls));
+  check(`${name} is gone in the frame after Esc, with no fade out`, down && !closing.length, { down, closing });
+}
+
+// ---------- a layer raised where a shade already stood ----------
+// A row of the command palette that opens a dialog: the palette goes
+// and the dialog comes in one task. The page behind is never lighter
+// than under a whole shade: in every frame from the press on a shade
+// stands, at full strength.
+{
+  // watch logs, each animation frame, the weakest shade standing: its
+  // own opacity, and that of the dimming it draws under its panel.
+  const watch = () => js(`(() => { const log = (window.__shade = []); const tick = () => { if (window.__shade !== log) return; const up = [...document.querySelectorAll(${JSON.stringify(SHADES)})].filter((e) => !e.hidden && e.getClientRects().length); log.push(up.length ? Math.min(...up.map((e) => Math.min(+getComputedStyle(e).opacity, getComputedStyle(e, '::before').content === 'none' ? 1 : +getComputedStyle(e, '::before').opacity))) : -1); requestAnimationFrame(tick); }; requestAnimationFrame(tick); return 0; })()`);
+  for (const [name, word, sel] of [['Settings', 'open settings', '.st-shade'], ['All keys', 'show all keys', '.allkeys']]) {
+    await away();
+    await page.key('k', { ctrl: true });
+    await page.eased();
+    for (const ch of word) await page.key(ch);
+    await until(() => js(`document.querySelectorAll('.palette-shade .jump-row:not([hidden])').length === 1`));
+    await watch();
+    await page.key('Enter');
+    const came = await until(() => js(`!document.querySelector(${JSON.stringify(sel)}).hidden`));
+    for (let i = 0; i < 4; i++) await frames();
+    const seen = await js('(() => { const v = window.__shade; window.__shade = null; return v; })()');
+    check(`${name}, opened from a row of the command palette, comes whole where the palette's shade stood: a shade stands at full strength in every frame from the press on, and the page behind is never lighter`, came && seen.length > 3 && seen.every((o) => o === 1), { came, seen: seen.slice(0, 12) });
+    for (let i = 0; i < 2 && !(await js(`document.querySelector(${JSON.stringify(sel)}).hidden`)); i++) await page.key('Escape');
+  }
+  // All rules and a rule's dialog join the page as they first open,
+  // after look.js listed the shades: each takes the place of a shade
+  // (Settings, All rules, the dialog) and is heard all the same.
+  await away();
+  await page.key(',');
+  await page.eased();
+  const steps = [];
+  for (const [name, act, sel] of [['All rules from Settings', () => page.asReader('slk.foldall.open()'), '.fa-shade'], ['a new rule\'s dialog from All rules (n)', () => page.key('n'), '.fd-shade'], ['All rules again from the dialog (Esc)', () => page.key('Escape'), '.fa-shade']]) {
+    await watch();
+    await act();
+    const came = await until(() => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && !e.hidden; })()`));
+    for (let i = 0; i < 4; i++) await frames();
+    const seen = await js('(() => { const v = window.__shade; window.__shade = null; return v; })()');
+    steps.push({ name, came, seen: seen.slice(0, 12) });
+  }
+  check('a shade that joins the page as it first opens comes whole where a shade stood: All rules from Settings, a rule\'s dialog from All rules and All rules again from the dialog each keep a shade at full strength in every frame from the press on', steps.every((x) => x.came && x.seen.length > 3 && x.seen.every((o) => o === 1)), steps);
+  for (let i = 0; i < 3 && (await js(`[...document.querySelectorAll(${JSON.stringify(SHADES)})].some((e) => !e.hidden)`)); i++) await page.key('Escape');
+}
+
 // ---------- pictures: a fade at a twentieth of its speed ----------
 {
   await away();
@@ -250,6 +333,16 @@ const MSG = '#thread article.msg:nth-of-type(3)';
     await sleep(wait);
     await page.shot(`motion-chev-${i}.png`, { fading: i < 3 });
   }
+  await away();
+  for (const [name, sel, open] of RAISED) {
+    await open();
+    for (const [i, wait] of [[0, 0], [1, 800], [2, 800], [3, 1200]]) {
+      await sleep(wait);
+      await page.shot(`motion-raised-${sel.replace(/\W/g, '')}-${i}.png`, { fading: i < 3 });
+    }
+    await page.key('Escape');
+    if (!(await js(`document.querySelector(${JSON.stringify(sel)}).hidden`))) throw new Error(name + ' did not close');
+  }
   await page.cdp('Animation.setPlaybackRate', { playbackRate: 1 });
   await away();
 }
@@ -274,21 +367,26 @@ const MSG = '#thread article.msg:nth-of-type(3)';
   await page.mouse(line[0], line[1], false);
   await frames();
   const chev = await js(`window.__line ? +getComputedStyle(window.__line.querySelector(':scope > .sp-chev')).opacity : -1`);
+  await away();
+  await RAISED[0][2]();
+  await frames();
+  const raised = await shadeOf(RAISED[0][1]);
+  await page.key('Escape');
   const log = await heard();
   // What eases outside motion.css has its own rule for reduced motion:
-  // no element of the page, and no divider's line, keeps a transition
-  // with a time, and nothing animates.
+  // no element of the page, no divider's line and no shade's dimming
+  // keeps a transition with a time, and nothing animates.
   const easing = await js(`(() => {
     const timed = (c) => c.transitionDuration.split(',').some((t) => parseFloat(t) > 0);
     const name = (e) => e.tagName.toLowerCase() + '.' + (e.getAttribute('class') || '');
     return {
-      transitions: [...new Set([...document.querySelectorAll('*')].filter((e) => timed(getComputedStyle(e)) || (e.matches('.rz') && timed(getComputedStyle(e, '::after')))).map(name))],
+      transitions: [...new Set([...document.querySelectorAll('*')].filter((e) => timed(getComputedStyle(e)) || (e.matches('.rz') && timed(getComputedStyle(e, '::after'))) || (e.matches(${JSON.stringify(SHADES)}) && timed(getComputedStyle(e, '::before')))).map(name))],
       animations: document.getAnimations().filter((a) => a.playState === 'running').map((a) => name(a.effect.target) + ' ' + (a.animationName || a.transitionProperty)),
       chevrons: document.querySelectorAll('.pn-ghead .chev, .pn-shead .chev, .lhead > svg.i, .ws-pick svg.i, #session .sp-chev').length,
     };
   })()`);
   check('under reduced motion no element keeps a transition with a time (a fold\'s chevron turns in one step), and nothing animates', easing.chevrons > 0 && !easing.transitions.length && !easing.animations.length, easing);
-  check('under reduced motion nothing fades: the row\'s buttons, the message\'s bar and the work line\'s chevron are whole in the first frame, and no transition runs', row.length === 3 && row.every((b) => b.o === 1 && b.press === 'auto') && bar === 1 && chev === 1 && log.length === 0, { row, bar, chev, log });
+  check('under reduced motion nothing fades: the row\'s buttons, the message\'s bar, the work line\'s chevron, the command palette and the dimming under it are whole in the first frame, and no transition runs', row.length === 3 && row.every((b) => b.o === 1 && b.press === 'auto') && bar === 1 && chev === 1 && raised.shown && raised.o === 1 && raised.ground === 1 && log.length === 0, { row, bar, chev, raised, log });
   await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 }
 
@@ -312,6 +410,17 @@ const MSG = '#thread article.msg:nth-of-type(3)';
   const fades = [...css.matchAll(/transition:\s*opacity/g)].length;
   const inQuery = css.slice(css.indexOf('@media (prefers-reduced-motion: no-preference)'), css.indexOf('@media (prefers-reduced-motion: reduce)'));
   check('motion.css fades by a transition, never an animation, every fade inside the query that reduced motion turns off', fades > 0 && fades === [...inQuery.matchAll(/transition:\s*opacity/g)].length && !/animation|@keyframes/.test(css), { fades });
+  // Every shade the page has (look.js lists them) but the picture
+  // viewer, which is its own ground and comes as a cut, dims the page by
+  // its ::before: motion.css names them all in the rule that draws it,
+  // the rule that fades it and its starting style. And no stylesheet,
+  // in either look, has a shade draw a colour itself.
+  const list = (text) => text.split(',').map((x) => x.trim()).sort();
+  const shades = list(SHADES).filter((x) => x !== '.viewer');
+  const raised = [...css.matchAll(/:is\(([^)]*shade[^)]*)\)::before\s*\{\s*(content: ""|transition: opacity|opacity: 0)/g)].map((m) => list(m[1]));
+  check('every shade of the page but the picture viewer dims the page by the one rule: motion.css names the shades look.js lists, in the rule that draws the dimming, the rule that fades it and its starting style', shades.length > 5 && raised.length === 3 && raised.every((r) => JSON.stringify(r) === JSON.stringify(shades)), { shades, raised });
+  const own = rules.filter(([, sel, body]) => /(?:^|;)\s*background(?:-color)?\s*:/.test(body) && sel.replace(/:is\([^()]*\)::before/g, '').split(',').some((x) => shades.includes(x.trim().split(/\s+/).pop()))).map(([f, sel]) => `${f}: ${sel}`);
+  check('no stylesheet, in either look, has a shade draw its colour itself: the colour is on its ::before', !own.length, own);
   // What a script may animate: two motions of the Claude Code panel,
   // each by its own section of docs/fork.md, and nothing else. Each
   // call of animate is read with what its keyframes change.

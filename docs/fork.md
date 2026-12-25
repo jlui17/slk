@@ -21000,10 +21000,16 @@ The rules:
   that is there already; the pressed fill under it comes in one frame,
   with no transition ("One sign for a press slk has not answered").
 - **What comes into view fades by opacity alone, and its rule is in
-  motion.css.** 120 ms, ease-out (`--reveal`) for what the pointer or the
-  keys bring out on a row, a message or a line. It comes in softly and
-  goes at once: a sidebar row's title takes the buttons' room back in the
-  frame they go.
+  motion.css.** One time, 120 ms, ease-out (`--reveal`): for what the
+  pointer or the keys bring out on a row, a message or a line, and for
+  the dimming of the page under what a key or a press raises. It comes
+  in softly and goes at once: a sidebar row's title takes the buttons'
+  room back in the frame they go, and a layer he closes is out of his
+  way in that frame.
+- **What a key or a press raises over the page arrives whole in the
+  press's frame.** Everything of it that takes a press is there at full
+  strength from that frame; only the dimming of the page behind it is
+  soft. The picture viewer is a cut: its ground is its shade.
 - **A fade is a transition, never an animation.** A transition's end
   names the property it changed, and the click guard, which measures
   after every transition that ends, skips the end of opacity's: nothing
@@ -21037,8 +21043,42 @@ reply grows in place"). No other script of the page animates anything,
 and `motion.mjs` holds that by what each call animates.
 
 What fades today: a sidebar row's buttons and a group's, the action bar
-of a message or of a view's row, and the chevron of a line of work in
-the Claude Code panel.
+of a message or of a view's row, the chevron of a line of work in the
+Claude Code panel, and the dimming of the page under what is raised
+behind a shade.
+
+What is raised behind a shade is whole in the frame of the press that
+raised it: the panel in its place, its field with the cursor and taking
+what he types, its rows taking a press. Only the dimming of the page
+behind it fades in, over the same 120 ms, and it goes at once. So it is
+for the command palette, Jump, All keys, Settings, the marks, Forward,
+a profile and New message, an app's form and its shortcuts, and the
+dialog of a Folded messages rule and All rules. The picture viewer
+comes as a cut: its ground is its shade, and nothing shows behind it to
+dim. The dimming is the shade's `::before`, under the panel: each
+shade's stylesheet gives its colour there, in both looks, and the shade
+itself draws none, so the dimming fades alone. motion.css names the
+page's shades as `internal/gui/assets/look.js` lists them, all but the
+viewer, and `motion.mjs` holds the two lists equal and that no
+stylesheet has a shade draw its colour itself, so a new shade joins the
+rule or fails there. What hangs on the thing that opened it (a menu,
+the emoji picker, the Claude Code panel's pickers) opens at once, as T3
+Code's menus do.
+
+A layer raised where a shade already stood comes with its dimming
+whole: a row of the command palette that opens Settings, All keys, a
+new message or the marks takes the palette away and raises the dialog in
+one task, and a dimming that faded from nothing would show the page
+undimmed for a frame between two shades. `look.js`, which hears each
+shade open and close, keeps whether a shade stood when they last
+changed, and ends the fade of the new shade's dimming before a frame is
+drawn, so the page behind is never lighter than under a shade. It
+starts no motion: it ends one. All rules and a rule's dialog join the
+page as they first open, after `look.js` listed the shades: it hears a
+shade that joins the page later too, so All rules from Settings, a
+rule's dialog from All rules and All rules again from the dialog come
+with their dimming whole, and each counts as covering the columns, as
+every shade does (nobody reads a thread through it).
 
 A bar fades once for each time the pointer or the keys come to its
 message. A bar that stays as it was is the same element: a reply
@@ -21070,12 +21110,17 @@ takes one style pass in `views.js`, as it is drawn.
 
 What was left instant on purpose, as T3 Code leaves it: hover and
 selected grounds, a thread opening, the Claude Code panel opening and
-closing, a fold opening, menus, a theme change. T3 Code fades its
+closing, a fold opening, menus, a theme change. T3 Code fades and
+scales its dialogs and its command palette over 150 to 200 ms; this
+page brings its own whole in the press's frame, fades only the dimming
+behind them, in 120 ms, and scales nothing. T3 Code fades its
 sidebar row's actions and its message bars (150 and 200 ms), as this
 page now does, and scales what it raises over the page from 0.98; this
 page scales nothing.
 
-Rejected: a fade out as the pointer leaves a sidebar row (the title's
+Rejected: the shade and its panel fading in as one (40 ms in, the
+panel's text stood half drawn over the page's text behind it); a fade
+out as the pointer leaves a sidebar row (the title's
 text would lie under the going buttons for its length); an animation
 with keyframes for the bar (its end names no property, so the click
 guard could not tell it from one that moved something); a delay before

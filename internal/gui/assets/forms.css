@@ -4,8 +4,9 @@
    as the main thing. Fields are the reply box's well; a field the app
    or slk's checks refused has its reason under it in amber beside a
    triangle. */
-.app-shade { position: fixed; inset: 0; z-index: 40; background: color-mix(in srgb, var(--well) 80%, transparent); }
+.app-shade { position: fixed; inset: 0; z-index: 40; }
 .app-shade[hidden] { display: none; }
+.app-shade::before { background: color-mix(in srgb, var(--well) 80%, transparent); }
 .form-panel {
   position: absolute; top: 48px; left: 50%; transform: translateX(-50%);
   width: min(560px, calc(100% - 32px)); max-height: calc(100% - 80px);
