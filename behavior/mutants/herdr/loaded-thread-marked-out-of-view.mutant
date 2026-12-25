@@ -4,5 +4,7 @@ kills: herdr/held-read-mark-goes-on-return | no read mark before the return for 
 file: internal/ui/reducer_threads_fork.go
 --- find
 if !a.PaneViewed() || !a.terminalFocused {
+latestTS := threadTS
 --- replace
 	if !a.terminalFocused {
+		latestTS := threadTS

@@ -3,7 +3,9 @@ kills: tui-apps/home-behind-stays-unread | a conversations.mark for the arrival 
 file: internal/ui/apphome.go
 --- find
 	a.view = ViewChannels
+	a.endUnreadHold(a.appHome.channelID, "") // the DM is entered: markunread_hold_fork.go
 	return a.markAppMessagesRead()
 --- replace
 	a.view = ViewChannels
+	a.endUnreadHold(a.appHome.channelID, "") // the DM is entered: markunread_hold_fork.go
 	return nil

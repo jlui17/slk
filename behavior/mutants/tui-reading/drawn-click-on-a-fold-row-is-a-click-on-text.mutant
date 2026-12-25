@@ -2,6 +2,6 @@ breaks: a click on a card's fold row or a plan's header no longer folds: it is a
 kills: tui-reading/click-on-a-fold-row-folds | the card open after a click on its fold row
 file: internal/ui/messages/attachmentfold_fork.go
 --- find
-if slices.Contains(e.AttachmentFoldRows, line-offsets[i]) {
+at := slices.IndexFunc(e.AttachmentFoldRows, func(r blockkit.FoldRow) bool { return r.Row == line-offsets[i] })
 --- replace
-		if false && slices.Contains(e.AttachmentFoldRows, line-offsets[i]) {
+		at := slices.IndexFunc(e.AttachmentFoldRows, func(r blockkit.FoldRow) bool { return false && r.Row == line-offsets[i] })

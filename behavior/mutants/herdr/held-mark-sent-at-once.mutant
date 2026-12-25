@@ -3,7 +3,9 @@ kills: herdr/held-read-mark-goes-on-return | the wait started again at the retur
 file: internal/ui/agentthread.go
 --- find
 if m.Viewed {
+a.dropMarksForHiddenPanes()
 return a.scheduleMarkFlush(), true
 --- replace
 		if m.Viewed {
+			a.dropMarksForHiddenPanes()
 			return a.flushPendingMarks(), true

@@ -3,7 +3,9 @@ kills: herdr/held-read-mark-goes-on-return | the held read marks of the conversa
 file: internal/ui/agentthread.go
 --- find
 if m.Viewed {
+a.dropMarksForHiddenPanes()
 return a.scheduleMarkFlush(), true
 --- replace
 		if false {
+			a.dropMarksForHiddenPanes()
 			return a.scheduleMarkFlush(), true

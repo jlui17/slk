@@ -2,6 +2,6 @@ breaks: z in the thread pane never opens the cursor's cards and plans
 kills: tui-reading/z-folds-the-selected-message | the parent's plan and long card open in the thread pane after z on the parent there
 file: internal/ui/thread/attachmentfold_fork.go
 --- find
-m.expandedAttachments[msg.TS] = !m.expandedAttachments[msg.TS]
+return messages.TurnFolds(m.expandedAttachments, *msg, entry.AttachmentFoldRows)
 --- replace
-	m.expandedAttachments[msg.TS] = false
+		return false && messages.TurnFolds(m.expandedAttachments, *msg, entry.AttachmentFoldRows)

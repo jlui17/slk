@@ -2,6 +2,9 @@ breaks: z in the thread pane opens the cursor's cards and plans and never closes
 kills: tui-reading/z-folds-the-selected-message | folded again in the thread pane after a second z on the parent there
 file: internal/ui/thread/attachmentfold_fork.go
 --- find
-m.expandedAttachments[msg.TS] = !m.expandedAttachments[msg.TS]
+return messages.TurnFolds(m.expandedAttachments, *msg, entry.AttachmentFoldRows)
 --- replace
-	m.expandedAttachments[msg.TS] = true
+		if m.expandedAttachments[msg.TS] {
+			return false
+		}
+		return messages.TurnFolds(m.expandedAttachments, *msg, entry.AttachmentFoldRows)
