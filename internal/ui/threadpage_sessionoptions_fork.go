@@ -337,6 +337,7 @@ func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice
 	// heard about from the claude host yet.
 	v.OptionsNext = !v.Running && !v.ComesBack && !v.Connecting
 	v.Choice = choice.String()
+	model := "" // the model the row shows, whose level the effort's row follows
 	for _, row := range []struct {
 		opt       claudesession.Option
 		noun, key string
@@ -344,6 +345,9 @@ func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice
 		shown := choice.Get(row.opt)
 		if v.Running && t.Options.Get(row.opt) != "" {
 			shown = t.Options.Get(row.opt)
+		}
+		if row.opt == claudesession.OptionModel {
+			model = shown
 		}
 		// Bypass permissions, chosen or running, has its warning beside it.
 		bypass := row.opt == claudesession.OptionMode && shown == claudesession.ModeBypass
@@ -355,11 +359,19 @@ func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice
 			r.Value = "not confirmed"
 		}
 		// The effort is in the model's button and menu, as in T3 Code:
-		// the button says it after the model unless it is Claude Code's own.
+		// the button says it after the model. With none named it says the
+		// level the row's model runs at then, once a session said it
+		// (level); while slk does not know it, the button names no level.
+		level := ""
 		if row.opt == claudesession.OptionEffort {
-			r.In, r.Said = string(claudesession.OptionModel), shown != claudesession.DefaultOptions.Effort
-			if r.Value == "not confirmed" {
+			level = models.EffortOf(model)
+			named := shown != claudesession.DefaultOptions.Effort
+			r.In, r.Said = string(claudesession.OptionModel), named || level != ""
+			switch {
+			case r.Value == "not confirmed":
 				r.Value, r.Said = "effort not confirmed", true
+			case !named && level != "":
+				r.Value = claudesession.LabelOf(row.opt, level)
 			}
 		}
 		// Fast mode is in the model's too, under its two lists: offered
@@ -388,23 +400,19 @@ func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice
 			v.Options = append(v.Options, r)
 			continue
 		}
-		for _, c := range claudesession.OptionChoices[row.opt] {
-			isBypass := row.opt == claudesession.OptionMode && c.Name == claudesession.ModeBypass
+		for _, c := range menuChoices(row.opt, models, level) { // threadpage_sessionmodels_fork.go
+			isBypass := row.opt == claudesession.OptionMode && c.name == claudesession.ModeBypass
 			// A running session is never changed to Bypass permissions: its
 			// menu lists it only when that is what runs, and then as chosen
 			// (the thread's kept choice never is it).
 			if isBypass && v.Running && !bypass {
 				continue
 			}
-			chosen := c.Name == choice.Get(row.opt)
+			chosen := c.name == choice.Get(row.opt) || (c.also != "" && c.also == choice.Get(row.opt))
 			if v.Running && bypass {
 				chosen = isBypass
 			}
-			label := c.Label
-			if row.opt == claudesession.OptionModel {
-				label = models.Label(c.Name)
-			}
-			r.Choices = append(r.Choices, gui.SessionOptionChoice{Name: c.Name, Label: label, Chosen: chosen, Warn: isBypass})
+			r.Choices = append(r.Choices, gui.SessionOptionChoice{Name: c.name, Label: c.label, Tag: c.tag, Chosen: chosen, Warn: isBypass})
 		}
 		v.Options = append(v.Options, r)
 	}

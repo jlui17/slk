@@ -15558,13 +15558,17 @@ keyboard's row kept in view (`reveal`). A list's heading stays in place
 over it (`position: sticky`). In the model's picker the speed's row
 keeps its height at the picker's foot and the two lists share the room
 over it, each scrolling on its own when it is longer than that: in a
-960x428 window the six efforts scroll and the five models, which fit, do
+960x400 window the five efforts scroll and the four models, which fit, do
 not move. As one scroller, the picker took the headings off its top and
 cut the switch through its middle at its edge. An edge of a list that
 hides rows says so: a small arrow on a band of the list's ground, ▴
 under the heading or ▾ at the foot (`sayMore` marks the edges,
 `session.css` draws them), and a row brought into view stops short of
-it. The band takes the pointer: a click on an arrow shows the next row
+it. The picker itself never scrolls, so it draws no arrow of its own: an
+arrow left marked on it by a menu that scrolled before it was a row of
+the picker's grid, which put the lists over the search field while
+`reveal` measured them, and the picker opened with the session's model
+under its list's foot. The band takes the pointer: a click on an arrow shows the next row
 it hides and chooses nothing (`showHidden`), so no row under an arrow is
 chosen by a pointer (drawn over the rows and letting clicks through, the
 arrow down of the mode's menu chose Bypass permissions, the row under
@@ -15607,9 +15611,10 @@ puts the cursor in the field. Text there leaves the models whose whole
 name holds every word typed, case aside (a name the row cuts is read
 whole), in their order, and the keyboard goes to the one he named
 (`landOn`): the first one left whose name starts with what he typed,
-else the first one left. "fable" lands on Fable 5.2, not on Default ·
-Fable 5.2 above it, so "fable", Enter sets the model he named; "5.5",
-which no name starts with, lands on Sonnet 5.5. A field emptied again
+else the first one left. "s" lands on Sonnet 5.5, not on Opus 5.6 above
+it, which holds an s too, so "s", Enter sets the model he named; "5.5",
+which no name starts with, lands on Sonnet 5.5. The word beside a name
+is read after it: "default" finds the model Default runs. A field emptied again
 puts the keyboard on the session's model, as the picker opens: nothing
 is named, and Enter must not set the first row. When slk takes the
 keyboard's row out of the list during a search the keyboard goes to a
@@ -15670,8 +15675,9 @@ worktree"). A session with no choice starts in `auto`, in the folder,
 as before.
 
 **The models' names.** The menu and the button name the model each
-alias means ("Opus 5.6", "Default · Fable 5.2"), and a running or stored
-session reads as the model it said it ran on. The names are Claude
+alias means ("Opus 5.6"; Default reads as the model it runs, "Fable
+5.2"), and a running or stored session reads as the model it said it ran
+on. The names are Claude
 Code's own: its answer to the `initialize` request the host sends every
 session lists each alias with the model id it stands for
 (`models[].value` and `resolvedModel`). The host keeps what the lists
@@ -15705,6 +15711,110 @@ Rejected: the newest list alone (a session on Default took Fable's name
 and its fast mode from the panel, and Default read "Opus 5.5" while its
 sessions ran Fable 5.2); never taking `default` from a list (Default
 would have no version and no fast mode until a session ran on it).
+
+**Default is a word beside a row, not a row.** Neither list has a row
+called Default: "Default" told him nothing of what a session would run.
+The model's list has one row per model, and the row of the model a
+session with none named runs says Default at its end, quiet
+(`claudesession.ModelList.Rows`, `.sp-otag`): with nothing chosen the
+check stands on that row and the chip says its name ("Fable 5.2"). That
+row sends `default`, not its alias, so the thread keeps following what
+Claude Code runs with none named (his own setting, which may change);
+a thread that kept the alias itself (`fable`) shows the same row
+checked. While Default's model is none of the aliases' it has a row of
+its own by the model's name, and while no session has said what Default
+runs (a new Mac) the row reads Default alone, since slk names no model
+it was not told. The effort's list is the same (`menuChoices`): the
+level the row's model runs at with none named says Default beside it,
+sends `default`, and is the checked one until he chooses another; the
+chip then says that level ("Opus 5.6 Medium"), where it named none.
+That row sends `default` for a session that runs too, and `default` is
+what slk keeps for the thread, so its later sessions start with no
+level named whatever the table said (a row that sent its own name
+there kept that name: nothing chosen, Low picked, then "Medium Default"
+picked, and every later session of the thread started with `--effort
+medium`). What claude is told is the claude host's to say
+(`set_option`): for a session started with no level named it clears the
+level, which is exact; for one started with a level, Claude Code would
+take that as the start's level again (he would press Medium and get
+High), so the host names the level the model runs at with none named,
+from what a session said of that model, else from its table.
+While slk does not know the level of the row's model (a model newer
+than the host's own table, below, that no session ran) the row Default
+stays and the chip names no level. The word is no
+part of the name: the chip never says it, the search reads it after the
+name, and it gives way before a name is cut, so a row too narrow for
+both has the name alone (`drawMenu`). The effort's column is never
+narrower than its longest level with the word and the check need (172
+px, where it went down to 130): at 1200 px wide "High" was cut to "H…"
+beside the word. The values sent are
+unchanged, the three checks of a name too.
+
+The level comes from Claude Code itself. No list of it says the level a
+model runs at with none named (its `models` rows say only which levels a
+model takes), and it is the model's own, his settings' (`effortLevel`)
+or his organization's, so no table could. A running session says it:
+the host asks `get_settings` and reads `applied` (the model and the
+effort the next message runs with, after all of those), at the start
+and after each change of the model or the effort that claude took, and
+only while the session has no level named, when the answer is the
+model's level with none named (`Session.ask_applied`; Claude Code
+2.1.358, read from two real processes); a level named before the answer
+comes is what the answer then says, so nothing is kept from it
+(`Session.applied`). The answer is his merged Claude Code settings
+(`effective`, `sources`), which can hold his environment's values: the
+host reads the one level from it and drops the line, which reaches no
+slk, no replay and no log (`Session.take`). It keeps the level by model id
+(`efforts.json` in its folder) and gives it beside each alias's model
+(`effort`, in `about`, the welcome and the `models` event); slk takes it
+only when it is one of its own level names (`ModelList.Checked`).
+
+Until a session says a model's level the host says the one in its own
+table (`SEED_EFFORTS` in `host.py`: Fable 5.2 high, Opus 5.6, Sonnet 5.5
+and Haiku 5.5 medium, Opus 5.5 high, as Claude Code 2.1.358 answered
+after `set_model` to each on his Mac). Without it every model he had not
+yet run kept a row Default with the check, the row he asked to be rid
+of, on every model at a fresh start. What a session says replaces the
+table's level for that model and is kept as before. **Limit:** the
+table is a reading of one Mac on one day. Where Claude Code, his
+settings or his organization give a model another level, the word
+Default stands beside the wrong level until the first session on that
+model with no level named. Before a start only the word is wrong: the
+row sends `default`, so the session runs at Claude Code's own level,
+and the host's answer moves the word. In one case the table's level is
+sent: he picks the Default level for a running session that started
+with a level named, on a model no session has said. That session then
+runs at the table's level, which may be stale; slk still keeps
+`default` for the thread, so no later session starts with it. A model
+in neither (newer than the table, never run) has no level, and its row
+Default stays; Default picked for a session started with a level then
+falls back to that start's level, and the panel says that level.
+Rejected: a claude started only to ask, at the host's start (it runs his
+session hooks, and is a process he did not ask for); the table alone,
+with nothing asked of a session (Fable 5.2 ran at High and Opus 5.6 at
+Medium on one Mac the same day, and his own setting moves both).
+
+**Default chosen while a session runs.** Claude Code's own `set_model`
+`default` runs the account's default model, which is not what a start
+with no `--model` runs where his settings name a model (Opus 5.5 against
+Fable 5.2, seen twice). The row says the second, so the host sends that
+(`Host.default_sends`): the model the row Default shows, in the words a
+session started with no model named said at its init
+(`default-runs-on.json`, an id and at most the context suffix,
+`RAN_MODEL_RE`; `set_model` takes both). Only the first init line of a
+new session started on Default says it (`Session.says_default`): the
+later ones name the model set, and a session that has run for days
+would say again at each turn what Default ran on when it started; a
+continued session keeps its conversation's model. That one line writes
+both records, the row's model (`models.json`) and the words to send
+(`Host.default_runs`), so they cannot part there. Where they still name
+different models (one file is older, or was written by a host from
+before the second), or no words are kept, the host sends the id of the
+row's model, so the row never says one model while the set sends
+another; it sends `default` only while no row says what Default is.
+**Limit:** the row's model can be a list's word that no session has
+confirmed (a Mac where no session started on Default yet), and that id
+is then sent where `default`, the account's default, went before.
 
 Rejected for the names: a table in slk's code (an alias moved from Opus 5.5 to 5.6
 with no new Claude Code release, and Claude Code's docs and its own

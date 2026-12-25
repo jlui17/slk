@@ -21,7 +21,10 @@
 # matches), stopped.json (each session a stop that was asked for ended,
 # by key, until a session starts for the key again: the next host names
 # them in its welcome), models.json (the model of each alias, as Claude
-# Code last said it to a session), host.log (lifecycle lines only, never message text).
+# Code last said it to a session), efforts.json (the level each model
+# runs at with none named, as a session's claude last said it),
+# default-runs-on.json (the model a session started with no model named
+# last said it runs on), host.log (lifecycle lines only, never message text).
 #
 # A connection is taken only from a process of the host's own user (the
 # socket's peer credentials) whose first line is {"secret": ...}, the
@@ -45,9 +48,10 @@
 #     interrupt {key}
 #     answer    {key, request_id, allow, text}   a permission ask still open
 #     set       {key, option, value}            one option of a running session
-#     about     {}                              answered {chrome: bool, models: {<alias>: {id, fast: bool}}}: what
-#                                               this Mac offers, and the model Claude Code last
-#                                               said each alias resolves to
+#     about     {}                              answered {chrome: bool, models: {<alias>: {id, fast: bool,
+#                                               effort}}}: what this Mac offers, the model Claude
+#                                               Code last said each alias resolves to, and the level
+#                                               that model runs at with none named, once one said it
 #     stop      {key}
 #     status    {}                              answered {protocol, code, pid, claude, clients (the slks
 #                                               attached), sessions: [{key, session_id, pid, since,
@@ -87,7 +91,8 @@
 #                                               words are not one); late after the set's wait
 #     {key, seq, option_waiting: {option}}      a set's wait ended with no answer: not confirmed
 #     {key, seq, option_refused: {option, error}}  a late answer that refused it
-#     {key, seq, models: {<alias>: {id}}}       the models claude listed to this session
+#     {key, seq, models: {<alias>: {id}}}       the models claude listed to this session, or the
+#                                               level one of them runs at with none named (as about's)
 #     {key, seq, n, line: <one JSON object claude wrote>}   no n on a stream_event line
 #     {key, seq, text: <a line claude wrote that is not a JSON object>}
 #     {key, seq, exit: {code, signal, by_stop, by_host, by_request, reason, stderr: [last lines], output_held}}
@@ -250,6 +255,19 @@ START_ONLY = {"mode": ("bypassPermissions",)}
 # a start that names a worktree slk made before lands in it again. Only
 # at the start: a running session stays where it is.
 WHERES = {"folder": False, "worktree": True}
+# The level each model runs at with no level named, as Claude Code 2.1.358
+# said it (get_settings' applied.effort after set_model, no message sent):
+# what the host says of a model until a session's claude says its level
+# (Host.runs_at), which then replaces this for that model and is kept. It
+# names the level beside which slk writes Default: a start with no level
+# named still sends no --effort, so a level here that Claude Code has
+# since changed mislabels that word until the first session on the
+# model. It is sent in one case only: Default chosen for a session that
+# started with a level named, on a model no session has said (set_option);
+# a stale level is then what that one session runs at. A model that is
+# not here and that no session has said has no level, and slk keeps its
+# row Default for it.
+SEED_EFFORTS = {"claude-fable-5-2": "high", "claude-opus-5-6": "medium", "claude-sonnet-5-5": "medium", "claude-haiku-5-5": "medium", "claude-opus-5-5": "high"}
 OPTIONS = {"model": MODELS, "effort": EFFORTS, "mode": MODES, "where": WHERES, "chrome": CHROMES, "fast": FASTS}
 DEFAULT_OPTIONS = {"model": "default", "effort": "default", "mode": "auto", "where": "folder", "chrome": "off", "fast": "off"}
 # The options set only when a session starts.
@@ -278,6 +296,10 @@ SAID_RE = re.compile(r"^[A-Za-z0-9._\[\]-]{1,80}$")
 # default says what default is: the model its init line names, when its
 # list has a row for it (Host.listed, Session.watch).
 MODEL_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,79}")
+# What a session's init line may name as the model it runs on, for the
+# host to send back in a set_model: an id, and after it at most Claude
+# Code's context suffix ("[1m]"). Nothing else reaches that request.
+RAN_MODEL_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,79}(\[[0-9a-z]{1,8}\])?")
 # How long a set waits for claude's answer.
 CONTROL_WAIT = 8.0
 
@@ -676,6 +698,15 @@ class Session:
         self.waiting = {}  # request_id -> the change (set_option's waiter) waiting for claude's answer
         self.changing = None  # the change in flight: one at a time
         self.listed_ids = {}  # the models its claude's list has a row for (listed_ids)
+        self.level = options.get("effort", "default")  # the effort in force: the start's, or the one set since
+        # A new session started with no model named: its first init line
+        # says what Default runs on (watch). The later ones do not: after
+        # a set they name the model set, and a session that has run for
+        # days would say again, at each turn, what Default ran on when it
+        # started. A resumed one keeps its conversation's model, so it
+        # says nothing of that (Host.start).
+        self.says_default = options.get("model") == "default"
+        self.applied_asks = set()  # the request ids of its get_settings (ask_applied)
 
     def prompt(self, text):
         self.in_turn = True
@@ -714,7 +745,26 @@ class Session:
                 return "one change at a time: the last one still waits for Claude Code's answer"
             waiter = {"option": option, "name": name, "done": threading.Event(), "answer": None, "late": False}
             self.changing = waiter
-        if not self.control(control_of(option, name), waiter):
+        request = control_of(option, name)
+        if option == "model" and name == "default":
+            # Claude Code's own set_model "default" runs the account's
+            # default model. A start with no --model runs what the reader's
+            # settings name, and that is what the panel calls Default: so
+            # the host sends the model the row Default shows
+            # (Host.default_sends).
+            request["model"] = self.host.default_sends()
+        if option == "effort" and name == "default" and self.options["effort"] != "default":
+            # Claude Code's null effortLevel falls back to the start's
+            # --effort, which is not the level the model runs at with none
+            # named, the one slk's row says Default beside. So for a
+            # session started with a level the host names the model's own
+            # (Host.level_of): what a session said, else the host's table,
+            # which can be stale, for this session only. With none known
+            # it sends the null, and says the start's level is in force.
+            own = self.host.level_of(self.options["model"])
+            if own is not None:
+                request, waiter["sent"] = control_of(option, own), own
+        if not self.control(request, waiter):
             with self.lock:
                 self.changing = None
             return "the session's input is closed"
@@ -745,16 +795,16 @@ class Session:
             # Claude Code's null effortLevel clears the change and falls
             # back to the start's --effort (the Agent SDK's applyFlagSettings).
             if option == "effort" and name == "default":
-                took = self.options["effort"]
+                took = waiter.get("sent") or self.options["effort"]
             given = resp.get("response")
             field = {"mode": "mode", "model": "model"}.get(option)
             if field and isinstance(given, dict) and isinstance(given.get(field), str) and SAID_RE.match(given[field]):
                 took = given[field]
             event = {"options": {option: took}, "names": {option: took if set_error(option, took) is None else name}}
             if option == "model":
-                # Its init lines name this model from here on, not what
-                # Default runs on (watch).
                 self.options = dict(self.options, model=name)
+            if option == "effort":
+                self.level = took
             if waiter["late"]:
                 event["late"] = {option: name}
             self.host.emit(self.key, event)
@@ -771,7 +821,12 @@ class Session:
         if not isinstance(obj, dict):
             self.host.emit(self.key, {"text": raw.decode("utf-8", "replace")})
             return
-        self.watch(obj)
+        if self.watch(obj):
+            # Claude's answer to the host's own question (ask_applied) is
+            # the reader's merged Claude Code settings, which can hold his
+            # environment's values: the host read the one level it asked
+            # for (applied), and the line reaches no slk and no replay.
+            return
         # A stream_event is a piece of a message claude is still writing:
         # it goes to the slks attached and is not kept. The message's
         # whole lines follow and are, so a long reply's hundreds of
@@ -779,13 +834,16 @@ class Session:
         self.host.emit(self.key, {"line": obj}, kept=obj.get("type") != "stream_event")
 
     def watch(self, obj):
+        """Reads claude's line for what the host itself keeps. True says
+        the line is the host's alone and goes no further (take)."""
         kind = obj.get("type")
         if kind == "result":
             self.in_turn = False
-        elif kind == "system" and obj.get("subtype") == "init" and self.options["model"] == "default":
+        elif kind == "system" and obj.get("subtype") == "init" and self.says_default:
+            self.says_default = False
             ran = model_id(obj.get("model"))
             if ran in self.listed_ids:
-                self.host.listed(self.key, {"default": {"id": ran, "fast": self.listed_ids[ran]}}, ran_default=True)
+                self.host.default_runs(self.key, obj.get("model"), {"id": ran, "fast": self.listed_ids[ran]})
         elif kind == "control_request":
             req = obj.get("request") if isinstance(obj.get("request"), dict) else {}
             rid = obj.get("request_id")
@@ -813,12 +871,54 @@ class Session:
                     self.changing = None
                 if waiter is not None:
                     self.took(waiter, resp)
+                asked = resp.get("request_id") in self.applied_asks if isinstance(resp.get("request_id"), str) else False
+                self.applied_asks.discard(resp.get("request_id") if asked else None)
+            if asked:
+                self.applied(resp)
+            elif waiter is not None and resp.get("subtype") == "success" and waiter["option"] in ("model", "effort"):
+                # Another model, or no level named again: what applies now.
+                self.ask_applied()
             # The answer to initialize is the one that lists models.
             models = resp["response"].get("models") if isinstance(resp.get("response"), dict) else None
             listed = listed_models(models)
             if resp.get("subtype") == "success" and listed:
                 self.listed_ids = listed_ids(models)
                 self.host.listed(self.key, listed)
+            return asked
+
+    def ask_applied(self):
+        """Asks claude what its next message runs with (get_settings'
+        applied: the model and the effort after the reader's settings, the
+        organization's and the model's own default), while no effort is
+        named: the level it answers is then the one this model runs at
+        with none named, which no list of Claude Code's says and no table
+        of the host's could (it differs by model, by setting and by
+        organization). Asked at the start and after each change of the
+        model or the effort; with a level named it is not asked, since the
+        answer would be that level."""
+        if self.level != "default":
+            return
+        with self.lock:
+            self.next_request += 1
+            rid = "slk-%d" % self.next_request
+            self.applied_asks.add(rid)
+        self.write({"type": "control_request", "request_id": rid, "request": {"subtype": "get_settings"}})
+
+    def applied(self, resp):
+        """Takes claude's answer to ask_applied: the model's id and a level
+        of the host's own table, or nothing (a Claude Code from before
+        applied answers without it). A level named since the question is
+        the one the answer says, not the model's own: then nothing is
+        kept."""
+        if self.level != "default":
+            return
+        given = resp.get("response") if resp.get("subtype") == "success" else None
+        said = given.get("applied") if isinstance(given, dict) else None
+        if not isinstance(said, dict):
+            return
+        model, level = model_id(said.get("model")), said.get("effort")
+        if model and isinstance(level, str) and level != "default" and level in EFFORTS:
+            self.host.runs_at(self.key, model, level)
 
     def take_stderr(self, raw):
         line = raw.decode("utf-8", "replace")
@@ -962,6 +1062,13 @@ class Host:
         self.asked = False  # the shutdown request asked this host to stop
         self.models_path = os.path.join(folder, "models.json")
         self.models = self.read_models()  # what its sessions' claudes said of the aliases (listed)
+        # The model a session started with no model named last said it runs
+        # on, as its init line said it (default_runs): what a set to
+        # Default sends a running session.
+        self.default_runs_path = os.path.join(folder, "default-runs-on.json")
+        self.default_runs_on = self.read_default_runs()
+        self.efforts_path = os.path.join(folder, "efforts.json")
+        self.efforts = self.read_efforts()  # model id -> the level it runs at with none named (runs_at)
         self.lock = threading.Lock()
         # send_lock keeps the events' order on every connection: each event
         # goes out in the order it was counted, and a welcome's replay goes
@@ -1050,7 +1157,7 @@ class Host:
                     sessions.append(entry)
                     replay += events
                 head = {"reply": req.get("id"), "ok": True, "protocol": PROTOCOL, "host_id": self.host_id, "code": CODE,
-                        "stale": stale(), "sessions": sessions, "models": self.models,
+                        "stale": stale(), "sessions": sessions, "models": self.models_said(),
                         "stopped": [{"key": k, "session_id": sid} for k, sid in sorted(self.stopped.items())]}
                 self.attach(client)
             # Out of the host's lock: a slow reader holds back only the sends.
@@ -1138,7 +1245,87 @@ class Host:
                     os.replace(tmp, self.models_path)
                 except OSError as e:
                     log("models.json not written:", e)
-        self.emit(key, {"models": models}, kept=False)
+        self.emit(key, {"models": self.models_said()}, kept=False)
+
+    def read_default_runs(self):
+        try:
+            with open(self.default_runs_path) as f:
+                kept = json.load(f)
+        except (OSError, ValueError):
+            return None
+        return kept if isinstance(kept, str) and RAN_MODEL_RE.fullmatch(kept) else None
+
+    def default_runs(self, key, model, row):
+        """Keeps what key's session, started with no model named, said it
+        runs on, when that is an id (with at most the context suffix):
+        the row Default shows (row, in models) and the words a set to
+        Default sends (default_runs_on), both from the one init line."""
+        if not isinstance(model, str) or not RAN_MODEL_RE.fullmatch(model):
+            return
+        self.listed(key, {"default": row}, ran_default=True)
+        with self.lock:
+            if self.default_runs_on == model:
+                return
+            self.default_runs_on = model
+            tmp = self.default_runs_path + ".tmp"
+            try:
+                with open(tmp, "w") as f:
+                    json.dump(model, f)
+                os.replace(tmp, self.default_runs_path)
+            except OSError as e:
+                log("default-runs-on.json not written:", e)
+
+    def default_sends(self):
+        """What a set to Default sends claude: the model the row Default
+        shows, in the words a session started with none named said it
+        (with its context suffix) when those name that model, else its
+        id; the word default while no row says what Default is. So the
+        row never names one model while the set sends another."""
+        shown, kept = (self.models.get("default") or {}).get("id"), self.default_runs_on
+        if kept and (shown is None or model_id(kept) == shown):
+            return kept
+        return shown or "default"
+
+    def level_of(self, alias):
+        """The level alias's model runs at with none named, as models_said
+        gives it to slk; None when neither a session nor the table says."""
+        return self.models_said().get(alias, {}).get("effort")
+
+    def read_efforts(self):
+        try:
+            with open(self.efforts_path) as f:
+                kept = json.load(f)
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(kept, dict):
+            return {}
+        return {m: l for m, l in kept.items() if model_id(m) == m and isinstance(l, str) and l != "default" and l in EFFORTS}
+
+    def models_said(self):
+        """The aliases as the host gives them to slk: what the lists said,
+        each with the level its model runs at with none named (effort):
+        what a session said (efforts), else the host's own table
+        (SEED_EFFORTS), else none. It takes no lock (a welcome names them
+        while holding the host's): each of the two is replaced whole,
+        never changed in place."""
+        models, efforts = self.models, {**SEED_EFFORTS, **self.efforts}
+        return {alias: dict(m, effort=efforts[m["id"]]) if m["id"] in efforts else m for alias, m in models.items()}
+
+    def runs_at(self, key, model, level):
+        """Keeps the level model runs at with none named, as key's claude
+        said it (Session.applied), and tells every slk when it is new."""
+        with self.lock:
+            if self.efforts.get(model) == level:
+                return
+            self.efforts = dict(self.efforts, **{model: level})
+            tmp = self.efforts_path + ".tmp"
+            try:
+                with open(tmp, "w") as f:
+                    json.dump(self.efforts, f)
+                os.replace(tmp, self.efforts_path)
+            except OSError as e:
+                log("efforts.json not written:", e)
+        self.emit(key, {"models": self.models_said()}, kept=False)
 
     def reap_children(self):
         """Ends the claude processes a host before this one left running (it
@@ -1322,6 +1509,7 @@ class Host:
             if len(self.sessions) >= MAX_SESSIONS:
                 return "%d sessions run already; stop one first." % MAX_SESSIONS
             s = Session(self, key, options, resume or sid)
+            s.says_default = s.says_default and resume is None
             self.sessions[key] = s
             self.buffers[key] = Buffer({"session_id": s.sid, "folder": folder, "worktree": worktree,
                                         "options": options, "started_at": int(s.since)})
@@ -1358,6 +1546,7 @@ class Host:
             threading.Thread(target=o.read, daemon=True).start()
         threading.Thread(target=s.wait, args=(out, err), daemon=True).start()
         s.control({"subtype": "initialize"})
+        s.ask_applied()
         # A resume with no message waits for the reader's prompt.
         if first is not None and s.prompt(first):
             self.emit(key, {"prompt": {"text": first}})
@@ -1425,7 +1614,7 @@ class Host:
         # about: what this Mac offers, which slk cannot see from docker.
         # status: what runs, for tools/claude-host.sh and a bridge.
         if op in ("about", "status"):
-            given = {"chrome": self.chrome_available(), "models": self.models} if op == "about" else self.status()
+            given = {"chrome": self.chrome_available(), "models": self.models_said()} if op == "about" else self.status()
             client.send((json.dumps(dict(given, reply=req.get("id"), ok=True), separators=(",", ":")) + "\n").encode())
             return
         if op == "shutdown":

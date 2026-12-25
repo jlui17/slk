@@ -435,8 +435,13 @@
   bottom: -4px; margin-top: calc(-1 * var(--sp-more)); padding-top: 4px;
   -webkit-mask-image: linear-gradient(to top, #000 65%, transparent); mask-image: linear-gradient(to top, #000 65%, transparent);
 }
-[data-look="t3"] .sp-menu[data-more~="above"]::before, [data-look="t3"] .sp-menu .sp-mc[data-more~="above"]::before { content: "▴"; }
-[data-look="t3"] .sp-menu[data-more~="below"]::after, [data-look="t3"] .sp-menu .sp-mc[data-more~="below"]::after { content: "▾"; }
+/* The model's picker never scrolls itself (its lists do), so it draws no
+   arrow of its own: one left marked on it from a menu that scrolled
+   before it was a row of the picker's grid, which put the lists over
+   the search field while session.js measured them to bring the chosen
+   row into view. */
+[data-look="t3"] .sp-menu:not(.sp-cols)[data-more~="above"]::before, [data-look="t3"] .sp-menu .sp-mc[data-more~="above"]::before { content: "▴"; }
+[data-look="t3"] .sp-menu:not(.sp-cols)[data-more~="below"]::after, [data-look="t3"] .sp-menu .sp-mc[data-more~="below"]::after { content: "▾"; }
 [data-look="t3"] .sp-menu .sp-oi {
   display: flex; align-items: center; gap: 9px; width: 100%; height: 32px; padding: 0 9px; border: 0; border-radius: 8px;
   background: none; cursor: pointer; text-align: left; font: 400 13.5px/20px var(--label-face); color: var(--ink-bold);
@@ -446,6 +451,15 @@
    so a choice moves no name. */
 [data-look="t3"] .sp-menu .sp-oi::after { content: ""; flex: none; width: 14px; margin-left: auto; text-align: right; color: var(--ink-name); }
 [data-look="t3"] .sp-menu .sp-oi[aria-checked="true"]::after { content: "✓"; }
+/* The word beside a name (Default, on the model and the level a session
+   with none named runs): quiet, at the row's end before the check's
+   place, as T3 Code's effort list says its default. It is no part of
+   the name, and gives way before the name is cut: a row too narrow for
+   both has the name alone (session.js, drawMenu). The effort's column
+   is wide enough for its longest level with the word (.sp-cols). */
+[data-look="t3"] .sp-menu .sp-otag { flex: none; margin-left: auto; font: 400 12px/18px var(--label-face); color: var(--ink-muted); white-space: nowrap; }
+[data-look="t3"] .sp-menu .sp-otag[hidden] { display: none; }
+[data-look="t3"] .sp-menu .sp-oi:has(.sp-otag:not([hidden]))::after { margin-left: 0; }
 /* A choice on its way to slk: its check is dim, as its chip is. */
 [data-look="t3"] .sp-menu .sp-oi[aria-busy]::after, [data-look="t3"] .sp-menu .sp-mc:nth-child(n+3) .sp-oi[aria-busy]::before { opacity: 0.64; }
 [data-look="t3"] .sp-menu .sp-oi:hover { background: var(--hover); }
@@ -491,7 +505,7 @@
 /* In a window too short for the picker whole, the speed's row keeps
    its height at the picker's foot and the two lists share the rest: a
    list longer than that scrolls on its own, the other stays as it is. */
-[data-look="t3"] .sp-menu.sp-cols { display: grid; grid-template-columns: minmax(0, 1fr) clamp(130px, 36.5%, 190px); grid-template-rows: minmax(0, 1fr) auto; width: 552px; padding: 0; overflow: hidden; }
+[data-look="t3"] .sp-menu.sp-cols { display: grid; grid-template-columns: minmax(0, 1fr) clamp(172px, 36.5%, 190px); grid-template-rows: minmax(0, 1fr) auto; width: 552px; padding: 0; overflow: hidden; }
 [data-look="t3"] .sp-menu.sp-cols[hidden] { display: none; }
 /* The picker's search field (session.js): the channel list's filter
    field (listfilter.css), across the picker's top, as T3 Code's picker

@@ -1760,9 +1760,13 @@
   const searching = () => searchable() && (typing() || !!searchField.value);
   const found = () => [...menu.querySelectorAll(`.sp-oi[data-option="${menuFor}"]:not([hidden])`)];
   // narrow leaves the picker's models the field's text finds: a name is
-  // read whole, as its row's title says it where the row cuts it.
+  // read whole, as its row's title says it where the row cuts it, with
+  // the word beside it after it ("default" finds the model Default runs).
   const typedWords = () => searchField.value.toLowerCase().split(/\s+/).filter(Boolean);
-  const nameOf = (row) => (wholeOf.get(row.querySelector('.sp-oil')) || row.textContent).toLowerCase();
+  const nameOf = (row) => {
+    const name = row.querySelector('.sp-oil');
+    return [wholeOf.get(name) || name?.textContent || '', row.querySelector('.sp-otag')?.textContent || ''].join(' ').trim().toLowerCase();
+  };
   function narrow() {
     if (!searchable()) return;
     const words = typedWords();
@@ -1776,8 +1780,8 @@
     noneFound.hidden = found().length > 0;
   }
   // landOn puts the keyboard on the model he named: the first one left
-  // whose name starts with what he typed ("fable" is Fable 5.2, not
-  // Default · Fable 5.2 above it), else the first one left; with nothing
+  // whose name starts with what he typed ("s" is Sonnet 5.5, not Opus
+  // 5.6 above it), else the first one left; with nothing
   // typed, the session's model, as the picker opens. The rows keep their
   // order.
   function landOn() {
@@ -1958,6 +1962,13 @@
     for (const l of menu.querySelectorAll('.sp-mc .sp-oi > .sp-oil')) {
       if (l.childElementCount) continue;
       if (!wholeOf.has(l)) wholeOf.set(l, l.textContent);
+      // The word beside the name gives way before the name is cut.
+      const tag = l.parentElement.querySelector('.sp-otag');
+      if (tag) {
+        l.textContent = wholeOf.get(l);
+        tag.hidden = false;
+        tag.hidden = l.scrollWidth > l.clientWidth;
+      }
       cutAtWord(l, wholeOf.get(l));
       if (l.textContent === wholeOf.get(l)) l.parentElement.removeAttribute('title');
       else l.parentElement.title = wholeOf.get(l);

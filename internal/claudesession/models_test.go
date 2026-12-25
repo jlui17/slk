@@ -40,11 +40,12 @@ func TestModelName(t *testing.T) {
 	}
 }
 
-// The rows read as the models Claude Code listed; Default says which it
-// means; an alias the list does not name, or names with an id of another
-// shape, reads as the alias alone, with no version.
+// The rows read as the models Claude Code listed; Default reads as the
+// model it runs, which is no name of its own; an alias the list does not
+// name, or names with an id of another shape, reads as the alias alone,
+// with no version.
 func TestModelList_LabelsOfTheAliases(t *testing.T) {
-	for alias, want := range map[string]string{"default": "Default · Fable 5.2", "opus": "Opus 5.6", "sonnet": "Sonnet 5.5", "haiku": "Haiku 5.5", "fable": "Fable 5.2"} {
+	for alias, want := range map[string]string{"default": "Fable 5.2", "opus": "Opus 5.6", "sonnet": "Sonnet 5.5", "haiku": "Haiku 5.5", "fable": "Fable 5.2"} {
 		if got := listed.Label(alias); got != want {
 			t.Errorf("%s reads %q, want %q", alias, got, want)
 		}
@@ -118,5 +119,58 @@ func TestModelList_OffersFast(t *testing.T) {
 	}
 	if (ModelList)(nil).OffersFast("fable") {
 		t.Error("with no list fable offers fast mode")
+	}
+}
+
+// One row per model. Default's is the row of the alias whose model it
+// runs, and sends "default"; a row of its own, by the model's name, when
+// that model is none of the aliases'; the word alone when it is not known.
+func TestModelList_Rows(t *testing.T) {
+	said := func(rows []ModelRow) string {
+		var out []string
+		for _, r := range rows {
+			s := r.Name + "=" + r.Label
+			if r.Default {
+				s += " (Default)"
+			}
+			if r.Also != "" {
+				s += " also " + r.Also
+			}
+			out = append(out, s)
+		}
+		return strings.Join(out, ", ")
+	}
+	for name, c := range map[string]struct {
+		l    ModelList
+		want string
+	}{
+		"Default runs an alias's model":   {listed, "opus=Opus 5.6, sonnet=Sonnet 5.5, haiku=Haiku 5.5, default=Fable 5.2 (Default) also fable"},
+		"Default runs a model of its own": {ModelList{"default": {ID: "claude-opus-5-5"}, "opus": {ID: "claude-opus-5-6"}}, "default=Opus 5.5 (Default), opus=Opus 5.6, sonnet=Sonnet, haiku=Haiku, fable=Fable"},
+		"the first alias of two":          {ModelList{"default": {ID: "claude-opus-5-6"}, "opus": {ID: "claude-opus-5-6"}, "fable": {ID: "claude-opus-5-6"}}, "default=Opus 5.6 (Default) also opus, sonnet=Sonnet, haiku=Haiku, fable=Fable · Opus 5.6"},
+		"an id of another shape":          {ModelList{"default": {ID: "codex-2.gpt-6"}, "opus": {ID: "claude-opus-5-6"}}, "default=Default, opus=Opus 5.6, sonnet=Sonnet, haiku=Haiku, fable=Fable"},
+		"no list":                         {nil, "default=Default, opus=Opus, sonnet=Sonnet, haiku=Haiku, fable=Fable"},
+	} {
+		if got := said(c.l.Rows()); got != c.want {
+			t.Errorf("%s:\n got  %s\n want %s", name, got, c.want)
+		}
+	}
+}
+
+// The level a model runs at with none named is the one the host said of
+// its alias, or of the alias whose model a session said it runs on; only
+// a level slk offers is one, and "default" is none.
+func TestModelList_EffortOf(t *testing.T) {
+	l := ModelList{"default": {ID: "claude-fable-5-2", Effort: "high"}, "opus": {ID: "claude-opus-5-6", Effort: "medium"}, "sonnet": {ID: "claude-sonnet-5-5"},
+		"haiku": {ID: "claude-haiku-5-5", Effort: "default"}, "fable": {ID: "claude-fable-5-2", Effort: "<b>max</b>"}}.Checked()
+	for model, want := range map[string]string{
+		"default": "high", "opus": "medium", "sonnet": "", "haiku": "", "fable": "",
+		"claude-opus-5-6": "medium", "claude-opus-5-6[1m]": "medium", "claude-fable-5-2": "high", "claude-opus-5-5": "", "": "",
+	} {
+		if got := l.EffortOf(model); got != want {
+			t.Errorf("EffortOf(%q) = %q, want %q", model, got, want)
+		}
+	}
+	if got := (ModelList)(nil).EffortOf("opus"); got != "" {
+		t.Errorf("with no list: %q", got)
 	}
 }

@@ -57,6 +57,16 @@
 # and the default here), else "off". It takes --chrome or
 # --no-chrome: with --chrome its init lists the claude-in-chrome server
 # and a tool of it, unless FAKE_CHROME_ABSENT=1.
+# With FAKE_LEVELS=<a JSON object, model id to level> it answers
+# get_settings as Claude Code 2.1.358 does, with applied.model (the id it
+# runs on) and applied.effort: the level named (--effort, or effortLevel
+# while it runs), else that model's in FAKE_LEVELS. Without it, it names
+# no applied values, as a Claude Code from before them. The answer holds
+# the reader's settings too (effective, sources), here an environment
+# value, SETTINGS_SECRET. FAKE_SETTINGS_ANSWER_AFTER=<s> makes it answer
+# that late, with what it runs with then. A set_model to
+# "default" runs the list's default row, as the real one runs the
+# account's default: not the model FAKE_RUNS named at its start.
 #
 # --session-id <id> names its conversation, --resume <id> continues one.
 # Only with CLAUDE_CONFIG_DIR set (never in the reader's ~/.claude) it
@@ -131,6 +141,7 @@ opts = {"model": None, "effort": None, "mode": None, "chrome": None, "fast": Fal
 PIECES = (12, 4, 7, 5, 17, 14, 14, 4, 3, 10, 1, 6, 5, 19, 17, 10, 12, 12)
 HOST_SETTINGS = {"deniedMcpServers": [{"serverName": "claude.ai Slack"}]}
 start_effort = [None]  # --effort, which a null effortLevel falls back to
+SETTINGS_SECRET = "fake-settings-secret"  # a value of the settings get_settings answers with
 init_model = [os.environ.get("FAKE_RUNS")]  # the model id its init line names, when given
 inbox = queue.Queue()
 out_lock = threading.Lock()
@@ -282,7 +293,13 @@ def control(m):
             return control_error(rid, "fake: %s is not available here" % model)
         opts["model"] = None if model == "default" else model
         if init_model[0]:
-            init_model[0] = next((m["resolvedModel"] for m in MODELS if m["value"] == model), init_model[0])
+            # An alias runs the model the list resolves it to; an id of the
+            # list, with or without a context suffix, runs as it was given.
+            row = next((m for m in MODELS if m["value"] == model), None)
+            if row is not None:
+                init_model[0] = row["resolvedModel"]
+            elif any(m["resolvedModel"] == re.sub(r"\[[^\]]*\]$", "", model) for m in MODELS):
+                init_model[0] = model
         return control_ok(rid, {"model": "fake-" + (opts["model"] or "model")})
     if sub == "apply_flag_settings":
         settings = req.get("settings")
@@ -293,7 +310,26 @@ def control(m):
             return control_error(rid, "apply_flag_settings: unrecognized effortLevel")
         opts["effort"] = start_effort[0] if level is None else level
         return control_ok(rid)
+    if sub == "get_settings" and os.environ.get("FAKE_LEVELS"):
+        def answer():
+            runs = runs_id()
+            kept = {"env": {"FAKE_TOKEN": SETTINGS_SECRET}}
+            control_ok(rid, {"effective": kept, "sources": [{"source": "userSettings", "settings": kept}], "applied": {
+                "model": runs, "effort": opts["effort"] or json.loads(os.environ["FAKE_LEVELS"]).get(runs)}})
+        late = float(os.environ.get("FAKE_SETTINGS_ANSWER_AFTER", "0"))
+        if late:
+            threading.Timer(late, answer).start()
+            return None
+        return answer()
     control_ok(rid)
+
+
+def runs_id():
+    """The id of the model it runs on, as get_settings' applied names it."""
+    if init_model[0]:
+        return init_model[0]
+    name = opts["model"] or "default"
+    return next((m["resolvedModel"] for m in MODELS if m["value"] == name), name)
 
 
 def ask_permission(tid, name, inp):

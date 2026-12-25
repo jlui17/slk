@@ -637,6 +637,29 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 			defer func() { fixtureModels = named }()
 			return build(nil)
 		}(),
+		// No effort named: the check is on the level the row's model runs
+		// at then, and the chip says it. On a model the claude host has no
+		// level for (one newer than its own table, which no session ran
+		// with no level named: Haiku 6.1 here), the row Default stays and
+		// the chip names no level.
+		"effort-none-named": func() sessionPageFixture {
+			defer func(was claudesession.Options) { fixtureChoice = was }(fixtureChoice)
+			fixtureChoice.Effort = "default"
+			return build(nil)
+		}(),
+		"effort-not-known": func() sessionPageFixture {
+			defer func(was claudesession.Options) { fixtureChoice = was }(fixtureChoice)
+			fixtureChoice.Model, fixtureChoice.Effort = "haiku", "default"
+			defer func(was claudesession.ModelList) { fixtureModels = was }(fixtureModels)
+			newer := claudesession.ModelList{"haiku": {ID: "claude-haiku-6-1"}}
+			for alias, m := range fixtureModels {
+				if alias != "haiku" {
+					newer[alias] = m
+				}
+			}
+			fixtureModels = newer
+			return build(nil)
+		}(),
 		// A session whose claude names a model of Claude Code's own.
 		"named": build(onModel(replayed(t, "plain", open, 10), open, "claude-opus-5-6")),
 		// Fast mode: a model Claude Code lists with it, at standard speed
@@ -787,11 +810,14 @@ var fixtureChrome = true
 // "chrome-checking" state draws the row before it has.
 var fixtureChromeKnown = true
 
-// fixtureModels is the models Claude Code listed in the fixtures; the
-// "unnamed" state draws a panel before any session listed them.
+// fixtureModels is the models Claude Code listed in the fixtures, each
+// with the level the claude host says it runs at with none named, but
+// Haiku, which has none here; the "effort-not-known" state draws a model
+// newer than the host's own table of levels, and the "unnamed" state a
+// panel before any session listed the models.
 var fixtureModels = claudesession.ModelList{
-	"default": {ID: "claude-fable-5-2", Fast: true}, "opus": {ID: "claude-opus-5-6"}, "sonnet": {ID: "claude-sonnet-5-5"},
-	"haiku": {ID: "claude-haiku-5-5"}, "fable": {ID: "claude-fable-5-2", Fast: true},
+	"default": {ID: "claude-fable-5-2", Fast: true, Effort: "high"}, "opus": {ID: "claude-opus-5-6", Effort: "medium"}, "sonnet": {ID: "claude-sonnet-5-5", Effort: "medium"},
+	"haiku": {ID: "claude-haiku-5-5"}, "fable": {ID: "claude-fable-5-2", Fast: true, Effort: "high"},
 }
 
 // fixtureNote is the line the options row says in the "fast-went-off"
@@ -855,16 +881,23 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 		"nochrome":             {`<span class="sp-on">Chrome</span> <b>Not available on this Mac</b></button>`, `data-fixed="true"`},
 		"worktree":             {`<b>Worktree slack-`, `data-fixed="true"`, `.claude/worktrees/slack-`},
 		"options":              {`title="Model and effort (m)" aria-label="Model: `, `<b>Sonnet 5.5</b> <span class="sp-also" data-option="effort">Low</span>`, `data-option="model" data-value="sonnet" aria-checked="true"`, `data-option="effort" data-value="low" aria-checked="true"`, `data-option="mode" data-value="acceptEdits" aria-checked="true"`, `<div class="sp-optmenu" data-option="effort" data-in="model" aria-label="Effort" hidden>`, `aria-label="Mode: Accept edits"`},
-		"named":                {`<b>Opus 5.6</b>`, `<span class="sp-oil">Default · Fable 5.2</span>`, `<span class="sp-oil">Sonnet 5.5</span>`, `<span class="sp-oil">Haiku 5.5</span>`, `<span class="sp-oil">Fable 5.2</span>`},
+		// One row per model: Default is the word beside the model it runs.
+		"named": {`<b>Opus 5.6</b>`, `data-option="model" data-value="default" aria-checked="false"><span class="sp-oil">Fable 5.2</span><span class="sp-otag">Default</span></button>`, `<span class="sp-oil">Sonnet 5.5</span>`, `<span class="sp-oil">Haiku 5.5</span>`, `data-option="model" data-value="opus" aria-checked="true"><span class="sp-oil">Opus 5.6</span></button>`},
+		// The effort's: with none named the check is on the level the
+		// model runs at then, and the chip says it; for a model whose
+		// level no session said, the row Default stays and the chip names
+		// no level.
+		"effort-none-named":    {`data-choice="opus/default/auto/folder/on"`, `<b>Opus 5.6</b> <span class="sp-also" data-option="effort">Medium</span>` + opensHTML + `</button>`, `aria-label="Effort" hidden><button type="button" class="sp-oi" role="menuitemradio" data-option="effort" data-value="low" aria-checked="false">`, `data-option="effort" data-value="default" aria-checked="true"><span class="sp-oil">Medium</span><span class="sp-otag">Default</span></button>`, `data-option="effort" data-value="high" aria-checked="false"`},
+		"effort-not-known":     {`data-choice="haiku/default/auto/folder/on"`, `<b>Haiku 6.1</b>` + opensHTML + `</button>`, `data-option="effort" data-value="default" aria-checked="true"><span class="sp-oil">Default</span></button>`, `data-option="effort" data-value="medium" aria-checked="false"`},
 		"unnamed":              {`<b>Opus</b>`, `<span class="sp-oil">Default</span>`, `<span class="sp-oil">Sonnet</span>`, `<span class="sp-oil">Haiku</span>`, `<span class="sp-oil">Fable</span>`},
 		"fast-off":             {`data-choice="fable/high/auto/folder/on"`, `title="Model, effort and speed (m)" aria-label="Model: `, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span>` + opensHTML + `</button>`, `<div class="sp-optmenu" data-option="fast" data-in="model" aria-label="Speed" hidden>`, `data-option="fast" data-value="off" aria-checked="true"><span class="sp-oil"><span class="sp-ois"></span>Standard</span>`, `Faster answers, at a higher price.`},
 		"fast-on":              {`data-choice="fable/high/auto/folder/on/fast"`, `<span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast"><svg class="i" viewBox="0 0 16 16" aria-hidden="true">`, `</svg>Fast</span>` + opensHTML + `</button>`, `data-option="fast" data-value="on" aria-checked="true"`},
-		"fast-running":         {`title="Model and effort (m)" aria-label="Model: `, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, `</svg>Fast</span>` + opensHTML + `</button>`, `data-option="model" data-value="fable" aria-checked="true"`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"><svg`, `</svg></span>Fast</span><span class="sp-fix">set at start</span></p>`},
+		"fast-running":         {`title="Model and effort (m)" aria-label="Model: `, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, `</svg>Fast</span>` + opensHTML + `</button>`, `data-option="model" data-value="default" aria-checked="true"><span class="sp-oil">Fable 5.2</span><span class="sp-otag">Default</span>`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"><svg`, `</svg></span>Fast</span><span class="sp-fix">set at start</span></p>`},
 		"fast-paused":          {`</svg>Fast paused</span>` + opensHTML + `</button>`, `</svg></span>Fast paused</span><span class="sp-fix">set at start</span></p>`},
 		"fast-unavailable":     {`</svg>Fast unavailable</span>` + opensHTML + `</button>`, `</svg></span>Fast unavailable</span><span class="sp-fix">set at start</span><span class="sp-oin">Claude Code did not turn it on.</span></p>`},
 		"fast-pending":         {`</svg>Fast pending</span>` + opensHTML + `</button>`, `</svg></span>Fast pending</span><span class="sp-fix">set at start</span><span class="sp-oin">Claude Code has not confirmed it yet.</span></p>`},
 		"fast-standard":        {`<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span>` + opensHTML + `</button>`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"></span>Standard</span><span class="sp-fix">set at start</span></p>`},
-		"default-model":        {`data-choice="default/high/auto/folder/on"`, `<b>Default · Fable 5.2</b>`, `data-option="model" data-value="default" aria-checked="true"`, `data-option="fast" data-value="off" aria-checked="true"`},
+		"default-model":        {`data-choice="default/high/auto/folder/on"`, `<b>Fable 5.2</b>`, `data-option="model" data-value="default" aria-checked="true"`, `data-option="fast" data-value="off" aria-checked="true"`},
 		"fast-went-off":        {`<span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span>`, `title="Model and effort (m)"`},
 		"fast-went-off-bypass": {`<span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span>`, `<div class="sp-press"><span class="sp-warn">`, bypassMarkHTML},
 		// Bypass permissions: chosen before Start and running, each with its

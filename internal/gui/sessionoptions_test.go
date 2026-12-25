@@ -78,6 +78,32 @@ func TestSessionOptionsHTML_ChromeSaysWhatOnDoes(t *testing.T) {
 	}
 }
 
+// A choice's tag (Default, on the model and the level a session with none
+// named runs) is beside its name, not in it: the name's element holds the
+// name alone, which is what the chip shows of a choice and what the
+// picker's search reads. A choice with none has no tag element.
+func TestSessionOptionsHTML_ATagIsBesideTheName(t *testing.T) {
+	model := SessionOptionRow{Option: "model", Noun: "Model", Key: "m", Value: "Opus 5.6", Choices: []SessionOptionChoice{
+		{Name: "opus", Label: "Opus 5.6", Chosen: true}, {Name: "default", Label: "Fable 5.2", Tag: "Default"}}}
+	effort := SessionOptionRow{Option: "effort", Noun: "Effort", In: "model", Said: true, Value: "Medium", Choices: []SessionOptionChoice{
+		{Name: "low", Label: "Low"}, {Name: "default", Label: "Medium", Tag: "<Default>", Chosen: true}}}
+	got := sessionOptionsHTML(SessionPanel{Options: []SessionOptionRow{model, effort}})
+	for _, w := range []string{
+		`data-option="model" data-value="opus" aria-checked="true"><span class="sp-oil">Opus 5.6</span></button>`,
+		`data-option="model" data-value="default" aria-checked="false"><span class="sp-oil">Fable 5.2</span><span class="sp-otag">Default</span></button>`,
+		`data-option="effort" data-value="low" aria-checked="false"><span class="sp-oil">Low</span></button>`,
+		`data-option="effort" data-value="default" aria-checked="true"><span class="sp-oil">Medium</span><span class="sp-otag">&lt;Default&gt;</span></button>`,
+		`<b>Opus 5.6</b> <span class="sp-also" data-option="effort">Medium</span>`,
+	} {
+		if !strings.Contains(got, w) {
+			t.Errorf("no %s in\n%s", w, got)
+		}
+	}
+	if n := strings.Count(got, `class="sp-otag"`); n != 2 {
+		t.Errorf("%d tags, want 2", n)
+	}
+}
+
 // Fast mode is in the model's chip and menu: the title names it, the
 // chip says "Fast" with its bolt only when it is on, the menu's list
 // says what it costs in a line of its own after its two choices, and a

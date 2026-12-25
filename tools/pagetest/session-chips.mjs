@@ -438,9 +438,9 @@ const shortPicker = () => js(`(() => { const m = document.querySelector('.sp-men
   const under = Math.max(...[...m.querySelectorAll('.sp-mc:nth-of-type(-n+2) .sp-ml')].map((h) => h.getBoundingClientRect().bottom));
   return { inWindow: r.top >= 0 && r.bottom <= innerHeight && m.scrollHeight <= m.clientHeight + 1, speed: sp.top >= r.top - 0.5 && Math.abs(r.bottom - sp.bottom) <= 1.5 ? 'whole at the foot' : 'cut or not at the foot',
     at: at.dataset.option + ' ' + at.dataset.value + (a.top >= under - 0.5 && a.bottom <= sp.top + 0.5 ? ' whole' : ' cut'), model: lists[0], effort: lists[1] }; })()`);
-// 960x428: under the search field the six efforts are too many for the
-// room and the five models fit.
-await page.size(960, 428);
+// 960x400: under the search field the five efforts are too many for the
+// room and the four models fit.
+await page.size(960, 400);
 await prestartOf('fast-on');
 await page.key('m');
 await until(menuOpen);
@@ -452,8 +452,8 @@ shortAt.push(await shortPicker());
 await page.key('j');
 shortAt.push(await shortPicker());
 await page.shot('session-chips-picker-short-window.png');
-check('the model\'s picker in a 960x428 window is whole in it, the speed\'s row whole at its foot all the while: the keyboard\'s row is whole between the headings and it on the model list\'s last row, on the effort list\'s last and, round to its first, on its first',
-  shortAt.map((x) => `${x.inWindow} ${x.speed} ${x.at}`).join(' | ') === [['model', 'fable'], ['effort', 'max'], ['effort', 'default']].map(([o, v]) => `true whole at the foot ${o} ${v} whole`).join(' | '), shortAt);
+check('the model\'s picker in a 960x400 window is whole in it, the speed\'s row whole at its foot all the while: the keyboard\'s row is whole between the headings and it on the model list\'s last row, on the effort list\'s last and, round to its first, on its first',
+  shortAt.map((x) => `${x.inWindow} ${x.speed} ${x.at}`).join(' | ') === [['model', 'default'], ['effort', 'max'], ['effort', 'low']].map(([o, v]) => `true whole at the foot ${o} ${v} whole`).join(' | '), shortAt);
 check('there the headings Model and Effort stay at the top of their lists, under the search field, and the list too long for the room scrolls on its own under its heading: the effort\'s scrolled for Max and came back for its first row, the models\', which fits, never moved',
   shortAt.every((x) => x.model.name === 'Model' && x.effort.name === 'Effort' && x.model.head === 4 && x.effort.head === 4 && x.effort.scrolls && !x.model.scrolls && x.model.scrolled === 0) && shortAt[1].effort.scrolled > 8 && shortAt[0].effort.scrolled === 0 && shortAt[2].effort.scrolled === 0, shortAt);
 check('and an edge of a list that hides rows says so with a small arrow, the keyboard\'s row clear of it: under the effort\'s list an arrow down while Max is hidden, an arrow up and none down with the keyboard on Max, an arrow down and none up back on the first row, and none ever on the models\' list',
@@ -619,10 +619,13 @@ await prestartOf('fast-on');
 await page.key('m');
 await until(menuOpen);
 await untilItemStill();
+const openedShort = await shortPicker();
 const effortDown = await onArrow('.sp-menu .sp-mc:nth-of-type(2)', 'below');
 const modelUp = await onArrow('.sp-menu .sp-mc:nth-of-type(1)', 'above');
 check('a click on a list\'s arrow chooses nothing, leaves the menu open and shows the next row the arrow hid: the arrow down of the mode\'s menu in a 960x380 window, which stands over Bypass permissions, and its arrow up; in the model\'s picker at 960x350 the arrow down of the effort\'s list and the arrow up of the models\'',
   [modeDown, modeUp, effortDown, modelUp].every(tookNothing) && modeDown.now.lastWhole && !modeDown.now.down, { modeDown, modeUp, effortDown, modelUp });
+check('the model\'s picker opened at 960x350 after the mode\'s menu, which scrolled, has the keyboard\'s row, the session\'s model and the last of its list, whole in view: the arrow the menu had is no part of the picker',
+  openedShort.at === 'model default whole' && openedShort.model.scrolled > 0 && openedShort.model.above === '▴', openedShort);
 check('a second click 100 ms after the arrow\'s, on the row it brought under the pointer (Bypass permissions), chooses nothing; the row, whole and rested, takes a click',
   modeDown.at != null && twice.open && !twice.sent.length && JSON.stringify(rested) === '["mode bypassPermissions"]', { twice, rested });
 await closeMenu();
@@ -902,11 +905,21 @@ const searchNow = () => js(`(() => {
     none: none && none.getClientRects().length ? none.textContent : '', size: [Math.round(mr.width), Math.round(mr.height)],
     edges: [getComputedStyle(box).outlineStyle, getComputedStyle(m).outlineStyle] };
 })()`);
-const MODELS = ['Default · Fable 5.2', 'Opus 5.6', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.2'];
+const MODELS = ['Opus 5.6', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.2'];
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const sentOptions = (from) => posts(from).filter((p) => p.type === 'set-session-option').map((p) => `${p.option} ${p.value}`);
-const openPicker = async () => {
-  await show('following');
+// refusePick has slk refuse the choice sent since from, so the check and
+// the chip are slk's own again for the rows that follow: a choice on its
+// way keeps its check until slk draws the chip anew or refuses it, the
+// stub draws nothing anew for a choice, and Enter on a row that has the
+// check sends nothing.
+const refusePick = async (from) => {
+  state.outcomes.push([posts(from).find((p) => p.type === 'set-session-option')?.id, 'refused', 'Not in this check (an invented refusal).']);
+  s.push('outcomes');
+  await until(async () => !(await chipSays(MODEL)).onItsWay);
+};
+const openPicker = async (name = 'following') => {
+  await show(name);
   await page.endHold();
   await intoPanel();
   await sleep(450);
@@ -1001,16 +1014,16 @@ await page.key('Backspace');
 const allDeleted = await searchNow();
 check('letters deleted after "No models found.": "z" still finds none and no row has the keyboard; the field emptied brings every model back with the keyboard on the session\'s model, Opus 5.6, as the picker opens, the cursor still in the field',
   !!oneDeleted && oneDeleted.value === 'z' && oneDeleted.none === 'No models found.' && oneDeleted.at === '' && !!allDeleted && allDeleted.value === '' && allDeleted.cursor && same(allDeleted.models, MODELS) && allDeleted.at === 'Opus 5.6' && !allDeleted.none, { oneDeleted, allDeleted });
-await page.type('fable 5');
-const bothFables = await searchNow();
+await page.type('o 5');
+const twoLeft = await searchNow();
 await page.shot('session-chips-search-two-found.png');
 await page.key('ArrowDown');
 const second2 = await searchNow();
 await page.key('ArrowDown');
 const round = await searchNow();
-check('each word of the search is looked for: "fable 5" leaves Default · Fable 5.2 and Fable 5.2, in their order, with the keyboard on Fable 5.2, the one whose name starts with what was typed; ↓ in the field goes round to the first and then back to it, the cursor still in the field',
-  !!bothFables && same(bothFables.models, ['Default · Fable 5.2', 'Fable 5.2']) && bothFables.at === 'Fable 5.2' && second2?.at === 'Default · Fable 5.2' && round?.at === 'Fable 5.2' && round.cursor, { bothFables, second2, round });
-for (let i = 0; i < 'fable 5'.length; i++) await page.key('Backspace');
+check('each word of the search is looked for: "o 5" leaves Opus 5.6 and Sonnet 5.5, in their order, with the keyboard on the first, since no name starts with what was typed; ↓ in the field goes to the second and then round to the first, the cursor still in the field',
+  !!twoLeft && same(twoLeft.models, ['Opus 5.6', 'Sonnet 5.5']) && twoLeft.at === 'Opus 5.6' && second2?.at === 'Sonnet 5.5' && round?.at === 'Opus 5.6' && round.cursor, { twoLeft, second2, round });
+for (let i = 0; i < 'o 5'.length; i++) await page.key('Backspace');
 await page.type('s');
 const startsS = await searchNow();
 await page.key('Backspace');
@@ -1037,22 +1050,24 @@ check('"son" typed, then Enter 50 ms after it brought Sonnet 5.5 under the keybo
   { movedAt, chosen, sent: chosenSent, says: await toasts() });
 // Esc until the picker is closed: the first clears a search still there.
 for (let i = 0; i < 3 && (await menuOpen()); i++) await page.key('Escape');
+await refusePick(from);
 await afterMenu();
 // The same Enter on the row the keyboard landed on by the name's start:
-// "fable", Enter is Fable 5.2, not Default · Fable 5.2 above it.
+// "s", Enter is Sonnet 5.5, not Opus 5.6 above it.
 await openPicker();
 await page.key('/');
-const fablesLeft = page.whenTrue(`document.querySelectorAll('.sp-menu .sp-oi[data-option="model"]:not([hidden])').length === 2`);
+const sLeft = page.whenTrue(`document.querySelectorAll('.sp-menu .sp-oi[data-option="model"]:not([hidden])').length === 2`);
 from = s.posts.length;
-await page.type('fable');
-const fablesAt = await fablesLeft;
-const fableAt = (await searchNow())?.at;
-await page.key('Enter', { at: fablesAt + 50 });
+await page.type('s');
+const sLeftAt = await sLeft;
+const sAt = (await searchNow())?.at;
+await page.key('Enter', { at: sLeftAt + 50 });
 await sleep(200);
-const fableSent = sentOptions(from);
-check('"fable" typed puts the keyboard on Fable 5.2, and Enter 50 ms after chooses it at once: model fable is sent, not Default above it, and nothing is refused',
-  fablesAt != null && fableAt === 'Fable 5.2' && same(fableSent, ['model fable']) && (await refusals()) === refusedBefore, { fablesAt, fableAt, sent: fableSent, says: await toasts() });
+const sSent = sentOptions(from);
+check('"s" typed puts the keyboard on Sonnet 5.5, and Enter 50 ms after chooses it at once: model sonnet is sent, not Opus 5.6 above it, and nothing is refused',
+  sLeftAt != null && sAt === 'Sonnet 5.5' && same(sSent, ['model sonnet']) && (await refusals()) === refusedBefore, { sLeftAt, sAt, sent: sSent, says: await toasts() });
 for (let i = 0; i < 3 && (await menuOpen()); i++) await page.key('Escape');
+await refusePick(from);
 await afterMenu();
 
 // Only his typing clears the still time. The picker that just opened is
@@ -1259,5 +1274,140 @@ const modeLine = await keyLine();
 await page.key('/');
 await afterMenu();
 check('the mode\'s menu has no search field, its key line names no / Search, and / there closes it as any other key does', !modeField && !modeLine.includes('/ Search') && !(await menuOpen()), { modeField, modeLine });
+
+// ---------- Default is the word beside a row ----------
+// Default is no model and no level: one row per model and per level, and
+// the one a session with nothing named runs has the word Default beside
+// its name, quiet. That row sends "default". Where slk was not told the
+// level (Haiku here), or the models (the "unnamed" fixture), the row
+// Default stays.
+// rowsOf is option's rows as they show: the name, the word beside it in
+// brackets, and a check.
+const rowsOf = (option) => js(`[...document.querySelectorAll('.sp-menu .sp-oi[data-option="${option}"]')].filter((r) => r.getClientRects().length).map((r) => {
+  const tag = r.querySelector('.sp-otag');
+  return r.querySelector('.sp-oil').textContent.trim() + (tag && tag.getClientRects().length ? ' [' + tag.textContent + ']' : '') + (r.getAttribute('aria-checked') === 'true' ? ' ✓' : ''); })`);
+const pickerBefore = async (name) => {
+  await prestartOf(name);
+  await page.key('m');
+  await until(menuOpen);
+  await untilItemStill();
+};
+await closeMenu();
+await pickerBefore('effort-none-named');
+const none = { models: await rowsOf('model'), efforts: await rowsOf('effort'), chip: await chipSays(MODEL), at: await js("document.querySelector('.sp-menu .sp-oi.at .sp-oil')?.textContent.trim()") };
+await page.shot('session-chips-default-none-chosen.png');
+check('with no model and no effort named beyond Opus 5.6: one row per model, Fable 5.2 with Default beside it and no row called Default; no level called Default either, the check is on Medium, the level Opus 5.6 runs at then, with Default beside it; the chip says Opus 5.6 Medium',
+  same(none.models, ['Opus 5.6 ✓', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.2 [Default]']) && same(none.efforts, ['Low', 'Medium [Default] ✓', 'High', 'Extra high', 'Max']) && none.chip.name === 'Opus 5.6' && same(none.chip.also, ['effort Medium']) && none.at === 'Opus 5.6', none);
+// The word is beside the name, not in it: quiet, between the name and the
+// check's place, on the name's line; the name is as wide as with no word.
+const tagAt = await js(`(() => {
+  const row = document.querySelector('.sp-menu .sp-oi[data-option="effort"][data-value="default"]'), plain = document.querySelector('.sp-menu .sp-oi[data-option="effort"][data-value="high"]');
+  const name = row.querySelector('.sp-oil').getBoundingClientRect(), tag = row.querySelector('.sp-otag'), t = tag.getBoundingClientRect(), r = row.getBoundingClientRect();
+  const mark = getComputedStyle(row, '::after'), ink = (el) => getComputedStyle(el).color;
+  const muted = document.createElement('i'); muted.style.color = 'var(--ink-muted)'; row.append(muted); const quiet = ink(muted); muted.remove();
+  return { afterName: t.left >= name.right, beforeCheck: r.right - t.right >= parseFloat(mark.width), oneLine: Math.abs((t.top + t.bottom) / 2 - (name.top + name.bottom) / 2) <= 1.5, inRow: t.right <= r.right && t.left >= r.left,
+    quiet: ink(tag) === quiet && ink(tag) !== ink(row.querySelector('.sp-oil')), sameEdge: Math.abs(name.left - plain.querySelector('.sp-oil').getBoundingClientRect().left) < 0.5,
+    whole: tag.scrollWidth <= tag.clientWidth + 1 }; })()`);
+check('the word Default is beside the level\'s name: after it, before the check\'s place, on its line, inside the row, whole, in the quiet ink and not the name\'s; the name starts where the other levels\' do',
+  tagAt.afterName && tagAt.beforeCheck && tagAt.oneLine && tagAt.inRow && tagAt.quiet && tagAt.sameEdge && tagAt.whole, tagAt);
+// The row with the word sends "default", and the chip says the name.
+await page.key('j');
+await page.key('j');
+await page.key('j');
+const onFable = await js("document.querySelector('.sp-menu .sp-oi.at .sp-oil')?.textContent.trim()");
+await untilItemStill();
+from = s.posts.length;
+await page.key('Enter');
+await sleep(150);
+const fableChosen = { sent: sentOptions(from), chip: await chipSays(MODEL), models: await rowsOf('model') };
+check('Enter on Fable 5.2, the row with Default beside it, sends model default, and the chip says Fable 5.2, not Default',
+  onFable === 'Fable 5.2' && same(fableChosen.sent, ['model default']) && fableChosen.chip.name === 'Fable 5.2' && fableChosen.chip.onItsWay, { onFable, fableChosen });
+await closeMenu();
+// The check already on the level with the word: Enter there sends nothing.
+await pickerBefore('effort-none-named');
+await page.key('ArrowRight');
+const onLevel = await js("document.querySelector('.sp-menu .sp-oi.at .sp-oil')?.textContent.trim()");
+await untilItemStill();
+from = s.posts.length;
+await page.key('Enter');
+await sleep(150);
+const sameLevel = sentOptions(from);
+check('from the model, → puts the keyboard on Medium, the level with the check; Enter there sends nothing', onLevel === 'Medium' && !sameLevel.length, { onLevel, sameLevel });
+await closeMenu();
+// A level chosen: the check is on it, and Default stays beside the
+// level the model would run at. Enter on that one sends default, while
+// the session runs as before a start: slk keeps default for the thread,
+// and the claude host names the level to claude (host.py's set_option).
+await openPicker();
+const levelChosen = { models: await rowsOf('model'), efforts: await rowsOf('effort'), chip: await chipSays(MODEL) };
+await page.shot('session-chips-default-level-chosen.png');
+await page.key('ArrowRight');
+await page.key('k');
+const upOne = await js("document.querySelector('.sp-menu .sp-oi.at .sp-oil')?.textContent.trim()");
+await untilItemStill();
+from = s.posts.length;
+await page.key('Enter');
+await sleep(150);
+const backToDefault = { sent: sentOptions(from), chip: await chipSays(MODEL) };
+check('a session running Opus 5.6 at High: the check is on High, Default is beside Medium, and the chip says Opus 5.6 High; Enter on Medium sends effort default, as before a start (the claude host names the level to claude), and the chip says Opus 5.6 Medium on its way',
+  same(levelChosen.efforts, ['Low', 'Medium [Default]', 'High ✓', 'Extra high', 'Max']) && same(levelChosen.models, ['Opus 5.6 ✓', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.2 [Default]']) && same(levelChosen.chip.also, ['effort High'])
+    && upOne === 'Medium' && same(backToDefault.sent, ['effort default']) && same(backToDefault.chip.also, ['effort Medium']) && backToDefault.chip.onItsWay, { levelChosen, upOne, backToDefault });
+await closeMenu();
+await refusePick(from);
+// Before a start, with High chosen: the same rows, and Enter on Medium
+// sends default, so the thread follows the model's own level again.
+await pickerBefore('prestart');
+const nextChosen = { efforts: await rowsOf('effort') };
+await page.key('ArrowRight');
+await page.key('k');
+await untilItemStill();
+from = s.posts.length;
+await page.key('Enter');
+await sleep(150);
+nextChosen.sent = sentOptions(from);
+nextChosen.chip = await chipSays(MODEL);
+check('before a start with High chosen on Opus 5.6: Enter on Medium, the level with Default beside it, sends effort default, and the chip says Opus 5.6 Medium on its way',
+  same(nextChosen.efforts, ['Low', 'Medium [Default]', 'High ✓', 'Extra high', 'Max']) && same(nextChosen.sent, ['effort default']) && same(nextChosen.chip.also, ['effort Medium']) && nextChosen.chip.onItsWay, nextChosen);
+await closeMenu();
+// A model whose level slk was not told (one the claude host has no level
+// for: newer than its own table, and no session ran it with no level
+// named): the row Default stays, with the check, and the chip names no
+// level.
+await pickerBefore('effort-not-known');
+const notKnown = { models: await rowsOf('model'), efforts: await rowsOf('effort'), chip: await chipSays(MODEL) };
+await page.shot('session-chips-default-level-not-known.png');
+check('on Haiku 6.1, a model the host has no level for: the effort keeps its row Default, with the check and no word beside any level, and the chip says Haiku 6.1 and no level',
+  same(notKnown.efforts, ['Default ✓', 'Low', 'Medium', 'High', 'Extra high', 'Max']) && same(notKnown.models, ['Opus 5.6', 'Sonnet 5.5', 'Haiku 6.1 ✓', 'Fable 5.2 [Default]']) && notKnown.chip.name === 'Haiku 6.1' && !notKnown.chip.also.length, notKnown);
+await closeMenu();
+// Before any session listed the models: Default's model is not known,
+// so its row stays, by that word alone.
+await pickerBefore('unnamed');
+const unnamed = { models: await rowsOf('model'), efforts: await rowsOf('effort') };
+check('before Claude Code listed its models: the model keeps its row Default, first, and no row has the word beside it', same(unnamed.models, ['Default', 'Opus ✓', 'Sonnet', 'Haiku', 'Fable']) && unnamed.efforts[0] === 'Default', unnamed);
+await closeMenu();
+// The search reads the word too: "def" finds the model Default runs.
+await openPicker();
+await page.key('/');
+await page.type('def');
+const byWord = await searchNow();
+check('"def" in the search leaves Fable 5.2, the model with Default beside it, with the keyboard on it', !!byWord && same(byWord.models, ['Fable 5.2']) && byWord.at === 'Fable 5.2', byWord);
+for (let i = 0; i < 3 && (await menuOpen()); i++) await page.key('Escape');
+await afterMenu();
+// A panel at its narrowest (360 px): the effort's column still holds its
+// level with the word, and in the models' column, too narrow for a name
+// with the word, the word gives way and the name is whole.
+await narrow(360);
+await pickerBefore('effort-none-named');
+const tight = { models: await rowsOf('model'), efforts: await rowsOf('effort'),
+  cut: await js("[...document.querySelectorAll('.sp-menu .sp-mc .sp-oi > .sp-oil')].filter((l) => l.scrollWidth > l.clientWidth + 1 || l.textContent.endsWith('…')).map((l) => l.textContent)"),
+  inside: await js("(() => { const m = document.querySelector('.sp-menu').getBoundingClientRect(); return [...document.querySelectorAll('.sp-menu .sp-otag')].filter((t) => t.getClientRects().length).every((t) => t.getBoundingClientRect().right <= m.right && t.scrollWidth <= t.clientWidth + 1); })()") };
+await page.shot('session-chips-default-narrow-panel.png');
+check('in a panel 360 px wide no name of the picker is cut: Medium keeps Default beside it, whole, and Fable 5.2, whose row has no room for both, is the name alone',
+  same(tight.efforts, ['Low', 'Medium [Default] ✓', 'High', 'Extra high', 'Max']) && same(tight.models, ['Opus 5.6 ✓', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.2']) && !tight.cut.length && tight.inside, tight);
+await closeMenu();
+await wide();
+// The chip of a thread with nothing named, the picker closed.
+await prestartOf('effort-none-named');
+await page.shot('session-chips-default-chip.png');
 
 done();

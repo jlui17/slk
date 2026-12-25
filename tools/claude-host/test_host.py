@@ -487,13 +487,14 @@ class HostTest(unittest.TestCase):
         self.assertEqual(rec["argv"], plan + ["--model", "opus", "--effort", "high", "--no-chrome"])
         c.line(k, is_result)
         self.assertEqual(self.options_said(c, k), "Options: model opus, effort high, mode plan, chrome off")
-        # A null effortLevel falls back to the start's --effort (the SDK's
-        # applyFlagSettings): the host says high, not default.
+        # A null effortLevel would fall back to the start's --effort (the
+        # SDK's applyFlagSettings). Default is the level the model runs at
+        # with none named, so the host names that: Opus 5.6's in its table.
         self.assertTrue(c.request("set", key=k, option="effort", value="low")["ok"])
         self.assertTrue(c.request("set", key=k, option="effort", value="default")["ok"])
         said = [e["options"] for e in c.events if e.get("key") == k and "options" in e]
-        self.assertEqual(said[-2:], [{"effort": "low"}, {"effort": "high"}])
-        self.assertEqual(self.options_said(c, k), "Options: model opus, effort high, mode plan, chrome off")
+        self.assertEqual(said[-2:], [{"effort": "low"}, {"effort": "medium"}])
+        self.assertEqual(self.options_said(c, k), "Options: model opus, effort medium, mode plan, chrome off")
 
     def test_default_options_add_no_flag(self):
         c = self.conn()
@@ -547,10 +548,11 @@ class HostTest(unittest.TestCase):
             got = c.until(lambda e: e.get("key") == k and "options" in e)["options"]
             self.assertEqual(got, {option: took})
         self.assertEqual(self.options_said(c, k), "Options: model sonnet, effort low, mode plan, chrome off")
-        # Default resets: set_model "default", effortLevel null.
+        # Default resets: set_model to the model the row Default shows
+        # (here the list's default row), effortLevel null.
         self.assertTrue(c.request("set", key=k, option="model", value="default")["ok"])
         self.assertTrue(c.request("set", key=k, option="effort", value="default")["ok"])
-        self.assertEqual(self.options_said(c, k), "Options: model default, effort default, mode plan, chrome off")
+        self.assertEqual(self.options_said(c, k), "Options: model claude-fable-5-2, effort default, mode plan, chrome off")
 
     def test_the_mode_shown_is_the_one_claude_says_is_in_effect(self):
         # The fake drops auto to default on haiku, as Claude Code does on a
@@ -852,19 +854,41 @@ class HostTest(unittest.TestCase):
 
     # ---------- The models Claude Code lists ----------
 
+    @staticmethod
+    def leveled(m):
+        """A model as the host gives it before a session said its level:
+        with the level of the host's own table, when it is in it."""
+        return dict(m, effort=claude_host.SEED_EFFORTS[m["id"]]) if m["id"] in claude_host.SEED_EFFORTS else m
+
+    def said(self, models):
+        """The aliases as the host gives them, from what the list said."""
+        return {a: self.leveled(m) for a, m in models.items()}
+
+    @staticmethod
+    def listed(models):
+        """What the list said (models.json keeps that): no levels."""
+        return {a: {k: v for k, v in m.items() if k != "effort"} for a, m in models.items()}
+
+    @staticmethod
+    def learned(models):
+        """The levels a session said, by alias: those that are not the
+        host's own table's."""
+        return {a: m["effort"] for a, m in models.items() if "effort" in m and claude_host.SEED_EFFORTS.get(m["id"]) != m["effort"]}
+
     def test_about_names_the_model_of_each_alias_once_a_session_listed_them(self):
         c = self.conn()
         self.assertEqual(c.request("about")["models"], {}, "no session yet: the host names none")
         k = "T1/C1/1700000000.000100"
         self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi")["ok"])
-        want = {"default": {"id": "claude-fable-5-2", "fast": True}, "opus": {"id": "claude-opus-5-6", "fast": False},
-                "sonnet": {"id": "claude-sonnet-5-5", "fast": False}, "haiku": {"id": "claude-haiku-5-5", "fast": False},
-                "fable": {"id": "claude-fable-5-2", "fast": True}}
+        listed = {"default": {"id": "claude-fable-5-2", "fast": True}, "opus": {"id": "claude-opus-5-6", "fast": False},
+                  "sonnet": {"id": "claude-sonnet-5-5", "fast": False}, "haiku": {"id": "claude-haiku-5-5", "fast": False},
+                  "fable": {"id": "claude-fable-5-2", "fast": True}}
+        want = self.said(listed)
         self.assertEqual(c.until(lambda e: e.get("key") == k and "models" in e)["models"], want)
         self.assertEqual(c.request("about")["models"], want)
         self.assertEqual(self.conn().request("hello")["models"], want, "a slk that comes later reads it in the welcome")
         with open(os.path.join(self.hostdir, "models.json")) as f:
-            self.assertEqual(json.load(f), want)
+            self.assertEqual(json.load(f), listed)
         # The next host reads what this one kept.
         c.request("stop", key=k)
         c.exit(k)
@@ -924,7 +948,7 @@ class HostTest(unittest.TestCase):
         k = "T1/C1/1700000000.000100"
         self.start(c)
         want = c.until(lambda e: e.get("key") == k and "models" in e)["models"]
-        self.assertEqual(want["fable"], {"id": "claude-fable-5-2", "fast": True})
+        self.assertEqual(want["fable"], self.leveled({"id": "claude-fable-5-2", "fast": True}))
         c.line(k, is_result)
         self.assertEqual(c.request("about")["models"], want, "its init named a model the list has no row for")
         c.request("stop", key=k)
@@ -936,16 +960,16 @@ class HostTest(unittest.TestCase):
                          "fable went with the list that left it out, or default took a later list's word")
         self.assertEqual(c.request("about")["models"], want)
         with open(os.path.join(self.hostdir, "models.json")) as f:
-            self.assertEqual(json.load(f), want)
+            self.assertEqual(json.load(f), self.listed(want))
 
     def test_default_is_the_model_a_session_started_on_it_says_it_runs_on(self):
         self.restart_host(env={"FAKE_MODELS": json.dumps(self.OWN_MODEL_LIST), "FAKE_RUNS": "claude-fable-5-2[1m]"})
         c = self.conn()
         k = "T1/C1/1700000000.000100"
         self.start(c)
-        ran = {"id": "claude-fable-5-2", "fast": True}
-        want = {"default": ran, "opus": {"id": "claude-opus-5-6", "fast": False},
-                "sonnet": {"id": "claude-sonnet-5-5", "fast": False}, "haiku": {"id": "claude-haiku-5-5", "fast": False}}
+        ran = self.leveled({"id": "claude-fable-5-2", "fast": True})
+        want = self.said({"default": ran, "opus": {"id": "claude-opus-5-6", "fast": False},
+                          "sonnet": {"id": "claude-sonnet-5-5", "fast": False}, "haiku": {"id": "claude-haiku-5-5", "fast": False}})
         self.assertEqual(c.until(lambda e: e.get("key") == k and e.get("models", {}).get("default") == ran)["models"], want)
         self.assertEqual(c.request("about")["models"], want)
         c.request("stop", key=k)
@@ -955,7 +979,9 @@ class HostTest(unittest.TestCase):
         c = self.conn()
         self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi", options={"model": "opus"})["ok"])
         c.line(k, is_result)
-        self.assertEqual(c.request("about")["models"], dict(want, fable={"id": "claude-fable-5-2", "fast": True}))
+        self.assertEqual(c.request("about")["models"], dict(want, fable=ran))
+        with open(os.path.join(self.hostdir, "default-runs-on.json")) as f:
+            self.assertEqual(json.load(f), "claude-fable-5-2[1m]", "a session started on another model said what a set to Default sends")
 
     def test_default_keeps_its_name_after_a_session_started_on_it_is_set_to_another_model(self):
         # Claude Code prints an init line at every turn. After a set, it
@@ -964,7 +990,7 @@ class HostTest(unittest.TestCase):
         c = self.conn()
         k = "T1/C1/1700000000.000100"
         self.start(c)
-        ran = {"id": "claude-fable-5-2", "fast": True}
+        ran = self.leveled({"id": "claude-fable-5-2", "fast": True})
         c.until(lambda e: e.get("key") == k and e.get("models", {}).get("default") == ran)
 
         def is_init(l):
@@ -977,12 +1003,330 @@ class HostTest(unittest.TestCase):
         c.line(k, is_result)
         self.assertEqual(c.request("about")["models"]["default"], ran, "Default took the name of the model the session was set to")
         with open(os.path.join(self.hostdir, "models.json")) as f:
-            self.assertEqual(json.load(f)["default"], ran)
+            self.assertEqual(json.load(f)["default"], {"id": "claude-fable-5-2", "fast": True})
+        with open(os.path.join(self.hostdir, "default-runs-on.json")) as f:
+            self.assertEqual(json.load(f), "claude-fable-5-2", "a later turn's init line, which names the model set, said what a set to Default sends")
         # Set back to Default, its init says what Default runs on again.
         self.assertTrue(c.request("set", key=k, option="model", value="default")["ok"])
         self.assertTrue(c.request("send", key=k, text="once more")["ok"])
         c.line(k, is_result)
         self.assertEqual(c.request("about")["models"]["default"], ran)
+
+    def test_default_chosen_while_it_runs_is_the_model_a_start_on_default_runs(self):
+        # The reader's own settings name a model (FAKE_RUNS), so a start
+        # with no --model runs it; Claude Code's set_model "default" is
+        # the account's default, another model (the list's default row).
+        self.restart_host(env={"FAKE_RUNS": "claude-sonnet-5-5"})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        ran = self.leveled({"id": "claude-sonnet-5-5", "fast": False})
+        c.until(lambda e: e.get("key") == k and e.get("models", {}).get("default") == ran)
+
+        def is_init(l):
+            return l.get("type") == "system" and l.get("subtype") == "init"
+        # The first turn's init is read here, so the one read after the
+        # sets is the next turn's.
+        self.assertEqual(c.line(k, is_init)["model"], "claude-sonnet-5-5")
+        c.line(k, is_result)
+        self.assertTrue(c.request("set", key=k, option="model", value="opus")["ok"])
+        self.assertTrue(c.request("set", key=k, option="model", value="default")["ok"])
+        took = c.until(lambda e: e.get("key") == k and e.get("names", {}).get("model") == "default")
+        self.assertEqual(took["names"], {"model": "default"}, "slk keeps the name default, whatever the host sent claude")
+        self.assertTrue(c.request("send", key=k, text="again")["ok"])
+        self.assertEqual(c.line(k, is_init)["model"], "claude-sonnet-5-5",
+                         "Default chosen in a running session ran the account's default, not what a start on Default runs")
+        c.line(k, is_result)
+        self.assertEqual(c.request("about")["models"]["default"], ran)
+        with open(os.path.join(self.hostdir, "default-runs-on.json")) as f:
+            self.assertEqual(json.load(f), "claude-sonnet-5-5")
+        c.request("stop", key=k)
+        c.exit(k)
+        # The next host reads it, and a session started on another model is
+        # set to the model the row Default shows. Words kept that name
+        # another model than that row (one of the two files is older) are
+        # not sent: the row's model is.
+        with open(os.path.join(self.hostdir, "default-runs-on.json"), "w") as f:
+            json.dump("claude-fable-5-2[1m]", f)
+
+        def set_to_default():
+            self.restart_host(env={"FAKE_RUNS": "claude-opus-5-6"})
+            c = self.conn()
+            self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi", options={"model": "opus"})["ok"])
+            self.assertEqual(c.line(k, is_init)["model"], "claude-opus-5-6")
+            c.line(k, is_result)
+            self.assertTrue(c.request("set", key=k, option="model", value="default")["ok"])
+            self.assertTrue(c.request("send", key=k, text="again")["ok"])
+            ran = c.line(k, is_init)["model"]
+            c.line(k, is_result)
+            c.request("stop", key=k)
+            c.exit(k)
+            return ran
+        self.assertEqual(set_to_default(), "claude-sonnet-5-5", "the row said Default is Sonnet 5.5 and the set sent another model")
+        # Where both name one model, the set sends the words as that
+        # start's init said them: with its context suffix.
+        with open(os.path.join(self.hostdir, "models.json")) as f:
+            models = json.load(f)
+        with open(os.path.join(self.hostdir, "models.json"), "w") as f:
+            json.dump(dict(models, default={"id": "claude-fable-5-2", "fast": True}), f)
+        self.assertEqual(set_to_default(), "claude-fable-5-2[1m]")
+        with open(os.path.join(self.hostdir, "default-runs-on.json")) as f:
+            self.assertEqual(json.load(f), "claude-fable-5-2[1m]", "a session started on another model said what Default runs on")
+
+    def test_only_a_model_id_is_sent_back_as_what_default_runs(self):
+        # A kept word that is no id is not sent: the set sends the id of
+        # the model the row Default shows (here the list's default row),
+        # and the word default where no list said one.
+        for kept in ("opus; rm -rf", "<b>", ["claude-opus-5-6"], "claude-opus-5-6[1m][2m]", "x" * 90):
+            for env, sent in (({}, "claude-fable-5-2"), ({"FAKE_MODELS": "[]"}, "default")):
+                shutil.rmtree(self.hostdir, True)
+                os.makedirs(self.hostdir)
+                with open(os.path.join(self.hostdir, "default-runs-on.json"), "w") as f:
+                    json.dump(kept, f)
+                self.restart_host(env=env)
+                c = self.conn()
+                k = "T1/C1/1700000000.000100"
+                self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi", options={"model": "opus"})["ok"])
+                c.line(k, is_result)
+                self.assertTrue(c.request("set", key=k, option="model", value="default")["ok"])
+                self.assertEqual(self.options_said(c, k), "Options: model %s, effort default, mode auto, chrome off" % sent, kept)
+                c.request("stop", key=k)
+                c.exit(k)
+
+    def test_an_init_line_whose_model_is_no_id_is_not_kept_as_what_default_runs(self):
+        # The init line is claude's own text. One that names a listed id
+        # with anything but a context suffix after it is kept nowhere, and
+        # a set to Default sends the id of the row Default, not its text.
+        hostile = "claude-fable-5-2[$(touch /tmp/x)]"
+        self.restart_host(env={"FAKE_RUNS": hostile})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+
+        def is_init(l):
+            return l.get("type") == "system" and l.get("subtype") == "init"
+        self.assertEqual(c.line(k, is_init)["model"], hostile, "the fake's init names the model as given")
+        c.line(k, is_result)
+        self.assertFalse(os.path.exists(os.path.join(self.hostdir, "default-runs-on.json")))
+        self.assertTrue(c.request("set", key=k, option="model", value="opus")["ok"])
+        self.assertTrue(c.request("set", key=k, option="model", value="default")["ok"])
+        self.assertTrue(c.request("send", key=k, text="again")["ok"])
+        self.assertEqual(c.line(k, is_init)["model"], "claude-fable-5-2", "the host sent claude a model that is no id")
+        c.line(k, is_result)
+
+    def test_a_continued_session_says_nothing_of_what_default_runs_on(self):
+        # A continued session keeps its conversation's model, whatever a
+        # start with no model named runs now.
+        self.restart_host(env={"FAKE_RUNS": "claude-fable-5-2"})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.ran_and_stopped(c, k)
+        ran = self.leveled({"id": "claude-fable-5-2", "fast": True})
+        self.assertEqual(c.request("about")["models"]["default"], ran)
+        self.restart_host(env={"FAKE_RUNS": "claude-opus-5-6"})
+        c = self.conn()
+        self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, resume=self.SID, options={})["ok"])
+        self.assertTrue(c.request("send", key=k, text="go on")["ok"])
+        self.assertEqual(c.line(k, lambda l: l.get("type") == "system" and l.get("subtype") == "init")["model"], "claude-opus-5-6")
+        c.line(k, is_result)
+        self.assertEqual(c.request("about")["models"]["default"], ran, "a continued session said which model the row Default shows")
+        with open(os.path.join(self.hostdir, "default-runs-on.json")) as f:
+            self.assertEqual(json.load(f), "claude-fable-5-2", "a continued session said what a set to Default sends")
+
+    # ---------- The level each model runs at with none named ----------
+
+    # What the fake claude says each model runs at: none is the level of
+    # the host's own table (SEED_EFFORTS), so a level a session said is
+    # told from one the host started with.
+    LEVELS = {"claude-fable-5-2": "xhigh", "claude-opus-5-6": "low", "claude-sonnet-5-5": "low"}
+
+    def test_the_levels_differ_from_the_hosts_own_table(self):
+        self.assertFalse([m for m, l in self.LEVELS.items() if claude_host.SEED_EFFORTS.get(m) == l])
+        self.assertFalse([l for l in claude_host.SEED_EFFORTS.values() if l == "default" or l not in claude_host.EFFORTS],
+                         "a level of the host's own table that slk has no name for")
+        self.assertFalse([m for m in claude_host.SEED_EFFORTS if claude_host.model_id(m) != m])
+
+    def test_the_host_keeps_the_level_a_model_runs_at_with_none_named(self):
+        self.restart_host(env={"FAKE_LEVELS": json.dumps(self.LEVELS)})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        # Default and Fable are one model here: both have the level its
+        # session said, in place of the host's own table's (high).
+        models = c.until(lambda e: e.get("key") == k and e.get("models", {}).get("default", {}).get("effort") == "xhigh")["models"]
+        self.assertEqual(models["default"], {"id": "claude-fable-5-2", "fast": True, "effort": "xhigh"})
+        self.assertEqual(models["fable"], {"id": "claude-fable-5-2", "fast": True, "effort": "xhigh"})
+        self.assertEqual(models["opus"], {"id": "claude-opus-5-6", "fast": False, "effort": "medium"},
+                         "no session ran Opus with no level named: the host's own table says its level")
+        c.line(k, is_result)
+        # A model set while no level is named: the host asks again.
+        self.assertTrue(c.request("set", key=k, option="model", value="opus")["ok"])
+        models = c.until(lambda e: e.get("key") == k and e.get("models", {}).get("opus", {}).get("effort") == "low")["models"]
+        self.assertEqual(self.learned(models), {"default": "xhigh", "fable": "xhigh", "opus": "low"})
+        self.assertEqual(c.request("about")["models"], models)
+        self.assertEqual(self.conn().request("hello")["models"], models, "a slk that comes later reads it in the welcome")
+        with open(os.path.join(self.hostdir, "efforts.json")) as f:
+            self.assertEqual(json.load(f), {"claude-fable-5-2": "xhigh", "claude-opus-5-6": "low"})
+        with open(os.path.join(self.hostdir, "models.json")) as f:
+            self.assertNotIn("effort", json.load(f)["opus"], "models.json keeps what the list said, the levels have their own file")
+        # The next host reads what this one kept.
+        c.request("stop", key=k)
+        c.exit(k)
+        self.restart_host()
+        self.assertEqual(self.conn().request("about")["models"], models)
+
+    def test_a_model_the_host_has_no_level_for_gets_none_until_a_session_says_it(self):
+        # A model that is not in the host's own table: no level, so slk
+        # keeps its row Default, until a session on it says one.
+        listed = [{"value": "default", "resolvedModel": "claude-opus-9-9"}, {"value": "opus", "resolvedModel": "claude-opus-9-9"},
+                  {"value": "sonnet", "resolvedModel": "claude-sonnet-5-5"}]
+        self.assertNotIn("claude-opus-9-9", claude_host.SEED_EFFORTS)
+        self.restart_host(env={"FAKE_MODELS": json.dumps(listed)})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        models = c.until(lambda e: e.get("key") == k and "models" in e)["models"]
+        self.assertEqual(models, {"default": {"id": "claude-opus-9-9", "fast": False}, "opus": {"id": "claude-opus-9-9", "fast": False},
+                                  "sonnet": {"id": "claude-sonnet-5-5", "fast": False, "effort": "medium"}})
+        c.line(k, is_result)
+        self.assertEqual(c.request("about")["models"], models, "a claude that says no level leaves the model with none")
+        c.request("stop", key=k)
+        c.exit(k)
+        self.restart_host(env={"FAKE_MODELS": json.dumps(listed), "FAKE_RUNS": "claude-opus-9-9", "FAKE_LEVELS": json.dumps({"claude-opus-9-9": "max"})})
+        c = self.conn()
+        self.start(c)
+        models = c.until(lambda e: e.get("key") == k and e.get("models", {}).get("default", {}).get("effort"))["models"]
+        self.assertEqual(models["default"], {"id": "claude-opus-9-9", "fast": False, "effort": "max"})
+
+    def test_a_level_named_is_no_models_own(self):
+        self.restart_host(env={"FAKE_LEVELS": json.dumps(self.LEVELS)})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        # Started with a level: what applies is that level, not the model's own.
+        self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi", options={"effort": "max"})["ok"])
+        c.line(k, is_result)
+        self.assertTrue(c.request("set", key=k, option="model", value="opus")["ok"])
+        # Default, set while it runs, names the model's level from the host's table: still named.
+        self.assertTrue(c.request("set", key=k, option="effort", value="default")["ok"])
+        self.assertTrue(c.request("send", key=k, text="again")["ok"])
+        c.line(k, is_result)
+        self.assertFalse(self.learned(c.request("about")["models"]))
+        self.assertFalse(os.path.exists(os.path.join(self.hostdir, "efforts.json")))
+        c.request("stop", key=k)
+        c.exit(k)
+        # Started with none, then one named: a model set meanwhile is not asked about; none named again, it is.
+        self.assertTrue(self.start(c)["ok"])
+        c.until(lambda e: e.get("key") == k and e.get("models", {}).get("default", {}).get("effort") == "xhigh")
+        c.line(k, is_result)
+        self.assertTrue(c.request("set", key=k, option="effort", value="max")["ok"])
+        self.assertTrue(c.request("set", key=k, option="model", value="sonnet")["ok"])
+        self.assertTrue(c.request("send", key=k, text="again")["ok"])
+        c.line(k, is_result)
+        self.assertNotIn("sonnet", self.learned(c.request("about")["models"]))
+        self.assertTrue(c.request("set", key=k, option="effort", value="default")["ok"])
+        models = c.until(lambda e: e.get("key") == k and e.get("models", {}).get("sonnet", {}).get("effort") == "low")["models"]
+        self.assertEqual(self.learned(models)["sonnet"], "low")
+
+    def test_default_chosen_for_a_session_started_with_a_level_sets_the_models_own_level(self):
+        # Claude Code takes "no level" in a running session as the level
+        # it started with. The row slk says Default beside is the level
+        # the model runs at with none named, so that is what the host
+        # sets: here Default's model is Fable 5.2, high in the host's table.
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+
+        def set_default(start, want, said):
+            self.assertTrue(c.request("start", key=k, argv=["claude"], folder=self.folder, first_message="hi", options=start)["ok"])
+            c.line(k, is_result)
+            self.assertTrue(c.request("set", key=k, option="effort", value="low")["ok"])
+            c.until(lambda e: e.get("key") == k and e.get("options") == {"effort": "low"})
+            self.assertTrue(c.request("set", key=k, option="effort", value="default")["ok"])
+            took = c.until(lambda e: e.get("key") == k and "effort" in e.get("options", {}))
+            self.assertEqual((took["options"], took["names"]), ({"effort": want}, {"effort": want}), start)
+            self.assertEqual(self.options_said(c, k), "Options: model default, effort %s, mode auto, chrome off" % said, start)
+            c.request("stop", key=k)
+            c.exit(k)
+            c.events.clear()
+        set_default({"effort": "max"}, "high", "high")
+        # Started with none named, "no level" is exact: nothing is named.
+        set_default({}, "default", "default")
+        # A level a session said replaces the table's.
+        with open(os.path.join(self.hostdir, "efforts.json"), "w") as f:
+            json.dump({"claude-fable-5-2": "medium"}, f)
+        self.restart_host()
+        c = self.conn()
+        set_default({"effort": "max"}, "medium", "medium")
+        # A model with no level known: "no level" goes as it is, and the host says the start's level is in force.
+        for kept in ("models.json", "efforts.json"):
+            os.unlink(os.path.join(self.hostdir, kept))
+        self.restart_host(env={"FAKE_MODELS": json.dumps([{"value": "default", "resolvedModel": "claude-opus-9-9"}])})
+        c = self.conn()
+        set_default({"effort": "max"}, "max", "max")
+
+    def test_a_level_named_before_claude_answers_is_not_kept_as_the_models_own(self):
+        # The host asks what applies while no level is named. A level set
+        # before the answer comes is what the answer then says.
+        self.restart_host(env={"FAKE_LEVELS": json.dumps(self.LEVELS), "FAKE_SETTINGS_ANSWER_AFTER": "0.6"})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        self.assertTrue(c.request("set", key=k, option="effort", value="max")["ok"])
+        c.line(k, is_result)
+        time.sleep(1.2)
+        self.assertFalse(self.learned(c.request("about")["models"]), "the level he named was kept as the one the model runs at with none named")
+        self.assertFalse(os.path.exists(os.path.join(self.hostdir, "efforts.json")))
+
+    # fake_claude.py's SETTINGS_SECRET: a value of the settings its answer to get_settings holds.
+    SETTINGS_SECRET = "fake-settings-secret"
+
+    def test_what_claude_answers_about_its_settings_stays_in_the_host(self):
+        # get_settings answers with the reader's merged Claude Code
+        # settings. The host reads one level from it; the answer is no
+        # line of the session, for a slk attached or one that comes later.
+        log = os.path.join(self.dir, "host.log")
+        with open(log, "ab") as f:
+            self.restart_host(env={"FAKE_LEVELS": json.dumps(self.LEVELS)}, stderr=f)
+        watching = self.conn()
+        watching.request("hello", since={})
+        c = self.conn()
+        k = "T1/C1/1700000000.000100"
+        self.start(c)
+        c.until(lambda e: e.get("key") == k and e.get("models", {}).get("default", {}).get("effort") == "xhigh")  # the host read the answer
+        self.assertTrue(c.request("set", key=k, option="model", value="opus")["ok"])
+        c.until(lambda e: e.get("key") == k and e.get("models", {}).get("opus", {}).get("effort") == "low")  # and the next one
+        c.line(k, is_result)
+        watching.line(k, is_result)
+        later = self.conn()
+        later.request("hello", since={})
+        later.line(k, is_result)
+        for who, conn in (("a slk that was attached", watching), ("a slk that came later", later)):
+            answers = [e["line"] for e in conn.events if e.get("key") == k and e.get("line", {}).get("type") == "control_response"]
+            self.assertTrue(answers, "%s got none of claude's answers, so this checks nothing" % who)
+            self.assertNotIn(self.SETTINGS_SECRET, json.dumps(conn.events), who)
+            self.assertFalse([l for l in answers if isinstance(l["response"].get("response"), dict)
+                              and {"applied", "effective", "sources"} & set(l["response"]["response"])], who)
+        with open(log) as f:
+            self.assertNotIn(self.SETTINGS_SECRET, f.read(), "the host's log")
+
+    def test_only_a_level_the_host_offers_is_kept(self):
+        for said in ({"claude-fable-5-2": "<b>high</b>"}, {"claude-fable-5-2": "default"}, {"claude-fable-5-2": ["high"]}, {"claude-fable-5-2": None}):
+            self.restart_host(env={"FAKE_LEVELS": json.dumps(said)})
+            c = self.conn()
+            k = "T1/C1/1700000000.000100"
+            self.start(c)
+            c.line(k, is_result)
+            self.assertFalse(self.learned(c.request("about")["models"]), said)
+            self.assertFalse(os.path.exists(os.path.join(self.hostdir, "efforts.json")), said)
+            c.request("stop", key=k)
+            c.exit(k)
+        # A file of levels that is not the host's own shape is read as none.
+        with open(os.path.join(self.hostdir, "efforts.json"), "w") as f:
+            json.dump({"claude-fable-5-2": "ultra", "<x>": "high", "claude-opus-5-6": "low"}, f)
+        self.restart_host()
+        c = self.conn()
+        self.start(c)
+        c.line("T1/C1/1700000000.000100", is_result)
+        self.assertEqual(self.learned(c.request("about")["models"]), {"opus": "low"})
 
     def test_a_replay_holds_no_models_event(self):
         # The list is the host's, for every session: a welcome names it as

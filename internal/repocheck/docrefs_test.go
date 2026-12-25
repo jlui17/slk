@@ -26,11 +26,13 @@ var forkDocs = []string{
 // output, a file of another repository, and an upstream file the fork
 // deleted (which docs/fork.md names to say so).
 var notInTheRepo = map[string]string{
-	"config.toml":   "slk's config on the reader's machine",
-	"session.json":  "herdr's own file",
-	"children.json": "the claude host's record of what it runs, in its folder on the Mac",
-	"stopped.json":  "the claude host's record of the sessions an asked stop ended, in its folder on the Mac",
-	"models.json":   "the claude host's record of the models Claude Code named, in its folder on the Mac",
+	"config.toml":          "slk's config on the reader's machine",
+	"session.json":         "herdr's own file",
+	"children.json":        "the claude host's record of what it runs, in its folder on the Mac",
+	"stopped.json":         "the claude host's record of the sessions an asked stop ended, in its folder on the Mac",
+	"models.json":          "the claude host's record of the models Claude Code named, in its folder on the Mac",
+	"efforts.json":         "the claude host's record of the level each model runs at with none named, in its folder on the Mac",
+	"default-runs-on.json": "the claude host's record of the model a session with none named runs, in its folder on the Mac",
 
 	// Upstream's files and tests that the fork deleted: docs/fork.md,
 	// "Upstream files the fork deletes or leaves uncalled", names each so a

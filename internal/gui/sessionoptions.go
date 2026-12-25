@@ -48,10 +48,14 @@ type SessionOptionRow struct {
 }
 
 // SessionOptionChoice is one item of an option's menu; Chosen marks the
-// thread's choice. Warn says it is Bypass permissions: the item has the
-// warning triangle and says what it means under its name.
+// thread's choice. Tag is the word beside its name, quiet: "Default" on
+// the model, and on the effort's level, that a session with none named
+// runs, which is no item of its own. Warn says it is Bypass permissions:
+// the item has the warning triangle and says what it means under its
+// name.
 type SessionOptionChoice struct {
 	Name, Label string
+	Tag         string
 	Chosen      bool
 	Warn        bool
 }
@@ -340,8 +344,14 @@ func sessionOptionMenuHTML(b *strings.Builder, r SessionOptionRow) {
 		if shapes {
 			slot = `<span class="sp-ois">` + sessionOptionIcon(r.Option, c.Name) + `</span>`
 		}
-		fmt.Fprintf(b, `<button type="button" class="sp-oi" role="menuitemradio" data-option="%s" data-value="%s" aria-checked="%t"><span class="sp-oil">%s%s</span>%s</button>`,
-			esc(r.Option), esc(c.Name), c.Chosen, slot, esc(c.Label), note)
+		// The tag is beside the name, not in it: the name alone is what
+		// the chip says and what the picker's search reads.
+		tag := ""
+		if c.Tag != "" {
+			tag = `<span class="sp-otag">` + esc(c.Tag) + `</span>`
+		}
+		fmt.Fprintf(b, `<button type="button" class="sp-oi" role="menuitemradio" data-option="%s" data-value="%s" aria-checked="%t"><span class="sp-oil">%s%s</span>%s%s</button>`,
+			esc(r.Option), esc(c.Name), c.Chosen, slot, esc(c.Label), tag, note)
 	}
 	if r.Option == "fast" {
 		// What "Fast" alone does not say: it costs more. Its two choices

@@ -29,8 +29,8 @@
 // 6 px over its chip, inside the panel, whole between the thread's
 // header and its chip or scrolling inside itself; a hint on the key line
 // is whole or gone at every width. A model reads as the name Claude
-// Code gave its alias ("Opus 5.6"; "Default · Fable 5.2"), and as the
-// plain alias while slk has no list. The parts are fixture/session
+// Code gave its alias ("Opus 5.6"; Default is the word beside the model
+// it runs), and as the plain alias while slk has no list. The parts are fixture/session
 // (internal/ui's TestSessionPageFixtures). Every name is invented.
 //
 //   node tools/pagetest/session-options.mjs   (tools/page-test.sh runs every check)
@@ -287,10 +287,13 @@ from = s.posts.length;
 const modelMenu = menuOpens();
 await page.key('m');
 m = await menu();
-const EFFORTS = (at) => ['default', 'low', 'medium', 'high', 'xhigh', 'max'].map((n) => 'effort:' + n + (at[n] || ''));
+// The levels as the menu sends them: the one the row's model runs at with
+// none named (level: Opus 5.6's is medium) sends "default", for a session
+// that runs too.
+const EFFORTS = (at, level = 'medium') => ['low', 'medium', 'high', 'xhigh', 'max'].map((n) => 'effort:' + (n === level ? 'default' : n) + (at[n] || ''));
 check('m in the panel opens the model menu as the top layer, with the cursor, the keyboard on the thread\'s choice (opus); the effort is its second list (high chosen)',
-  m.open && m.top === 'session-option' && m.cursor && m.label === 'Model' && JSON.stringify(m.items) === JSON.stringify(['default', 'opus*<', 'sonnet', 'haiku', 'fable', ...EFFORTS({ high: '*' })]), m);
-const names = () => js("[...document.querySelectorAll('.sp-menu .sp-oi[data-option=\"model\"]')].map((i) => i.textContent)");
+  m.open && m.top === 'session-option' && m.cursor && m.label === 'Model' && JSON.stringify(m.items) === JSON.stringify(['opus*<', 'sonnet', 'haiku', 'default', ...EFFORTS({ high: '*' })]), m);
+const names = () => js("[...document.querySelectorAll('.sp-menu .sp-oi[data-option=\"model\"] .sp-oil')].map((i) => i.textContent)");
 // cols is the menu's lists as they lie: each one's label, and whether
 // they are side by side (or one under the other).
 const cols = () => js(`(() => { const c = [...document.querySelectorAll('.sp-menu .sp-mc')].map((e) => ({ label: e.querySelector('.sp-ml').textContent, r: e.getBoundingClientRect() }));
@@ -299,8 +302,8 @@ const cols = () => js(`(() => { const c = [...document.querySelectorAll('.sp-men
 let lay2 = await cols();
 check('the model picker is two lists side by side, Model then Effort, and the speed in a foot row under both, as T3 Code\'s model picker', JSON.stringify(lay2.labels) === JSON.stringify(['Model', 'Effort', 'Speed']) && lay2.beside && lay2.foot, lay2);
 let named = await names();
-check('the model menu names the model each alias means, as Claude Code listed them, and Default says which it is',
-  JSON.stringify(named) === JSON.stringify(['Default · Fable 5.2', 'Opus 5.6', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.2']), named);
+check('the model menu names the model each alias means, as Claude Code listed them, one row per model: Default is no row of its own',
+  JSON.stringify(named) === JSON.stringify(['Opus 5.6', 'Sonnet 5.5', 'Haiku 5.5', 'Fable 5.2']), named);
 await page.key('Enter', { unseen: true, at: after(await modelMenu, 100) });
 await sleep(150);
 check('Enter as the menu opens chooses nothing and says why', !posts(from).length && (await toasts()).includes('The menu just opened') && (await menu()).open, { sent: posts(from), toasts: await toasts() });
@@ -314,7 +317,7 @@ sent = posts(from);
 m = await menu();
 check('j then Enter, once the menu held still, sends set-session-option: the Target, the option and the name, nothing else; the menu stays open, the keyboard on the effort',
   sent.length === 1 && sent[0].type === 'set-session-option' && sent[0].option === 'model' && sent[0].value === 'sonnet' && targetAnd(sent[0], 'option', 'value')
-  && m.open && JSON.stringify(m.items.slice(5)) === JSON.stringify(EFFORTS({ high: '*<' })), { sent, m });
+  && m.open && JSON.stringify(m.items.slice(4)) === JSON.stringify(EFFORTS({ high: '*<' })), { sent, m });
 // slk draws the row with the model the reader chose: the keyboard's
 // item (the effort) is as it was, so nothing holds the keys.
 const chosen = (html, option, from_, to) => html.replace(`data-option="${option}" data-value="${from_}" aria-checked="true"`, `data-option="${option}" data-value="${from_}" aria-checked="false"`)
@@ -324,15 +327,14 @@ s.push('session');
 await until(() => js("!!document.querySelector('.sp-menu .sp-oi[data-option=\"model\"][data-value=\"sonnet\"][aria-checked=\"true\"]')"));
 await sleep(150);
 m = await menu();
-check('slk drawing the model he chose as chosen holds no key: the menu stays, the keyboard on the effort', m.open && !(await js('!!slk.holding()')) && m.items[1] === 'opus' && m.items[2] === 'sonnet*' && m.items[8] === 'effort:high*<', m);
+check('slk drawing the model he chose as chosen holds no key: the menu stays, the keyboard on the effort', m.open && !(await js('!!slk.holding()')) && m.items[0] === 'opus' && m.items[1] === 'sonnet*' && m.items[6] === 'effort:high*<', m);
 await page.shot('session-options-model-chosen.png');
 from = s.posts.length;
 await page.key('k');
 await page.key('k');
 await page.key('k');
-await page.key('k');
 m = await menu();
-check('k moves in the effort list only, round its ends (high, medium, low, default, max)', JSON.stringify(m.items) === JSON.stringify(['default', 'opus', 'sonnet*', 'haiku', 'fable', ...EFFORTS({ high: '*', max: '<' })]), m);
+check('k moves in the effort list only, round its ends (high, medium, low, max)', JSON.stringify(m.items) === JSON.stringify(['opus', 'sonnet*', 'haiku', 'default', ...EFFORTS({ high: '*', max: '<' })]), m);
 await untilItemStill();
 await page.key('Enter');
 await afterMenu();
@@ -347,11 +349,11 @@ await sleep(250);
 await page.key('m');
 await page.key('ArrowRight');
 m = await menu();
-const right = m.items.indexOf('effort:high*<') === 8 && m.items[1] === 'opus*';
+const right = m.items.indexOf('effort:high*<') === 6 && m.items[0] === 'opus*';
 await page.key('ArrowRight');
 await page.key('h');
 m = await menu();
-const left = m.items[1] === 'opus*<' && m.items[8] === 'effort:high*';
+const left = m.items[0] === 'opus*<' && m.items[6] === 'effort:high*';
 await page.key('l');
 await untilItemStill();
 from = s.posts.length;
@@ -364,7 +366,7 @@ await untilItemStill();
 from = s.posts.length;
 await page.key('Enter');
 m = await menu();
-check('Enter on the model the thread has sends nothing and goes on to the effort', !posts(from).length && m.open && m.items[8] === 'effort:high*<', { m, sent: posts(from) });
+check('Enter on the model the thread has sends nothing and goes on to the effort', !posts(from).length && m.open && m.items[6] === 'effort:high*<', { m, sent: posts(from) });
 await page.key('Escape');
 await afterMenu();
 await page.key('m');
@@ -1311,12 +1313,12 @@ let ls = await lists();
 let spd = await speed();
 check('a model Claude Code lists with fast mode (Fable 5.2): the chip names no speed while it is Standard, and the picker\'s foot row under Model and Effort is the speed: the word Speed, then Standard (chosen, with the check before it) and Fast (with a bolt) as one switch, then what Fast costs',
   r[1] === 'Fable 5.2 High' && !(await fastBtn()) && JSON.stringify(ls.labels) === JSON.stringify(['Model', 'Effort', 'Speed']) && ls.beside && ls.foot
-  && JSON.stringify(m.items.slice(11)) === JSON.stringify(['fast:off*', 'fast:on']) && JSON.stringify(spd.says) === JSON.stringify(['Speed', '✓Standard', 'Fast', 'Faster answers, at a higher price.']) && spd.one && spd.bolt && spd.end.every((d) => d === 'none'), { r, ls, m, spd });
+  && JSON.stringify(m.items.slice(9)) === JSON.stringify(['fast:off*', 'fast:on']) && JSON.stringify(spd.says) === JSON.stringify(['Speed', '✓Standard', 'Fast', 'Faster answers, at a higher price.']) && spd.one && spd.bolt && spd.end.every((d) => d === 'none'), { r, ls, m, spd });
 await page.shot('session-options-fast-menu.png');
 await page.key('ArrowRight');
 await page.key('ArrowRight');
 m = await menu();
-const atSpeed = m.items[11] === 'fast:off*<';
+const atSpeed = m.items[9] === 'fast:off*<';
 await page.key('j');
 await untilItemStill();
 from = s.posts.length;
@@ -1336,7 +1338,7 @@ await page.key('m');
 m = await menu();
 spd = await speed();
 const fastRowHeight = spd.height;
-check('its picker shows Fast chosen in the speed\'s row: the check is before Fast, and what Fast costs is one whole line', JSON.stringify(m.items.slice(11)) === JSON.stringify(['fast:off', 'fast:on*']) && JSON.stringify(spd.says.slice(1, 3)) === JSON.stringify(['Standard', '✓Fast']) && !spd.cutLine, { m, spd });
+check('its picker shows Fast chosen in the speed\'s row: the check is before Fast, and what Fast costs is one whole line', JSON.stringify(m.items.slice(9)) === JSON.stringify(['fast:off', 'fast:on*']) && JSON.stringify(spd.says.slice(1, 3)) === JSON.stringify(['Standard', '✓Fast']) && !spd.cutLine, { m, spd });
 await page.shot('session-options-fast-on-menu.png');
 await page.key('Escape');
 await afterMenu();
@@ -1408,7 +1410,7 @@ for (const [fixtureName, word, why = ''] of [['fast-running', 'Fast'], ['fast-pa
   const keys = (await line()).map((x) => `${x.keys} ${x.word}`);
   check(`a running session whose claude says "${word || 'Standard'}": the chip says Fable 5.2 High${word ? ' ' + word + ', with the bolt' : ' and names no speed'}, and its picker's speed row says ${word || 'Standard'} · set at start, ${why ? `with "${why}" under it, ` : ''}which the keyboard does not reach (it opens on the model, Fable 5.2; → → stays on the effort, and the key line says Model or effort)`,
     r[0] === `Fable 5.2 High${word ? ' ' + word : ''}` && (word ? fb?.text === word && fb.bolt : !fb) && JSON.stringify(ls.labels) === JSON.stringify(['Model', 'Effort', 'Speed']) && ls.foot
-    && sp?.name === (word || 'Standard') && sp.says === 'set at start' && sp.why === why && sp.bolt === !!word && sp.items === 0 && sp.rows === 1 && opens === 'model:fable*' && stays === 'effort' && keys.includes('← → Model or effort'), { r, fb, ls, sp, opens, stays, keys });
+    && sp?.name === (word || 'Standard') && sp.says === 'set at start' && sp.why === why && sp.bolt === !!word && sp.items === 0 && sp.rows === 1 && opens === 'model:default*' && stays === 'effort' && keys.includes('← → Model or effort'), { r, fb, ls, sp, opens, stays, keys });
   await page.key('Escape');
   await afterMenu();
 }
@@ -1436,7 +1438,7 @@ for (const w of [1440, 1200, 760]) {
     ['4-no-known-version', 'unnamed', false, 'Opus High', ['Model', 'Effort', 'Speed'], ['Model', 'Effort']],
     ['5-running', 'named', true, 'Opus 5.6 High', ['Model', 'Effort', 'Speed'], ['Model', 'Effort']],
     ['6-running-fast', 'fast-running', true, 'Fable 5.2 High Fast', ['Model', 'Effort', 'Speed'], ['Model', 'Effort']],
-    ['7-default-model', 'default-model', false, 'Default · Fable 5.2 High', ['Model', 'Effort', 'Speed']],
+    ['7-default-model', 'default-model', false, 'Fable 5.2 High', ['Model', 'Effort', 'Speed']],
   ]) {
     if (runs) {
       // The panel of a thread with no session yet is put away first: a
