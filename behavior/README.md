@@ -168,6 +168,11 @@ area.
 - **What happens later**: `w.workspace.post(channel, { from, text, thread })`
   and `react(…)` change what Slack holds and send the event; `w.slack.send(frame)`
   puts any frame on the socket.
+- **Days and times**: messages are a minute apart, the first an hour before
+  the run. A test that reads days and times (a whole screen) says when the
+  first was posted, `world(t, { workspace: { ...kiosk(), firstMessageAt: '2019-03-04T12:00:00Z' } })`,
+  and reads the same ones on every run: slk's containers are in UTC, so
+  the terminal shows that message at 12:00 PM under Monday, March 4, 2019.
 - **A method's answer**: `await w.slack.answer(method, (fields, request) => body)`
   answers in the fake's place, `await w.slack.adjust(method, (standard, fields) => body)`
   changes the fake's own answer, and `w.slack.http(status, headers, body)`

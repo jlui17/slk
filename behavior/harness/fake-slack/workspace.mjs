@@ -3,8 +3,10 @@
 // real Slack would send on the socket. A test holds a copy to read
 // (WorkspaceReader) and scripts Slack through the fake (remote.mjs).
 //
-// Message times count up from an hour before the run, so "newest" is
-// what was posted last and nothing is dated in the future.
+// Message times count up a minute apart, so "newest" is what was posted
+// last: from an hour before the run, so that nothing is dated in the
+// future, or from the data's firstMessageAt, for a test that reads days
+// and times and must read the same ones on every run.
 
 // WorkspaceReader is the model as both sides read it: { team, self, users,
 // channels: [{ id, name, created, lastRead, messages }] }, messages as
@@ -49,11 +51,18 @@ export class Workspace extends WorkspaceReader {
   // data is { team: { id, name, domain }, self, users: [{ id, name,
   // real_name, slack }], channels: [{ id, name, slack, messages: [{ from,
   // text, slack, reactions: [{ name, from: [user] }], replies: [{ from,
-  // text, slack }] }] }] }.
+  // text, slack }] }] }], firstMessageAt }. firstMessageAt is when the
+  // first message was posted, as Date.parse reads it.
   constructor(data) {
     super({ team: data.team, self: data.self, users: data.users, channels: [] });
     this.listeners = [];
+    // The clock is the time of the last message; the next is a minute on.
     this.clock = Math.floor(Date.now() / 1000) - 3600;
+    if (data.firstMessageAt !== undefined) {
+      const first = Date.parse(data.firstMessageAt);
+      if (Number.isNaN(first)) throw new Error(`firstMessageAt is the time of the workspace's first message as Date.parse reads it ('2019-03-04T12:00:00Z'), not ${JSON.stringify(data.firstMessageAt)}`);
+      this.clock = Math.floor(first / 1000) - 60;
+    }
     this.channels = data.channels.map((c) => ({ id: c.id, name: c.name, created: this.clock - 86400, messages: [], lastRead: '0000000000.000000', slack: c.slack }));
     for (const c of data.channels) {
       for (const m of c.messages || []) {
