@@ -8267,6 +8267,15 @@ The frame (`index.html`, `page.css`, `page.js`):
     click started a press of its own on the button of the message that
     came under it (3 of 6 such double clicks on 7d641633), or, with the
     message landing between its mousedown and mouseup, ended in silence.
+    Such a press gets no mouseup (the gate prevented its pointerdown's
+    default), and no click either once what it pressed was taken out of
+    the page while its button was down, even if put back (a Jump to
+    result or a row of the workspace menu, which slk's change draws
+    anew): it is refused at its pointerup, which always comes, by the
+    rule of an admitted press's release (its aim's `detached`). Before,
+    that press ended with no word and no toast
+    (`press-double.mjs`: "late" on a Jump to result and on a row of the
+    workspace menu, 8 of 8, and "put back", 12 of 12).
     A Space on a control stays his press until its keyup (`spaceDue`):
     a control drawn again or changed since the keydown refuses it there
     ("The page moved. Press again."), and a message slk drew again gives
@@ -8435,7 +8444,10 @@ The frame (`index.html`, `page.css`, `page.js`):
     act: `press-double.mjs` lands a row above the one he double clicks,
     in the workspace menu (whose rows have number keys) and in the
     channel list, during the second press and between the clicks, and
-    the second press says "Click again." once and sends nothing. A
+    the second press says "Click again." once and sends nothing. So
+    does one that comes after the first press's act ended, which his
+    keys' wait stops ("late"), and one whose row the page took out and
+    put back while its button was down ("put back"). A
     press refused inside his own request's wait says its toast too, and
     the wait goes on until slk answers or his Esc.
     Some controls the page keeps while slk shows another place under

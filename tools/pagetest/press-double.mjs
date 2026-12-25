@@ -14,7 +14,20 @@
 // press comes while the wait stands, and is judged all the same.
 // "between": the new message given to the page (slk's commit held, then
 // given) after the first click and before the second press. "second":
-// given between the second mousedown and its mouseup. "unmoved": the
+// given between the second mousedown and its mouseup. "late": as
+// "second", with the second press 260 ms after the first release, still
+// inside the multi-click's 500 ms, when the first press's act has ended.
+// Where the first click made his keys wait for slk's answer (WAITS: a
+// mover, an app's button) that wait stops the press: its pointerdown
+// brings no mousedown and no mouseup, and when slk drew its row anew
+// (Jump to's results, the workspace menu) no click either; it is refused
+// all the same, at its pointerup. The act ends by a timer, 100 ms after
+// the release, which a busy machine runs late: a press that comes before
+// it joins the first press's act, is not stopped and brings its
+// mousedown, and that cell has missed its moment. "put back": as
+// "late", with no change of slk's: the page takes what he pressed out
+// and puts the same element back while the stopped press is down, so
+// Chrome sends it no click; refused at its pointerup. "unmoved": the
 // reaction count of the message above changes between the clicks
 // (nothing moves). "control": the same double click with no change. The
 // rule (page.js, aimed and refuse): the second press of a multi-click
@@ -34,7 +47,11 @@
 // that tab hid the page before the click's end was judged). Each cell
 // records what is selected, what is sent (with the message it names), the
 // tabs opened, the toasts, the hold, and the targets of every pointer
-// event.
+// event. A link's first click opens a tab, which hides the page some
+// 20 ms later, before the second press: when a busy machine hides it
+// only while the second press is down, the page ends that press with no
+// word (page.js, pressGone), as it does when his window goes behind
+// another, and that cell has missed its moment.
 //
 // Not a cell: a change between the first mouseup and its click. Chrome
 // delivers a mouse's mouseup and click in one input event, so nothing of
@@ -87,7 +104,8 @@ const initSource = `(() => {
   window.__ev = []; window.__held = []; window.__holdCommits = false;
   const now = () => Math.round(performance.now());
   const name = (t) => !t || !t.tagName ? String(t && t.nodeName) : t.tagName + (t.className && typeof t.className === 'string' ? '.' + t.className.split(' ')[0] : '') + (t.closest?.('article.msg') ? '@' + t.closest('article.msg').id : t.closest?.('[data-id], [data-team], [data-key]') ? '@' + (t.closest('[data-id], [data-team], [data-key]').dataset.id || t.closest('[data-id], [data-team], [data-key]').dataset.key || t.closest('[data-id], [data-team], [data-key]').dataset.team) : '');
-  for (const ty of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) addEventListener(ty, (e) => e.isTrusted && window.__ev.push([ty, now(), name(e.target), e.detail]), true);
+  for (const ty of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click', 'dblclick']) addEventListener(ty, (e) => e.isTrusted && window.__ev.push([ty, now(), name(e.target), e.detail, e.timeStamp]), true);
+  document.addEventListener('visibilitychange', () => window.__ev.push([document.hidden ? 'hidden' : 'shown', now(), '', 0]), true);
   // Whether a link's click was followed: its default, read once the
   // click's dispatch is over.
   addEventListener('click', (e) => { const a = e.isTrusted && e.target.closest?.('a[href]'); if (a) setTimeout(() => window.__ev.push(['link-click', now(), e.defaultPrevented ? 'prevented' : 'followed', e.detail])); }, true);
@@ -148,16 +166,18 @@ const jumpRow = (id, n) => ({ id, group: 'rest', unread: false, html: `<span cla
 const JUMP = [jumpRow('C2', 'launches'), jumpRow('C3', 'payments'), jumpRow('C4', 'field-ops')];
 const JUMP_WITH_C9 = [JUMP[0], jumpRow('C9', 'harbor-loop'), ...JUMP.slice(1)];
 const inChannel = { change: () => { state.extra = { channel: ORIGINAL + LATER }; s.push('channel', { by: '' }); }, landed: '[id="c-992.0"]', other: /99[12]/ };
+// waits: the first click makes his keys wait for slk's answer, which the
+// cell holds back, so a press that is a new act is stopped.
 const targets = {
   'its text': { q: '#col-chan [id="c-990.0"] .body > p', ...inChannel },
   'its link': { q: '#col-chan [id="c-990.0"] .body a[href]', ...inChannel },
   'its reaction': { q: '#col-chan [id="c-990.0"] .reacts .react', ...inChannel },
-  'its Block Kit button': { q: '#col-chan [id="c-990.0"] button.press', ...inChannel },
-  'its replies line (open-thread, a mover)': { q: '#col-chan [id="c-990.0"] .replies', ...inChannel },
-  'a list row (C3: open-conversation, a mover), C9 landing above it': { q: '#list .lrow[data-id="C3"]', change: () => { state.list = LIST_WITH_C9; s.push('list', { by: '' }); }, landed: '#list .lrow[data-id="C9"]', other: /C9/ },
-  'a row of the workspace menu (T2: switch-workspace, a mover), T4 landing above it': { q: '.ws-menu .wsrow[data-team="T2"]', numbered: true, open: async () => { state.slow = new Set(['switch-workspace']); await page.click('#list .ws-pick'); await until(() => js("!!document.querySelector('.ws-menu:not([hidden]) .wsrow')")); }, change: () => { state.parts.workspaces = wsWithT4; s.push('workspaces', { by: '' }); }, landed: '.ws-menu .wsrow[data-team="T4"]', other: /T4/ },
-  "a Threads view row (open-thread, a mover), a new thread landing above it": { q: `.vin .vrow[data-key="${VKEY}"] .body p`, open: async () => { await showView('threads'); }, change: () => { state.threadsView = THREADS_WITH_NEW; s.push('view-threads', { by: '' }); }, landed: '.vin .vrow[data-key$="1796299999.000100"]', other: /1796299999/ },
-  "a Jump to result (C3: jump, a mover), C9 landing above it": { q: '.jump-shade .jump-row[data-id="C3"]', open: async () => { state.slow = new Set(['jump']); await page.key('p', { ctrl: true }); await until(() => js(`!!document.querySelector('.jump-shade .jump-row[data-id="C3"]')`)); }, change: () => { state.jumpRows = JUMP_WITH_C9; state.parts.jump = () => '<i data-team="T1" data-gen="2" data-wait="300"></i>'; s.push('jump', { by: '' }); }, landed: '.jump-shade .jump-row[data-id="C9"]', other: /C9/ },
+  'its Block Kit button': { waits: true, q: '#col-chan [id="c-990.0"] button.press', ...inChannel },
+  'its replies line (open-thread, a mover)': { waits: true, q: '#col-chan [id="c-990.0"] .replies', ...inChannel },
+  'a list row (C3: open-conversation, a mover), C9 landing above it': { waits: true, q: '#list .lrow[data-id="C3"]', change: () => { state.list = LIST_WITH_C9; s.push('list', { by: '' }); }, landed: '#list .lrow[data-id="C9"]', other: /C9/ },
+  'a row of the workspace menu (T2: switch-workspace, a mover), T4 landing above it': { waits: true, q: '.ws-menu .wsrow[data-team="T2"]', numbered: true, open: async () => { state.slow = new Set(['switch-workspace']); await page.click('#list .ws-pick'); await until(() => js("!!document.querySelector('.ws-menu:not([hidden]) .wsrow')")); }, change: () => { state.parts.workspaces = wsWithT4; s.push('workspaces', { by: '' }); }, landed: '.ws-menu .wsrow[data-team="T4"]', other: /T4/ },
+  "a Threads view row (open-thread, a mover), a new thread landing above it": { waits: true, q: `.vin .vrow[data-key="${VKEY}"] .body p`, open: async () => { await showView('threads'); }, change: () => { state.threadsView = THREADS_WITH_NEW; s.push('view-threads', { by: '' }); }, landed: '.vin .vrow[data-key$="1796299999.000100"]', other: /1796299999/ },
+  "a Jump to result (C3: jump, a mover), C9 landing above it": { waits: true, q: '.jump-shade .jump-row[data-id="C3"]', open: async () => { state.slow = new Set(['jump']); await page.key('p', { ctrl: true }); await until(() => js(`!!document.querySelector('.jump-shade .jump-row[data-id="C3"]')`)); }, change: () => { state.jumpRows = JUMP_WITH_C9; state.parts.jump = () => '<i data-team="T1" data-gen="2" data-wait="300"></i>'; s.push('jump', { by: '' }); }, landed: '.jump-shade .jump-row[data-id="C9"]', other: /C9/ },
 };
 // Jump's rows, as slk's finder gives them (layers/setup.mjs answers none).
 state.other = (name, req, res) => {
@@ -172,6 +192,8 @@ const CASES0 = [
   { name: 'control: double click, no change', control: true },
   { name: 'between: the message lands after the first click, before the second press', between: true },
   { name: 'second: the message lands between the second mousedown and its mouseup', second: true },
+  { name: 'late: the second press comes after the first press\'s act ended, and the message lands before its release', second: true, late: true },
+  { name: 'put back: the second press comes after the first press\'s act ended, and what he pressed is taken out of the page and put back before its release', second: true, late: true, putBack: true },
   { name: 'unmoved: the reaction count of the message above changes between the clicks', between: true, unmoved: true },
   // The workspace row's "between" ends the first click's switch failed;
   // these end it each other way slk can answer (that row alone).
@@ -225,10 +247,12 @@ async function one(tn, c, rep) {
       await js('(window.__holdCommits = true, window.__held = [], 0)');
       const v0 = s.version;
       if (c.unmoved) { state.extra = { channel: ABOVE_COUNTED + card() + BELOW }; s.push('channel', { by: '' }); }
-      else t.change();
-      if (!(await until(() => js('window.__held.length > 0'), 3000))) throw new Error("slk's commit did not reach the page");
-      const body = await (await fetch(new URL(`commits?since=${v0}`, await js('location.href')))).text();
-      await js(`(window.__commitsBody = ${JSON.stringify(body)}, 0)`);
+      else if (!c.putBack) t.change();
+      if (!c.putBack) {
+        if (!(await until(() => js('window.__held.length > 0'), 3000))) throw new Error("slk's commit did not reach the page");
+        const body = await (await fetch(new URL(`commits?since=${v0}`, await js('location.href')))).text();
+        await js(`(window.__commitsBody = ${JSON.stringify(body)}, 0)`);
+      }
     }
     // Refused as slk took it, or an HTTP 400: the switch's POST is held
     // unanswered until slk's answer below.
@@ -241,7 +265,7 @@ async function one(tn, c, rep) {
       await js(`(window.__releaseCommits(), ${c.unmoved ? "window.__ev.push(['landed', Math.round(performance.now()), 'given', 0]), window.__landed = 1, " : ''}0)`);
       await until(() => js('window.__landed > 0'), 2000);
       await sleep(30);
-    } else await sleep(50);
+    } else await sleep(c.late ? 260 : 50);
     // The second press, within the page's 500 ms and 4 px of a multi-click:
     // sent at its moment, whether what lies under it moved or not. Its
     // moment is inside the first press's act, which ends 100 ms after its
@@ -249,9 +273,15 @@ async function one(tn, c, rep) {
     // act, which his keys' wait for the first click's answer stops with
     // no mousedown and no mouseup, and the cell has missed its moment.
     // The wait above leaves the machine half of those 100 ms to be late.
+    // A late cell's moment is the other side: 260 ms leave that act's
+    // timer 160 ms to be late, and the press 200 ms.
     page.refusedPress('the second press of a double click comes at its moment');
     await M('mousePressed', xy, 2);
-    if (c.second) {
+    if (c.putBack) {
+      await sleep(20);
+      await js(`(() => { const el = document.querySelector(${JSON.stringify(t.q)}); const p = el.parentNode, n = el.nextSibling; el.remove(); p.insertBefore(el, n); window.__landed = Math.round(performance.now()); window.__ev.push(['landed', window.__landed, 'put back', 0]); return 0; })()`);
+      await sleep(20);
+    } else if (c.second) {
       await sleep(20);
       await js('(window.__releaseCommits(), 0)');
       await until(() => js('window.__landed > 0'), 2000);
@@ -275,7 +305,20 @@ async function one(tn, c, rep) {
     const landed = ev.find((e) => e[0] === 'landed')?.[1];
     const ups = ev.filter((e) => e[0] === 'mouseup');
     // in time: between: after the first mouseup, before the second pointerdown; second: between the second pointerdown and mouseup.
-    r.inTime = c.control ? true : c.between ? landed != null && ups[0] && downs[1] && landed >= ups[0][1] && landed <= downs[1][1] : landed != null && downs[1] && ups[1] && landed >= downs[1][1] && landed <= ups[1][1];
+    // late: between the second pointerdown and its pointerup (a press his
+    // keys' wait stops has no mouseup), the second pointerdown inside the
+    // multi-click's 500 ms by the events' own times, as the page counts
+    // them, and after the first press's act ended: where his keys wait,
+    // the press was stopped (no mousedown came with it); elsewhere, where
+    // nothing shows which act took it, 100 ms or more after the first
+    // release.
+    const pups = ev.filter((e) => e[0] === 'pointerup');
+    const stopped = !!downs[1] && !ev.slice(ev.indexOf(downs[1])).some((e) => e[0] === 'mousedown');
+    r.stopped = stopped;
+    // The page hidden (a link's tab) while the second press was down.
+    const hid = ev.find((e) => e[0] === 'hidden');
+    r.hidden = !!hid && !!downs[1] && !!pups[1] && ev.indexOf(hid) > ev.indexOf(downs[1]) && ev.indexOf(hid) < ev.indexOf(pups[1]);
+    r.inTime = c.control ? true : r.hidden ? false : c.between ? landed != null && ups[0] && downs[1] && landed >= ups[0][1] && landed <= downs[1][1] : c.late ? landed != null && downs[1] && pups[1] && downs[1][4] - downs[0][4] < 500 && (t.waits ? stopped : downs[1][1] - pups[0][1] >= 100) && landed >= downs[1][1] && landed <= pups[1][1] : landed != null && downs[1] && ups[1] && landed >= downs[1][1] && landed <= ups[1][1];
     r.secondOn = downs[1]?.[2] || 'no second press';
     r.top1 = await js(`Math.round(document.querySelector(${JSON.stringify(t.q)})?.getBoundingClientRect().top ?? -1)`);
     // The workspace row, T4 landing between the clicks: slk's answer to
@@ -319,7 +362,7 @@ async function one(tn, c, rep) {
   return r;
 }
 const rows = [];
-for (let rep = 0; rep < REPS; rep++) for (const tn of TARGETS) for (const c of CASES) if (!c.ending || targets[tn].numbered) rows.push(await one(tn, c, rep));
+for (let rep = 0; rep < REPS; rep++) for (const tn of TARGETS) for (const c of CASES) if ((!c.ending || targets[tn].numbered) && (!c.putBack || targets[tn].waits)) rows.push(await one(tn, c, rep));
 
 const ran = rows.filter((r) => !r.error);
 const line = (r) => [r.target, r.case, `rep ${r.rep}`, `second press on ${r.secondOn}`, `sel ${r.selBefore || '-'} -> ${r.selAfter || '-'}`, `sent ${JSON.stringify(r.sent)}`, `tabs ${JSON.stringify(r.newTabs)}`, `notice ${JSON.stringify(r.notice)}`, JSON.stringify(r.toasts), r.events];
@@ -333,10 +376,10 @@ const ctlOf = (tn) => ctl.filter((r) => r.target === tn);
 check('(listed for reading) the control double clicks: what a double click does on each target', true, ctl.map(line));
 const ctlBad = ctl.filter((r) => onOther(r) || r.toasts.includes(MOVED) || r.notice.length || !(r.target === 'its text' ? r.selAfter === 'c-990.0' : r.target === 'its link' ? r.newTabs.length >= 1 : r.sent.length >= 1));
 check('with no change the double click acts on what he pressed, is not refused, and the page says nothing', !ctlBad.length, ctlBad.map(line));
-const moved = ran.filter((r) => (r.case.startsWith('between') || r.case.startsWith('second')) && r.inTime);
+const moved = ran.filter((r) => (r.case.startsWith('between') || r.case.startsWith('second') || r.case.startsWith('late') || r.case.startsWith('put back')) && r.inTime);
 const beyondControl = (r) => r.sent.length > Math.min(...ctlOf(r.target).map((x) => x.sent.length), 9) || r.newTabs.length > Math.min(...ctlOf(r.target).map((x) => x.newTabs.length), 9);
 const movedBad = moved.filter((r) => onOther(r) || beyondControl(r) || (targets[r.target].numbered && r.sent.length > 1) || !(r.toasts.filter((x) => x === MOVED).length === 1 && !r.notice.length));
-check(`c-991 moved under his second press: refused once ("${MOVED}"), and the page says nothing else of it, on the workspace menu's row too; nothing sent, opened or selected on another message, and no more than the control did (${moved.length} double clicks)`, (moved.length || !TARGETS.length) && !movedBad.length, movedBad.map(line));
+check(`c-991 moved under his second press: refused once ("${MOVED}"), and the page says nothing else of it, on the workspace menu's row too, also when the press came after the first press's act ended and his keys' wait stopped it (late), and when the page took what that stopped press was on out and put it back (put back); nothing sent, opened or selected on another message, and no more than the control did (${moved.length} double clicks)`, (moved.length || !TARGETS.length) && !movedBad.length, movedBad.map(line));
 const wsBetween = moved.filter((r) => targets[r.target].numbered && r.case.startsWith('between'));
 // The first click's switch failed, was refused as slk took it, or got an
 // HTTP 400: the page says nothing of slk moving, the menu is as it is

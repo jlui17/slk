@@ -443,7 +443,7 @@ function gate(e) {
       const w = cutWaited;
       cutWaited = null;
       if (w) waitedEnd(e, w);
-    } else if (cutWaited && e.type === 'mouseup') waitedEnd(e, cutWaited);
+    } else if (cutWaited && (e.type === 'pointerup' || e.type === 'mouseup')) waitedEnd(e, cutWaited);
     e.preventDefault();
     e.stopImmediatePropagation();
     return;
@@ -2574,12 +2574,14 @@ slk.pressDrags = () => {
 const ownDown = (e) => !((e.type === 'click' || e.type === 'auxclick') && e.detail > 0) || (downJudged.no === pressCount && downJudged.ok);
 // waitedEnd judges the release of press w his keys' wait stopped
 // (w.waited), as aimed judges an admitted press's click: a click off its
-// aim refuses it once; one whose control left the page gets no click from
-// Chrome, and is refused at its mouseup.
+// aim refuses it once; one whose element was taken out of the page, even
+// if put back (its aim's detached, the rule of an admitted press's
+// release), gets no click from Chrome, and is refused at its pointerup.
+// No mouseup comes for it: the gate prevented its pointerdown's default.
 function waitedEnd(e, w) {
   if (w.refused || !w.aim) return;
   if (e.type === 'click' || e.type === 'auxclick') aimed(e, w);
-  else if (e.type === 'mouseup' && w.aim.el && !w.aim.el.isConnected) refuse(w);
+  else if ((e.type === 'pointerup' || e.type === 'mouseup') && w.aim.detached) refuse(w);
 }
 // liftedOn is what a finger lifted on (e, its pointerup, in press a):
 // what lies at the point. Chrome moves a tap near a control onto it (its
