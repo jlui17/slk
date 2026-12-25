@@ -10,6 +10,8 @@
 //       every test, tab-separated: its id, "chrome" when its file takes
 //       a Chrome and "-" when not, its sentence, and "todo: <why>" for an
 //       entry declared but not tested
+//   node behavior/harness/declared.mjs files [--slow] [area…]
+//       the test files a run takes (runFiles), a line each
 //   node behavior/harness/declared.mjs missing <catalogue file>
 //       the entries of that file (its "### <area>/<entry-id>" headings)
 //       that no test declares, each with the entry's own "Shows at", and
@@ -26,10 +28,35 @@ const LITERAL = String.raw`(?:'((?:\\.|[^'\\\n])*)'|"((?:\\.|[^"\\\n])*)"|` + '`
 const CALL = new RegExp(String.raw`(?<!\.)\bbehavior(\.todo)?\(\s*${LITERAL}\s*,\s*${LITERAL}\s*,(?:\s*${LITERAL})?`, 'g');
 const text = (...quoted) => quoted.find((q) => q !== undefined).replace(/\\(.)/gs, (_, c) => (c === 'n' ? '\n' : c));
 
+const HARNESS_TESTS = 'behavior/harness/test';
+const filesUnder = (dir) => fs.readdirSync(path.join(repo, dir), { recursive: true }).filter((f) => f.endsWith('.test.mjs')).map((f) => path.join(dir, f)).sort();
+
 export function testFiles(area) {
-  const dir = path.join(repo, TESTS, area || '');
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.test.mjs')).map((f) => path.join(TESTS, area || '', f)).sort();
+  const dir = path.join(TESTS, area || '');
+  return fs.existsSync(path.join(repo, dir)) ? filesUnder(dir) : [];
+}
+
+// A slow file is a test file named <name>.slow.test.mjs: its tests wait
+// a minute or more of real time. The mark is read here and nowhere else.
+// A run of everything takes the slow files; a run of named areas leaves
+// them out unless it is asked for them (tools/behavior-test.sh --slow);
+// a mutants run leaves them out (mutants.mjs). No tool adds --slow to a
+// landing's gate: whoever writes the gate does (behavior/README.md).
+export const slow = (file) => file.endsWith('.slow.test.mjs');
+
+// runFiles is the test files a run takes, and those it left out for
+// being slow: of no area, every file of the harness's own tests and of
+// every area; of named areas ('harness' is the harness's own tests),
+// theirs, the slow ones only with takeSlow. An area with no folder
+// throws.
+export function runFiles(areas, takeSlow) {
+  if (!areas.length) return { files: [...filesUnder(HARNESS_TESTS), ...filesUnder(TESTS)], leftOut: [] };
+  const all = areas.flatMap((area) => {
+    const dir = area === 'harness' ? HARNESS_TESTS : path.join(TESTS, area);
+    if (!fs.existsSync(path.join(repo, dir))) throw new Error(`no area ${dir}`);
+    return filesUnder(dir);
+  });
+  return { files: all.filter((f) => takeSlow || !slow(f)), leftOut: takeSlow ? [] : all.filter(slow) };
 }
 
 // declarations answers one file's tests, read from its source. A call of
@@ -70,6 +97,17 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   if (command === 'list') {
     const all = args.length ? args.flatMap((a) => declared(a)) : declared();
     for (const d of all) console.log(`${d.id}\t${d.chrome ? 'chrome' : '-'}\t${d.sentence}${d.todo !== undefined ? `\ttodo: ${d.todo}` : ''}`);
+  } else if (command === 'files') {
+    const takeSlow = args[0] === '--slow';
+    let run;
+    try {
+      run = runFiles(takeSlow ? args.slice(1) : args, takeSlow);
+    } catch (e) {
+      console.error(`behavior-test: ${e.message}`);
+      process.exit(2);
+    }
+    if (run.leftOut.length) console.error(`behavior-test: ${run.leftOut.length} slow file${run.leftOut.length > 1 ? 's' : ''} left out, which --slow runs: ${run.leftOut.join(', ')}`);
+    for (const f of run.files) console.log(f);
   } else if (command === 'missing' && args.length === 1) {
     const ids = entries(args[0]);
     if (!ids.length) {
@@ -88,7 +126,7 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
     console.error(`behavior-test: ${ids.length - missing.length} of ${ids.length} entries of ${areas.join(', ')} have a test (${todo} of them todo, ${tests.filter((d) => d.chrome && d.todo === undefined && ids.includes(d.id)).length} in a file that takes a Chrome), ${missing.length} have none${stray.length ? `, and ${stray.length} tests are no entry of this file` : ''}`);
     process.exit(missing.length || stray.length ? 1 : 0);
   } else {
-    console.error('usage: node behavior/harness/declared.mjs list [area…] | missing <catalogue file>');
+    console.error('usage: node behavior/harness/declared.mjs list [area…] | files [--slow] [area…] | missing <catalogue file>');
     process.exit(2);
   }
 }

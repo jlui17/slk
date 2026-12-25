@@ -12,10 +12,18 @@
 //   await w.slk(['gui', '--help']);    // one slk command: code, stdout, stderr
 //   w.slack                            // the fake Slack and its record
 //   w.workspace                        // what Slack holds, and post/react
+//   w.workspaces                       // the same for each workspace
 //   await w.read(file), w.write(file, text), w.cache(sql)   // the volume
 //
 // world(t, options):
 //   workspace     the invented workspace's data (kiosk by default)
+//   workspaces    in its place, the data of each workspace slk is signed
+//                 in to: [kiosk(), depot()]. Each has an invented token
+//                 and cookie of its own (w.workspaces[1].token), and the
+//                 fake answers a request from the workspace its token is
+//                 of. w.workspace, w.token and w.cookie are the first's.
+//                 Which one slk shows first is slk's own rule
+//                 (default_workspace in its config).
 //   claude        true, or { env: { FAKE_...: value } }: a claude host in
 //                 the first slk container that starts the repo's stand-in
 //                 for claude (tools/claude-host/fake_claude.py, whose
@@ -36,11 +44,16 @@
 //                 'page-themes/dusk.json': text }
 //   slks          2 makes a second slk container on the same volume:
 //                 w.second has terminal, slk, exec, read and write too
+//   clock         true starts a slk built with a clock a test can move
+//                 on, in place of the slk every other world runs:
+//                 await w.clock.forward(ms) (clock.mjs)
 //
 // A second slk beside the first, in the same container, is a second
 // w.terminal(). tui.stop() and app.stop() end one; starting it again
 // keeps the volume. w.terminal({ page: true }) is a terminal's slk that
-// serves its own page: tui.openPage() answers its way in.
+// serves its own page: tui.openPage() answers its way in. The page is
+// then at localhost, as the launcher names it; with page: '127.0.0.1' it
+// is at that address, where a test's Chrome can open it.
 //
 // It is removed when the test ends, however it ends (docker.mjs).
 import { spawn } from 'node:child_process';
@@ -54,16 +67,19 @@ import { docker, endClients, ENDED, Ledger, tracked } from './docker.mjs';
 import { makeCerts } from './certs.mjs';
 import { inside, keepInside } from './inside.mjs';
 import { doctor } from './doctor.mjs';
+import { asksForClock, CLOCK_FOLDER, CLOCK_VARIABLE, clockBinary, whyNoClock, worldClock } from './clock.mjs';
 import { Terminal } from './terminal.mjs';
 import { connectFakeSlack } from './fake-slack/remote.mjs';
 import { fakeHerdr } from './herdr.mjs';
 import { hostClient } from './claude-host.mjs';
 import { hostBreak } from './mutant-file.mjs';
+import { depot } from './fake-slack/workspaces/depot.mjs';
 import { kiosk } from './fake-slack/workspaces/kiosk.mjs';
 
 // The invented workspace a world holds when a test states none; a test's
-// own starts from it or from nothing.
-export { kiosk };
+// own starts from it or from nothing. depot is a second one, for a world
+// of two.
+export { kiosk, depot };
 import { take } from '../../tools/pagetest/slots.mjs';
 
 export const IMAGE = 'slk-behavior:1';
@@ -102,7 +118,7 @@ export const slackNames = (domain) => ['slack.com', `${domain}.slack.com`, 'edge
 // (page.mjs sets that one), the two node's test runner adds and the one
 // macOS gives every process. tools/behavior-test.sh starts node with
 // these and no other.
-const NAMED = /^(PATH|HOME|TMPDIR|DOCKER_(HOST|CONTEXT|CONFIG)|SLK_BEHAVIOR_(BIN|RUN_DIR|BREAK|HOST_BREAK)|CHROME|PAGE_TEST_SHOTS|NODE_TEST_(CONTEXT|WORKER_ID)|__CF_USER_TEXT_ENCODING)$/;
+const NAMED = /^(PATH|HOME|TMPDIR|DOCKER_(HOST|CONTEXT|CONFIG)|SLK_BEHAVIOR_(BIN|RUN_DIR|BREAK|HOST_BREAK|CLOCK_BIN)|CHROME|PAGE_TEST_SHOTS|NODE_TEST_(CONTEXT|WORKER_ID)|__CF_USER_TEXT_ENCODING)$/;
 export const unnamedVariables = () => Object.keys(process.env).filter((k) => !NAMED.test(k)).sort();
 
 // How many worlds stand at once on this machine, whichever checkout or
@@ -171,14 +187,34 @@ const OWN_VARIABLES = ['SLK_ROLE', 'SLK_THREAD_PAGE_ADDR'];
 
 // world makes one. t is the node:test context its removal hangs on; the
 // options are named at the top of this file.
-export async function world(t, { workspace = kiosk(), config = {}, slks = 1, claude = false, hosts = [] } = {}) {
+export async function world(t, { workspace, workspaces, config = {}, slks = 1, claude = false, hosts = [], clock = false } = {}) {
+  if (workspace && workspaces) throw new Error('a world is given workspace (one) or workspaces (each of several), not both: with both, which one slk is signed in to would be a guess');
+  workspaces ||= [workspace || kiosk()];
+  // Each workspace has a token file, an address and requests of its own,
+  // told apart by its team's id and domain.
+  for (const key of ['id', 'domain']) {
+    const seen = workspaces.map((s) => s.team[key]);
+    if (!seen.length || new Set(seen).size !== seen.length) throw new Error(`a world's workspaces are one or more, each with a team ${key} of its own, not ${JSON.stringify(seen)}`);
+  }
   // A test runs on the Mac: it starts with no variable of its caller's
   // shell, however it was started.
   const unnamed = unnamedVariables();
   if (unnamed.length) throw new Error(`this process holds ${unnamed.length} variables the behavior tests do not name (${unnamed.slice(0, 3).join(', ')}${unnamed.length > 3 ? ', …' : ''}): start the tests through tools/behavior-test.sh, which empties the environment`);
   const run = crypto.randomBytes(4).toString('hex');
   const name = (part) => `slk-behavior-${run}-${part}`;
-  const bin = path.resolve(process.env.SLK_BEHAVIOR_BIN || path.join(repo, 'bin/slk-linux-behavior'));
+  if (clock !== true && clock !== false) throw new Error(`clock is true, for a slk built with a clock a test can move on, or left out, not ${JSON.stringify(clock)}`);
+  // A clock world runs the run's clock binary, which the runner had
+  // built because a test file of the run asks for it in so many words;
+  // every other world runs the slk the runner built or was given.
+  // (A mutants run names the one it built with the mutant's change.)
+  // The file is read as the runner read it: a test that reaches a clock
+  // world by another spelling, or through a file of its area, fails here
+  // in every run, and no mutants run judges it on a slk it did not build.
+  if (clock && !(t.filePath && asksForClock(fs.readFileSync(t.filePath, 'utf8')))) throw new Error(`${t.filePath ? path.relative(repo, t.filePath) : 'a test whose file is not known'} asks its world for a clock and does not say clock: true in so many words: the run builds a slk with a clock for the test files that say it as world(t, { clock: true }) does`);
+  const runsFolder = process.env.SLK_BEHAVIOR_RUN_DIR || '';
+  const clockBin = clock && path.resolve(process.env.SLK_BEHAVIOR_CLOCK_BIN || clockBinary(runsFolder));
+  if (clock && !fs.existsSync(clockBin)) throw new Error(whyNoClock(runsFolder) || 'this run built no slk with a clock: tools/behavior-test.sh builds one when a test file of the run says clock: true in so many words, world(t, { clock: true })');
+  const bin = clock ? clockBin : path.resolve(process.env.SLK_BEHAVIOR_BIN || path.join(repo, 'bin/slk-linux-behavior'));
   // One regular file that starts as a Linux program (ELF) and nothing
   // else is mounted as the binary, and this is settled before anything is
   // made: a folder given by mistake would be mounted whole, and a comma in
@@ -246,6 +282,8 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
     if (unknown.length) out.push(`slk asked the fake Slack for what it has no answer to: ${[...new Set(unknown.map((r) => r.method || `${r.verb} ${r.host}${r.path}`))].join(', ')}`);
     const badToken = w.slack.requests.filter((r) => r.badToken);
     if (badToken.length) out.push(`${badToken.length} requests carried a token or a cookie that is not this run's invented one, or none`);
+    const crossed = w.slack.requests.filter((r) => r.crossed);
+    if (crossed.length) out.push(`${crossed.length} requests carried one workspace's token with another workspace's token or cookie, or at another workspace's address`);
     return out;
   };
   // At the test's end, before anything is removed: what the fake was
@@ -277,10 +315,12 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
   if (ended()) throw new Error('the run has ended or was interrupted: no world is made');
   w.started = Date.now();
 
-  w.names = [...slackNames(workspace.team.domain), ...hosts];
+  w.names = [...new Set(workspaces.flatMap((s) => slackNames(s.team.domain))), ...hosts];
   w.hosts = hosts;
-  w.token = `xoxc-behavior-invented-${run}`;
-  w.cookie = `xoxd-behavior-invented-${run}`;
+  // An invented token and cookie for each workspace: the first's as a
+  // world of one has them, each further one's with its place after.
+  const credentials = workspaces.map((s, i) => ({ token: `xoxc-behavior-invented-${run}${i ? `-${i + 1}` : ''}`, cookie: `xoxd-behavior-invented-${run}${i ? `-${i + 1}` : ''}` }));
+  [{ token: w.token, cookie: w.cookie }] = credentials;
   const certs = makeCerts(path.join(dir, 'certs'), run, w.names);
 
   // Docker: one network, a volume, the fake Slack's container, slk's (and
@@ -323,6 +363,9 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
     SSL_CERT_DIR: `${TRUST}/no-certs`,
     TZ: 'UTC',
     LANG: 'C.UTF-8',
+    // Where every slk process of a clock world listens for the clock's
+    // moves (clock.mjs): a folder of its container's own.
+    ...(clock ? { [CLOCK_VARIABLE]: CLOCK_FOLDER } : {}),
   };
   // Where slk keeps things in the volume.
   w.paths = { config: `${STATE}/xdg/config/slk`, data: `${STATE}/xdg/data/slk`, work: `${STATE}/work`, home: `${STATE}/home` };
@@ -344,7 +387,7 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
       'run', '-i', '--name', w.fake, ...labels, ...confined, '--network', w.net, ...w.names.flatMap((n) => ['--network-alias', n]),
       '--mount', `type=bind,source=${fakeSource},target=${FAKE},readonly`, '-w', '/', IMAGE, ...w.expect[w.fake].command,
     ],
-    start: { key: certs.key, cert: certs.cert, data: workspace, names: w.names, others: hosts, token: w.token, cookie: w.cookie, run },
+    start: { key: certs.key, cert: certs.cert, workspaces: workspaces.map((data, i) => ({ data, ...credentials[i] })), names: w.names, others: hosts, run },
     breakFake,
   });
   // An slk container: the same network, two mounts (the binary,
@@ -359,7 +402,11 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
     ]),
   );
   [w.slack] = await Promise.all([fakeStarts, ...slkStarts]);
-  w.workspace = w.slack.workspace;
+  if (clock) await Promise.all(slkContainers.map((n) => docker(['exec', n, 'mkdir', CLOCK_FOLDER])));
+  w.clock = worldClock(clock, slkContainers, BIN);
+  w.workspaces = w.slack.workspaces;
+  w.workspaces.forEach((s, i) => Object.assign(s, credentials[i]));
+  w.workspace = w.workspaces[0];
   if (breakFile) say(`BROKEN ON PURPOSE: the fake Slack, by ${breakFile} (SLK_BEHAVIOR_BREAK)`);
 
   // What every slk process of this world is started with beyond its
@@ -443,14 +490,21 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
     s.terminal = async ({ cols = 160, rows = 48, args = [], env = {}, page = false } = {}) => {
       // With page, this slk serves its own page at the world's one page
       // port, and what it would open a browser with is written down.
+      // slk names its page as it is told (SLK_THREAD_PAGE_ADDR): at
+      // localhost, as the launcher tells it, or at 127.0.0.1, the one
+      // address of a terminal's page that a test's Chrome resolves
+      // (page.mjs).
       let opened;
       testEnv(env);
+      if (![false, true, '127.0.0.1'].includes(page)) throw new Error(`page is true (the terminal's page at localhost, as the launcher names it) or '127.0.0.1' (at the address a test's Chrome can open), not ${JSON.stringify(page)}`);
+      const pageName = page === true ? 'localhost' : page;
       if (page) {
         if (n !== w.container) throw new Error('the page\'s port is passed into the first slk container: start the terminal that serves a page there');
         if (w.page?.running) throw new Error('slk gui holds this world\'s page port: a world has one page, slk gui\'s or one terminal\'s');
         if (!w.page) await openPort();
+        w.page.hangUp();
         opened = await w.recorder('open-in-browser');
-        env = { SLK_THREAD_PAGE_ADDR: `localhost:${w.page.port}`, BROWSER: opened.path, ...env };
+        env = { SLK_THREAD_PAGE_ADDR: `${pageName}:${w.page.port}`, BROWSER: opened.path, ...env };
       }
       const tui = new Terminal(s, w.slack, { cols, rows, name: `slk${++terminals}` });
       await tui.start([BIN, ...args], w.paths.work, { ...hostEnv(n), ...env }, ownExec);
@@ -469,7 +523,7 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
             const call = (await opened.calls())[before];
             if (call) {
               const address = String(call.at(-1));
-              const ours = `http://localhost:${w.page.port}/`;
+              const ours = `http://${pageName}:${w.page.port}/`;
               if (!address.startsWith(ours)) throw new Error(`slk gave its browser ${address}, which is not this world's page (${ours}...): Chrome is not sent there`);
               return { wayIn: address, log: async () => '' };
             }
@@ -552,11 +606,10 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
   for (const line of own.doctor.lines) say(line);
   if (!own.doctor.ok) throw new Error(`the doctor refused to start slk:\n${own.doctor.lines.filter((l) => l.startsWith('FAIL')).join('\n')}`);
 
-  // The volume's contents before slk first starts: an invented token, and
-  // the config files the test gave. With none, slk starts as on a machine
-  // where no config was ever written.
-  const team = w.workspace.team;
-  await w.write(`${w.paths.data}/tokens/${team.id}.json`, JSON.stringify({ access_token: w.token, cookie: w.cookie, domain: team.domain, team_id: team.id, team_name: team.name, source: 'browser' }, null, 2));
+  // The volume's contents before slk first starts: each workspace's
+  // invented token, and the config files the test gave. With none, slk
+  // starts as on a machine where no config was ever written.
+  for (const { team, token, cookie } of w.workspaces) await w.write(`${w.paths.data}/tokens/${team.id}.json`, JSON.stringify({ access_token: token, cookie, domain: team.domain, team_id: team.id, team_name: team.name, source: 'browser' }, null, 2));
   for (const [rel, text] of Object.entries(config)) await w.write(`${w.paths.config}/${rel}`, text);
   await w.exec(['mkdir', '-p', w.paths.home, w.paths.work, ...(w.claude ? [w.claude.folder] : [])]);
 
@@ -593,8 +646,23 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
     await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
     const page = { port, host: PAGE_HOST, into, running: false };
     const streams = new Set();
+    // A request by hand leaves its connection open for the next one, as
+    // node's own requests do, and the connection runs through the relay
+    // above. When slk ends, the relay's end sees it a moment later (the
+    // exec into the container has to end), longer on a busy machine, and
+    // a request written into the old connection in that moment ended
+    // with "socket hang up" once the old slk's end came through. So an
+    // slk started behind the port is asked on connections of its own:
+    // hangUp ends the ones left open.
+    const kept = () => new http.Agent({ keepAlive: true, scheduling: 'lifo', timeout: 5000 });
+    let agent = kept();
+    page.hangUp = () => {
+      agent.destroy();
+      agent = kept();
+    };
     page.close = () => {
       for (const stream of streams) stream.close();
+      agent.destroy();
       server.close();
       for (const child of passing) child.kill();
     };
@@ -602,7 +670,7 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
     // answers its status (0: no answer).
     page.ask = (hostName, urlPath = '/') =>
       new Promise((resolve) => {
-        const req = http.request({ host: '127.0.0.1', port, path: urlPath, headers: { Host: `${hostName}:${port}` } }, (res) => {
+        const req = http.request({ agent, host: '127.0.0.1', port, path: urlPath, headers: { Host: `${hostName}:${port}` } }, (res) => {
           res.resume();
           resolve(res.statusCode);
         });
@@ -614,7 +682,7 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
     // slk gui's own by default), and answers { status, headers, body }.
     page.http = ({ method = 'GET', path: urlPath = '/', headers = {}, body, host = PAGE_HOST } = {}) =>
       new Promise((resolve, reject) => {
-        const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: { Host: `${host}:${port}`, ...headers } }, (res) => {
+        const req = http.request({ agent, host: '127.0.0.1', port, method, path: urlPath, headers: { Host: `${host}:${port}`, ...headers } }, (res) => {
           const chunks = [];
           res.on('data', (c) => chunks.push(c));
           res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString('utf8') }));
@@ -637,7 +705,7 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
       new Promise((resolve, reject) => {
         const stream = { lines: [], ended: false };
         const last = () => stream.lines.slice(-8).join('\n') || '(none)';
-        const req = http.request({ host: '127.0.0.1', port, method, path: urlPath, headers: { Host: `${host}:${port}`, ...headers } }, (res) => {
+        const req = http.request({ agent, host: '127.0.0.1', port, method, path: urlPath, headers: { Host: `${host}:${port}`, ...headers } }, (res) => {
           clearTimeout(givenUp);
           Object.assign(stream, { status: res.statusCode, headers: res.headers });
           let rest = '';
@@ -687,6 +755,7 @@ export async function world(t, { workspace = kiosk(), config = {}, slks = 1, cla
     const host = `${PAGE_HOST}:${port}`;
     const out = `${w.paths.work}/gui.out`;
     const pidFile = `${w.paths.work}/gui.pid`;
+    page.hangUp();
     await own.exec(['sh', '-c', `cd ${w.paths.work} && echo $$ >${pidFile} && exec ${BIN} gui --no-open >>${out} 2>&1`], { detach: true, env: { ...slkEnv(w.container), ...env } });
     page.running = true;
     const log = async () => (await w.read(out)) || '';

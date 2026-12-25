@@ -6,6 +6,12 @@
 #   tools/behavior-test.sh AREA ...     the tests under behavior/tests/AREA
 #   tools/behavior-test.sh harness      the harness's own tests
 #                                       (behavior/harness/test)
+#   tools/behavior-test.sh --slow AREA ...     the slow files of those areas
+#                                       too (<name>.slow.test.mjs, whose
+#                                       tests wait a minute or more): a run
+#                                       of named areas leaves them out and
+#                                       says so, a run of every test takes
+#                                       them, a mutants run never does
 #   tools/behavior-test.sh --doctor     only prove the barriers, start no slk
 #   tools/behavior-test.sh --lanes N    test files run at once (default 4)
 #
@@ -22,7 +28,11 @@
 #   tools/behavior-test.sh --mutants AREA/NAME one mutant alone
 #
 # SLK_BEHAVIOR_BIN=<path> tests another linux build of slk than this
-# checkout's (an older one, a broken one, a rewrite) and builds nothing.
+# checkout's (an older one, a broken one, a rewrite) and does not build
+# this checkout's. One thing is still built from this checkout: the slk
+# with a clock, when a test file of the run asks for one (world(t,
+# { clock: true })). Those tests run that slk and not the one given, and
+# a line of the run says so.
 #
 # In a landing's gate (tools/land.sh) a test file that fails runs a second
 # time, alone and after the others, and counts as passed if that run
@@ -47,6 +57,7 @@ doctor=
 list=
 missing=
 mutants=
+slow=
 areas=()
 while [ $# -gt 0 ]; do
   case $1 in
@@ -55,7 +66,8 @@ while [ $# -gt 0 ]; do
     --lanes) lanes=$2; shift ;;
     --missing) missing=$2; shift ;;
     --mutants) mutants=$2; shift ;;
-    -h | --help) sed -n '2,36p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --slow) slow=1 ;;
+    -h | --help) sed -n '2,42p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "behavior-test: unknown option $1" >&2; exit 2 ;;
     *) areas+=("$1") ;;
   esac
@@ -89,17 +101,14 @@ if [ -n "$missing" ]; then
 fi
 
 files=()
+[ -z "$mutants" ] || [ -z "$slow" ] || { echo "behavior-test: --slow is not for a mutants run, which never runs a slow file" >&2; exit 2; }
 if [ -n "$mutants" ]; then
   [ -d "behavior/tests/${mutants%%/*}" ] || { echo "behavior-test: no area behavior/tests/${mutants%%/*}" >&2; exit 2; }
-elif [ ${#areas[@]} -eq 0 ]; then
-  while IFS= read -r f; do files+=("$f"); done < <(find behavior/harness/test behavior/tests -name '*.test.mjs' | LC_ALL=C sort)
 else
-  for area in "${areas[@]}"; do
-    dir=behavior/tests/$area
-    [ "$area" != harness ] || dir=behavior/harness/test
-    [ -d "$dir" ] || { echo "behavior-test: no area $dir" >&2; exit 2; }
-    while IFS= read -r f; do files+=("$f"); done < <(find "$dir" -name '*.test.mjs' | LC_ALL=C sort)
-  done
+  # Which files a run takes, the slow ones among them or not, is said in
+  # one place (behavior/harness/declared.mjs, runFiles).
+  listed=$(sealed_node behavior/harness/declared.mjs files ${slow:+--slow} ${areas[@]+"${areas[@]}"}) || exit $?
+  while IFS= read -r f; do [ -z "$f" ] || files+=("$f"); done <<<"$listed"
 fi
 [ -n "$mutants" ] || [ ${#files[@]} -gt 0 ] || { echo "behavior-test: no test files, nothing ran" >&2; exit 1; }
 
@@ -138,6 +147,8 @@ fingerprint() {
     printf '%s\n' "$inputs" | git hash-object --no-filters --stdin-paths
   } | git hash-object --stdin
 }
+beside_a_given_slk=()
+[ -z "${SLK_BEHAVIOR_BIN:-}" ] || beside_a_given_slk=(--beside-a-given-slk)
 if [ -z "${SLK_BEHAVIOR_BIN:-}" ]; then
   src=$(fingerprint)
   if [ ! -x "$bin" ] || [ "$(cat "$bin.src" 2>/dev/null)" != "$src" ]; then
@@ -195,6 +206,9 @@ else
   # In a landing's gate (tools/land.sh sets PAGE_TEST_LANDING=1, as for
   # the page checks) a test file that failed runs once more, alone, and
   # passes if that run does (behavior/harness/run-tests.mjs).
+  # A test file that asks for a clock it can move on gets a second slk,
+  # built into the run's folder and nowhere else (behavior/harness/clock.mjs).
+  sealed_node behavior/harness/clock.mjs build "$go_image" ${beside_a_given_slk[@]+"${beside_a_given_slk[@]}"} "${files[@]}"
   second=()
   [ "${PAGE_TEST_LANDING:-}" != 1 ] || second=(--second-run)
   sealed_node behavior/harness/run-tests.mjs ${second[@]+"${second[@]}"} "$lanes" "${files[@]}" || status=$?

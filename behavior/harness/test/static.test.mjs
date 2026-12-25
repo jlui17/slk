@@ -39,6 +39,19 @@ test('the check finds each name when a file does hold it', () => {
   }
 });
 
+test('a file that hands Chrome a file by its path is found, but for the page door, whose pick hands it files the door wrote itself', () => {
+  const dir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+  const planted = path.join(dir, `planted-${process.pid}.txt`);
+  try {
+    const [toAnInput, inADrag] = check.HANDS_CHROME_A_PATH;
+    fs.writeFileSync(planted, `await chrome.cdp('DOM.${toAnInput}', { files: ['/etc/hosts'] });\nawait chrome.cdp('Input.${inADrag}', { type: 'drop', data: { files: ['/etc/hosts'] } });\n`);
+    assert.deepEqual(findings(), [toAnInput, inADrag].map((call, i) => `behavior/planted-${process.pid}.txt:${i + 1} hands Chrome a file by its path (${call}): page.mjs's pick alone does, with files it wrote itself`));
+  } finally {
+    fs.rmSync(planted, { force: true });
+  }
+  assert.ok(fs.readFileSync(path.join(dir, 'harness/page.mjs'), 'utf8').includes(check.HANDS_CHROME_A_PATH[0]), 'the page door names the first');
+});
+
 // A writer's own JavaScript runs on the Mac, as the owner, with docker.
 // The check cannot seal it; it refuses the ways a careless file reaches
 // past the harness.

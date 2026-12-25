@@ -14,13 +14,15 @@ const SOCKET = ['--http1.1', '-o', '/dev/null', '-w', '%{http_code}', '-H', 'Con
 
 // asked makes a world, sends the fake one request from inside the slk
 // container with curl's arguments, and answers what curl printed and how
-// the world's own end went ('' when it passed).
-async function asked(curlArgs) {
+// the world's own end went ('' when it passed). before(w), when given,
+// runs in the world first.
+async function asked(curlArgs, before = () => {}) {
   const atEnd = [];
   let said;
   let end = '';
   try {
     const w = await world({ diagnostic: () => {}, after: (fn) => atEnd.push(fn) });
+    await before(w);
     said = (await w.exec(['curl', '-sS', '--cacert', '/run/slk-behavior/ca.pem', ...curlArgs(w)])).stdout;
   } finally {
     for (const fn of atEnd) await fn().catch((e) => (end = e.message));
@@ -71,6 +73,63 @@ test('a request with a d cookie that is not the run\'s is refused, and fails the
 test('a request with a d cookie that cannot be decoded is refused, fails the test it comes in, and the fake goes on', async () => {
   const { said, end } = await asked((w) => ['-H', 'Cookie: d=%', '-d', `token=${w.token}&channel=C0GENERAL&text=with a broken cookie`, POST]);
   assert.deepEqual(JSON.parse(said), REFUSED);
+  assert.match(end, FAILS);
+});
+
+// Every token and every d cookie a request gives is judged, in whatever
+// place and however often it gives one: a second one is not hidden
+// behind the first or the last.
+for (const [what, curlArgs] of [
+  ['a token that is not the run\'s in its address, with the run\'s in its body', (w) => ['-H', `Cookie: d=${w.cookie}`, '-d', `token=${w.token}&channel=C0GENERAL&text=with a second token in the address`, `${POST}?token=xoxc-not-this-runs`]],
+  ['the token field twice in its body, the first not the run\'s', (w) => ['-H', `Cookie: d=${w.cookie}`, '-d', `token=xoxc-not-this-runs&token=${w.token}&channel=C0GENERAL&text=with the field twice`, POST]],
+  ['two Authorization headers, the second not the run\'s', (w) => ['-H', `Cookie: d=${w.cookie}`, '-H', `Authorization: Bearer ${w.token}`, '-H', 'Authorization: Bearer xoxc-not-this-runs', PERMALINK(w)]],
+  ['two d cookies, the second not the run\'s', (w) => ['-H', `Cookie: d=${w.cookie}; d=xoxd-not-this-runs`, '-d', `token=${w.token}&channel=C0GENERAL&text=with a second cookie`, POST]],
+]) {
+  test(`a request with ${what} is refused, and fails the test it comes in`, async () => {
+    const { said, end } = await asked(curlArgs);
+    assert.deepEqual(JSON.parse(said), REFUSED);
+    assert.match(end, FAILS);
+  });
+}
+
+test('the event socket asked for with the token twice in its address, the first not the run\'s, is refused, and fails the test it comes in', async () => {
+  const { said, end } = await asked((w) => [...SOCKET, '-H', `Cookie: d=${w.cookie}`, `https://wss-primary.slack.com/?token=xoxc-not-this-runs&token=${w.token}`]);
+  assert.equal(said, '403');
+  assert.match(end, FAILS);
+});
+
+// A file's address is no method call: the fake has no answer of its own
+// there, only the test's. What credentials the request gives are judged
+// all the same; one that gives none is not.
+const FILE = 'https://files.slack.com/files-pri/T0KIOSK-F0PLAN/floor-plan.txt';
+const fileAnswered = (w) => w.slack.answer('files.slack.com', () => w.slack.http(200, { 'Content-Type': 'text/plain' }, 'the floor plan'));
+
+test('a file\'s address asked for with the run\'s token and cookie, or with neither, is answered by the test, and the test passes', async () => {
+  const withBoth = await asked((w) => ['-H', `Cookie: d=${w.cookie}`, '-H', `Authorization: Bearer ${w.token}`, FILE], fileAnswered);
+  assert.deepEqual([withBoth.said, withBoth.end], ['the floor plan', '']);
+  const withNeither = await asked(() => [FILE], fileAnswered);
+  assert.deepEqual([withNeither.said, withNeither.end], ['the floor plan', '']);
+});
+
+test('a file\'s address asked for with a token that is not the run\'s is refused, and fails the test it comes in', async () => {
+  const { said, end } = await asked((w) => ['-H', `Cookie: d=${w.cookie}`, '-H', 'Authorization: Bearer xoxc-not-this-runs', FILE], fileAnswered);
+  assert.deepEqual(JSON.parse(said), REFUSED);
+  assert.match(end, FAILS);
+});
+
+test('a method the test answers itself is not asked of the test for a request the fake refuses', async () => {
+  let asks = 0;
+  const { said, end } = await asked((w) => ['-H', `Cookie: d=${w.cookie}`, '-d', 'token=xoxc-not-this-runs&channel=C0GENERAL&text=to a method the test answers', POST], (w) => w.slack.answer('chat.postMessage', () => ({ ok: true, asked: ++asks })));
+  assert.deepEqual(JSON.parse(said), REFUSED);
+  assert.equal(asks, 0, 'the test\'s answer did not run');
+  assert.match(end, FAILS);
+});
+
+test('a method only the test answers, with no file of the fake\'s, is not asked of the test for a request the fake refuses', async () => {
+  let asks = 0;
+  const { said, end } = await asked((w) => ['-H', `Cookie: d=${w.cookie}`, '-d', 'token=xoxc-not-this-runs', 'https://slack.com/api/invented.onlyTheTestAnswers'], (w) => w.slack.answer('invented.onlyTheTestAnswers', () => ({ ok: true, asked: ++asks })));
+  assert.deepEqual(JSON.parse(said), REFUSED);
+  assert.equal(asks, 0, 'the test\'s answer did not run');
   assert.match(end, FAILS);
 });
 

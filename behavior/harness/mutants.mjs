@@ -36,12 +36,17 @@
 // with a claude host copies the changed file into its slk container in
 // place of the checkout's (world.mjs). It fails unless
 // every named test fails saying its words, and when a test of the area
-// is named by no mutant. With <mutant> it runs that one alone.
+// is named by no mutant. With <mutant> it runs that one alone. A test
+// that asks for a clock (clock.mjs) runs on a slk built with one: the
+// run's, and under a mutant that changes slk's source, one built with
+// the mutant's change. The tests
+// of a slow file (declared.mjs, slow) are no part of the run.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { declared, repo } from './declared.mjs';
+import { asksForClock, build as buildClock, clockBuild, overlayOf, READ } from './clock.mjs';
+import { declared, repo, slow } from './declared.mjs';
 import { docker, endClients, Ledger } from './docker.mjs';
 import { change, HOST_FILES, parseMutant } from './mutant-file.mjs';
 import { interrupted, readResults, runTests } from './run-tests.mjs';
@@ -94,6 +99,27 @@ export async function loadMutants(area) {
   return out;
 }
 
+// builtAs is what a mutant of slk's source is built as, in the run's
+// folder of mutants, and named to its tests by: the slk, and the slk
+// with a clock, whose name no mutant can have (a mutant's holds no dot),
+// so two mutants never share a file. The clock's is named whether it
+// was built or not: a clock world under a mutant is told that no clock
+// binary was built before it runs the run's own, unbroken one.
+export const builtAs = (binaries, name) => ({ SLK_BEHAVIOR_BIN: path.join(binaries, name), SLK_BEHAVIOR_CLOCK_BIN: path.join(binaries, `${name}.clock`) });
+
+// judged is the tests a mutants run runs and judges, of an area's
+// declared ones: those that are tested and not in a slow file.
+export const judged = (tests) => tests.filter((d) => d.todo === undefined && !slow(d.file));
+
+// killsFault is what is wrong with the tests a mutant names, of an
+// area's declared ones, or nothing.
+export function killsFault(kills, tests, area) {
+  const unknown = Object.keys(kills).filter((id) => !judged(tests).some((d) => d.id === id));
+  const slowOnes = unknown.filter((id) => tests.some((d) => d.id === id && d.todo === undefined && slow(d.file)));
+  if (slowOnes.length) return `it names ${slowOnes.join(', ')}, ${slowOnes.length > 1 ? 'tests' : 'a test'} of a slow file, which a mutants run leaves out: nothing would run it`;
+  if (unknown.length) return `it names ${unknown.join(', ')}, which ${unknown.length > 1 ? 'are no tests' : 'is no test'} of ${area}`;
+}
+
 if (process.argv[1] === new URL(import.meta.url).pathname) {
   const [goImage, lanes, area, only] = process.argv.slice(2);
   const runDir = process.env.SLK_BEHAVIOR_RUN_DIR;
@@ -105,7 +131,8 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
     say(line);
   };
 
-  const tests = declared(area).filter((d) => d.todo === undefined);
+  const all = declared(area);
+  const tests = judged(all);
   let mutants = await loadMutants(area);
   if (only) {
     mutants = mutants.filter((m) => m.name === only);
@@ -121,10 +148,12 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   const fileOf = new Map(tests.map((d) => [d.id, d.file]));
   for (const m of mutants) {
     if (m.error) continue;
-    const unknown = Object.keys(m.kills).filter((id) => !fileOf.has(id));
-    if (unknown.length) m.error = `it names ${unknown.join(', ')}, which ${unknown.length > 1 ? 'are no tests' : 'is no test'} of ${area}`;
+    const fault = killsFault(m.kills, all, area);
+    if (fault) m.error = fault;
   }
   say(`mutants of ${area}: ${tests.length} tests, ${mutants.length} mutants`);
+  const leftOut = all.filter((d) => d.todo === undefined && slow(d.file));
+  if (leftOut.length) say(`${leftOut.length} test${leftOut.length > 1 ? 's' : ''} of slow files left out, which a mutants run never runs: ${leftOut.map((d) => d.id).join(', ')}`);
 
   // What this run makes in docker: one build container at a time.
   const run = crypto.randomBytes(4).toString('hex');
@@ -145,6 +174,12 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
     console.error(e);
     process.exit(1);
   });
+
+  // The tests that ask for a clock run on the run's slk with one, as slk
+  // is and under a mutant that builds nothing. Where none can be built
+  // (clock.mjs, build) those tests fail as slk is, saying why.
+  const asks = (file) => asksForClock(fs.readFileSync(path.join(repo, file), 'utf8'));
+  const clock = tests.some((d) => asks(d.file)) && buildClock(goImage, runDir);
 
   // 1. As slk is, every test of the area passes.
   if (!only) {
@@ -175,6 +210,12 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
   // run's folder.
   const binaries = path.join(runDir, 'mutants-built');
   const inBuild = (args, opts = {}) => docker(['exec', ...(opts.input !== undefined ? ['-i'] : []), container, ...args], opts);
+  // What a clock build reads, written into the build container once.
+  let overlaid = false;
+  const overlay = async () => {
+    for (const [file, text] of Object.entries(overlayOf((await inBuild(READ)).stdout, '/clock'))) await inBuild(['sh', '-c', 'mkdir -p /clock && cat >"$1"', 'sh', `/clock/${file}`], { input: text });
+    overlaid = true;
+  };
   let copied = false;
   const copySource = async () => {
     fs.mkdirSync(binaries, { recursive: true });
@@ -231,15 +272,23 @@ if (process.argv[1] === new URL(import.meta.url).pathname) {
     const started = Date.now();
     const put = (text) => inBuild(['sh', '-c', 'cat >"$1"', 'sh', `/src/${m.source.file}`], { input: text });
     await put(changed);
-    const built = await inBuild(['go', 'build', ...BUILD_FLAGS, '-o', `/out/${m.name}`, './cmd/slk'], { allowFail: true, timeout: 600_000 });
+    let built = await inBuild(['go', 'build', ...BUILD_FLAGS, '-o', `/out/${m.name}`, './cmd/slk'], { allowFail: true, timeout: 600_000 });
+    // And with a clock, for the tests it names that ask for one.
+    const withClock = clock && built.code === 0 && Object.keys(m.kills).some((id) => asks(fileOf.get(id)));
+    if (withClock) {
+      if (!overlaid) await overlay();
+      built = await inBuild(clockBuild('/clock', `/out/${m.name}.clock`), { allowFail: true, timeout: 600_000 });
+    }
     await put(original);
     done();
     if (built.code !== 0) {
       fail(`DOES NOT BUILD ${m.file}:\n${indent(built.stderr.trim().split('\n').slice(0, 15).join('\n'))}`);
       continue;
     }
-    await docker(['cp', `${container}:/out/${m.name}`, path.join(binaries, m.name)]);
-    judging.push(judge(m, { SLK_BEHAVIOR_BIN: path.join(binaries, m.name) }, seconds(started)));
+    const env = builtAs(binaries, m.name);
+    await docker(['cp', `${container}:/out/${m.name}`, env.SLK_BEHAVIOR_BIN]);
+    if (withClock) await docker(['cp', `${container}:/out/${m.name}.clock`, env.SLK_BEHAVIOR_CLOCK_BIN]);
+    judging.push(judge(m, env, seconds(started)));
   }
   await Promise.all(judging);
   done();

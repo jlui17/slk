@@ -19,6 +19,10 @@
 //   tlsErrors          the TLS handshakes that failed, by their message
 //   workspace          a copy of the fake's model to read (workspace.mjs),
 //                      with post() and react() to script what Slack does
+//   workspaces         the same for each workspace of the world, in the
+//                      order the test gave them; workspace is the first.
+//                      A request's team is the id of the workspace its
+//                      tokens are of, whatever cookie it carries
 //   answer(name, fn)   from now on this test answers in the fake's place:
 //                      fn(fields, request) returns the JSON body, or
 //                      http(status, headers, body), or nothing to let the
@@ -26,7 +30,9 @@
 //                      ("pins.list", "edge:users/info"), a host's for a
 //                      request that is no method call ("files.slack.com";
 //                      request.path says which), or "socket" (answering
-//                      refuses the event socket with that status)
+//                      refuses the event socket with that status). fn
+//                      is not run for a request the fake refuses for
+//                      its credentials
 //   adjust(name, fn)   from now on fn(standard, fields, request) changes
 //                      the fake's own answer and returns what is sent.
 //                      "event" changes each event the fake sends on the
@@ -35,7 +41,13 @@
 //   http(status, headers, body)   a whole HTTP answer, for answer and
 //                      adjust (a rate limit: 429 with Retry-After)
 //   send(frame)        puts one frame on every open event socket, as is
-//                      (a string goes as that text, not as JSON)
+//                      (a string goes as that text, not as JSON). Every
+//                      socket is the default only for the tests that
+//                      were written for one workspace: a test of two
+//                      names the workspace, send(frame, w.workspaces[1]),
+//                      and the frame goes to that workspace's sockets.
+//                      A second argument that is none of the world's
+//                      workspaces is refused
 //   sendBytes(hex)     puts bytes on every open event socket as they are:
 //                      'c100' is a frame no client can read (a reserved
 //                      bit set)
@@ -61,13 +73,14 @@ import { tracked } from '../docker.mjs';
 const HTTP = Symbol('a whole HTTP answer');
 
 // runArgs are docker run's arguments up to the image's command; start is
-// { key, cert, data, names, token, cookie, run } (main.mjs). breakFake is
+// { key, cert, workspaces: [{ data, token, cookie }], names, run }
+// (main.mjs). breakFake is
 // a mutant's break of the fake (mutants.mjs): it is given answer and
 // adjust of its own, which come after the test's, so a test that answers
 // a method itself is broken all the same.
 export async function connectFakeSlack({ runArgs, start, breakFake }) {
   const child = tracked(spawn('docker', runArgs, { stdio: ['pipe', 'pipe', 'pipe'] }));
-  const slack = { requests: [], frames: [], tlsErrors: [], openSockets: 0, mostSockets: 0, workspace: null, failures: [] };
+  const slack = { requests: [], frames: [], tlsErrors: [], openSockets: 0, mostSockets: 0, workspace: null, workspaces: [], failures: [] };
   const made = []; // every request as it arrived, answered or not (asked)
   let stderr = '';
   child.stderr.on('data', (d) => (stderr += d));
@@ -83,14 +96,19 @@ export async function connectFakeSlack({ runArgs, start, breakFake }) {
       waiting.set(id, { resolve, reject, command });
       child.stdin.write(`${JSON.stringify({ id, command, args })}\n`);
     });
-  const setModel = (model) => {
-    if (slack.workspace) Object.assign(slack.workspace, model);
-    else slack.workspace = Object.assign(new WorkspaceReader(model), {
-      // post is someone posting in a channel, react someone adding a
-      // reaction: the fake stores it and slk hears of it on the socket.
-      post: (channel, message) => call('post', { channel, message }),
-      react: (channel, ts, reaction) => call('react', { channel, ts, reaction }),
+  const setModels = (models) => {
+    models.forEach((model, i) => {
+      if (slack.workspaces[i]) return Object.assign(slack.workspaces[i], model);
+      const team = model.team.id;
+      slack.workspaces[i] = Object.assign(new WorkspaceReader(model), {
+        // post is someone posting in a channel, react someone adding a
+        // reaction: the fake stores it and slk hears of it on the
+        // socket of that workspace.
+        post: (channel, message) => call('post', { team, channel, message }),
+        react: (channel, ts, reaction) => call('react', { team, channel, ts, reaction }),
+      });
     });
+    slack.workspace = slack.workspaces[0];
   };
   readline.createInterface({ input: child.stdout }).on('line', (line) => {
     const m = JSON.parse(line);
@@ -107,7 +125,7 @@ export async function connectFakeSlack({ runArgs, start, breakFake }) {
       slack.openSockets = m.data;
       slack.mostSockets = Math.max(slack.mostSockets, m.data);
     }
-    else if (m.event === 'workspace') setModel(m.data);
+    else if (m.event === 'workspace') setModels(m.data);
     else if (m.ask) said(m);
   });
 
@@ -151,7 +169,7 @@ export async function connectFakeSlack({ runArgs, start, breakFake }) {
     waiting.clear();
   });
 
-  setModel(await call('start', start));
+  setModels(await call('start', start));
   await tell();
 
   slack.sent = (method) => slack.requests.filter((r) => r.method === method);
@@ -176,7 +194,13 @@ export async function connectFakeSlack({ runArgs, start, breakFake }) {
       await new Promise((r) => setTimeout(r, 25));
     }
   };
-  slack.send = (frame) => call('send', { frame });
+  // A second argument that is none of the world's workspaces (a place
+  // in w.workspaces that holds nothing) is refused: it would read as
+  // "every socket".
+  slack.send = async (frame, ...to) => {
+    if (to.length && !slack.workspaces.includes(to[0])) throw new Error('send(frame, workspace) names one of the world\'s workspaces (w.workspaces[1]), and what it was given is none of them: nothing was sent');
+    return call('send', { frame, team: to[0]?.team.id });
+  };
   slack.sendBytes = (hex) => call('sendBytes', { hex });
   slack.dropSockets = () => call('dropSockets');
   slack.late = (ms) => new Promise((r) => setTimeout(r, ms));

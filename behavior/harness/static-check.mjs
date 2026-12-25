@@ -22,6 +22,7 @@
 //   node behavior/harness/static-check.mjs    exits 1 on any finding
 import fs from 'node:fs';
 import path from 'node:path';
+import { asksForClock, namesTheClock } from './clock.mjs';
 import { declarations } from './declared.mjs';
 import { areaFile, mutantFile, resolved } from './writers-file.mjs';
 
@@ -36,6 +37,12 @@ export const FORBIDDEN = [
   '.config/slk', '.local/share/slk',
   'pbcopy', 'pbpaste',
 ];
+// The DevTools calls that hand Chrome a file of the Mac's by its path, to
+// a file input and in a drag: page.mjs's pick alone makes the first,
+// with files it wrote itself under the world's folder, and nothing makes
+// the second, so no test has Chrome read another.
+export const HANDS_CHROME_A_PATH = ['setFileInputFiles', 'dispatchDragEvent'];
+const PICKER = 'behavior/harness/page.mjs';
 // Any slk binary under bin/ but the harness's own, slk-linux-behavior.
 export const OTHER_BINARY = /bin\/slk-linux(?!-behavior)/;
 // The areas of the behavior catalogue: the only folders behavior/tests holds.
@@ -69,8 +76,10 @@ export function findings() {
     lines.forEach((line, i) => {
       for (const name of FORBIDDEN) if (line.includes(name)) out.push(`${file}:${i + 1} names ${name}`);
       if (OTHER_BINARY.test(line)) out.push(`${file}:${i + 1} names a binary that is not the harness's own`);
+      for (const call of HANDS_CHROME_A_PATH) if (file !== PICKER && line.includes(call)) out.push(`${file}:${i + 1} hands Chrome a file by its path (${call}): page.mjs's pick alone does, with files it wrote itself`);
     });
   }
+  out.push(...namesTheClock(repo));
   return out;
 }
 
@@ -136,6 +145,7 @@ export function testFileFindings(file, source, ids = new Map()) {
   out.push(...reaches(file, read));
   if (facts.error) out.push(`${file} does not read as JavaScript: ${facts.error}`);
   if (facts.own.length) out.push(`${file} holds the name behavior, or the harness's behavior.mjs, where it is not the harness's (${facts.own.join(', ')}): a file of an area takes behavior from the harness's behavior.mjs by import { behavior, … }, under that name, calls it, behavior(…) and behavior.todo(…), and uses the name for nothing else but a property`);
+  if (/\bclock\s*\.\s*forward\b/.test(read) && !asksForClock(source)) out.push(`${file} moves a clock (clock.forward) and does not say clock: true: world(t, { clock: true }) is what has the run build a slk with a clock`);
   if (/\bset(Timeout|Interval)\b/.test(read)) out.push(`${file} uses a timer: a test waits on what it can observe (until), or says what must stay so and for how long (stays)`);
   if (!file.endsWith('.test.mjs')) {
     if (facts.calls) out.push(`${file} declares a test and is not named <name>.test.mjs`);

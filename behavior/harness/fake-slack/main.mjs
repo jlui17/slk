@@ -6,8 +6,9 @@
 //   in    { id, command, args }
 //   out   { id, result } or { id, error }       the answer to a command
 //         { event, data }                       what server.mjs reports,
-//                                               and "workspace": the model
-//                                               after a change to it
+//                                               and "workspace": every
+//                                               workspace's model after
+//                                               a change to one
 //         { ask, kind, name, request, fields,   a request the test said it
 //           standard }                          answers itself; the test
 //                                               answers with the command
@@ -19,15 +20,17 @@ import { loadMethods, serveFakeSlack } from './server.mjs';
 import { Workspace } from './workspace.mjs';
 
 const say = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
-let workspace;
+let workspaces = []; // [{ workspace, token, cookie }], in the order the test gave them
 let slack;
 let told = '';
-// The test reads a copy of the model, so every change to it is sent.
+// The test reads a copy of each model, so every change to one is sent.
+const models = () => workspaces.map((s) => s.workspace.model());
 const tellModel = () => {
-  const model = JSON.stringify(workspace.model());
-  if (model !== told) say({ event: 'workspace', data: workspace.model() });
-  told = model;
+  const now = JSON.stringify(models());
+  if (now !== told) say({ event: 'workspace', data: models() });
+  told = now;
 };
+const of = (team) => workspaces.find((s) => s.workspace.team.id === team).workspace;
 
 // What the test answers itself, by kind ('answer', 'adjust') and name,
 // and the questions it has not answered yet.
@@ -42,20 +45,20 @@ const ask = (kind, name, request, fields, standard) => {
 };
 
 const commands = {
-  // start serves the workspace made from data (workspace.mjs) and answers
-  // the model.
-  async start({ key, cert, data, names, others, token, cookie, run }) {
-    workspace = new Workspace(data);
+  // start serves the workspaces made from each one's data (workspace.mjs),
+  // each under its own token and cookie, and answers their models.
+  async start({ key, cert, workspaces: given, names, others, run }) {
+    workspaces = given.map(({ data, token, cookie }) => ({ workspace: new Workspace(data), token, cookie }));
     slack = await serveFakeSlack({
-      key, cert, workspace, names, others, token, cookie, run, ask,
+      key, cert, workspaces, names, others, run, ask,
       methods: await loadMethods(),
       report: (event, data) => {
         if (event === 'request') tellModel();
         say({ event, data });
       },
     });
-    told = JSON.stringify(workspace.model());
-    return workspace.model();
+    told = JSON.stringify(models());
+    return models();
   },
   // asks is every name the test answers itself from now on.
   asks({ answer, adjust }) {
@@ -68,9 +71,9 @@ const commands = {
     asking.get(n)?.(value ?? undefined);
     asking.delete(n);
   },
-  post: ({ channel, message }) => workspace.post(channel, message),
-  react: ({ channel, ts, reaction }) => workspace.react(channel, ts, reaction),
-  send: ({ frame }) => slack.send(frame),
+  post: ({ team, channel, message }) => of(team).post(channel, message),
+  react: ({ team, channel, ts, reaction }) => of(team).react(channel, ts, reaction),
+  send: ({ frame, team }) => slack.send(frame, team),
   sendBytes: ({ hex }) => slack.sendBytes(hex),
   dropSockets: () => slack.dropSockets(),
   useCertificate: ({ key, cert }) => slack.useCertificate({ key, cert }),
@@ -82,7 +85,7 @@ for await (const line of readline.createInterface({ input: process.stdin })) {
   const { id, command, args } = JSON.parse(line);
   try {
     const result = await commands[command](args);
-    if (workspace) tellModel();
+    if (workspaces.length) tellModel();
     say({ id, result: result ?? null });
   } catch (e) {
     say({ id, error: e.message });

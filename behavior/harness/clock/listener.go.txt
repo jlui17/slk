@@ -1,0 +1,83 @@
+package main
+
+// slk's end of the behavior tests' clock (behavior/harness/clock.mjs).
+// This file is no part of slk: no build of slk reads it but the behavior
+// tests' build of a slk with a clock, which lays it into the main package
+// (go build -overlay) beside a Go runtime whose clock can be moved on.
+// Its name does not end in .go, so that no other Go command takes it for
+// source.
+//
+// With SLK_BEHAVIOR_CLOCK naming a folder, this process listens on a unix
+// socket of its own there, <pid>.sock. A line "<ms>\n", a whole number of
+// milliseconds, moves this process's clock on until it is that far ahead
+// of the real one, and is answered "ok <ms ahead>\n"; anything else is
+// answered "refused\n". The folder's file "moved" holds how far the
+// world's clock is ahead: a process started later starts there.
+
+import (
+	"bufio"
+	"fmt"
+	"net"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	_ "unsafe" // for go:linkname
+)
+
+// behaviorClockTo is the patched runtime's: it moves the clock on until
+// it is ns nanoseconds ahead, never back, and answers how far ahead it is.
+//
+//go:linkname behaviorClockTo runtime.behaviorClockTo
+func behaviorClockTo(ns int64) int64
+
+// At most 12 digits: 31 years, which fits in nanoseconds.
+var wholeMilliseconds = regexp.MustCompile(`^[0-9]{1,12}$`)
+
+func behaviorClockMoved(line string) (ns int64, ok bool) {
+	line = strings.TrimSuffix(line, "\n")
+	if !wholeMilliseconds.MatchString(line) {
+		return 0, false
+	}
+	ms, _ := strconv.ParseInt(line, 10, 64)
+	return ms * 1e6, true
+}
+
+func init() {
+	dir := os.Getenv("SLK_BEHAVIOR_CLOCK")
+	if dir == "" {
+		return
+	}
+	// A socket of this name is one a process that is gone left: the
+	// number is this process's now.
+	socket := filepath.Join(dir, strconv.Itoa(os.Getpid())+".sock")
+	os.Remove(socket)
+	l, err := net.Listen("unix", socket)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "slk's clock for the behavior tests:", err)
+		os.Exit(97)
+	}
+	// Listening first, reading second: a move made in between reaches
+	// this process by the socket, one made before by the file.
+	if moved, err := os.ReadFile(filepath.Join(dir, "moved")); err == nil {
+		if ns, ok := behaviorClockMoved(string(moved)); ok {
+			behaviorClockTo(ns)
+		}
+	}
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			line, _ := bufio.NewReader(c).ReadString('\n')
+			if ns, ok := behaviorClockMoved(line); ok {
+				fmt.Fprintf(c, "ok %d\n", behaviorClockTo(ns)/1e6)
+			} else {
+				fmt.Fprint(c, "refused\n")
+			}
+			c.Close()
+		}
+	}()
+}

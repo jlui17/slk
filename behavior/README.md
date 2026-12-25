@@ -9,6 +9,7 @@ serves, and what slk says to Slack. It reads no Go and imports nothing from
 tools/behavior-test.sh                       # every test
 tools/behavior-test.sh slack-wire            # one area: behavior/tests/slack-wire
 tools/behavior-test.sh harness               # the harness's own tests: behavior/harness/test
+tools/behavior-test.sh --slow slack-wire     # an area with its slow files too (below)
 tools/behavior-test.sh --doctor              # prove the barriers below, start no slk
 tools/behavior-test.sh --list [AREA…]        # every test by its id, "chrome" beside one whose file takes a Chrome
 tools/behavior-test.sh --missing FILE        # the entries of one catalogue file with no test yet, each with its "Shows at"
@@ -65,17 +66,35 @@ behavior('slack-wire/reload-reconnects-now', 'Ctrl+R closes the socket and dials
 ```
 
 **The page.** `w.gui()` runs `slk gui`; the file's one Chrome opens its way
-in. Find things by the text shown and by a control's role and label, never
-by class name or the page's own script. Text is typed where the cursor is:
+in (`chrome.open(w, app, { look: 'slk' })` has slk show the slk look from
+then on, `'t3'` the T3 look; with no look the page opens in the look slk
+has, its own first look in a world where no page chose another). Find things by the text shown and by a control's role and label, never
+by class name or the page's own script. `await page.press(label)` clicks
+the one button, radio button or check box so labelled (`{ near }` is text
+of the message it belongs to, `{ group }` the question over a form's radio
+buttons), and `await page.buttons()` lists them, each with `checked` where
+it can be. Text is typed where the cursor is:
 `await page.fields()` lists the fields on screen by label, each with the
 text it holds and its cursor, `await page.pressField(label)` clicks one, and
-`await page.type(text)` types. The pointer rests, with no press, on the one
+`await page.type(text)` types. `await page.key(k)` presses a key: one
+character, or a key by its name (`'Enter'`, `'Escape'`, `'Tab'`,
+`'Backspace'`, `'Home'`, `'End'`, `'PageUp'`, `'PageDown'`, the four
+arrows), with `{ shift, ctrl, meta, alt }` for what is held with it.
+`'Shift'`, `'Control'`, `'Meta'`, `'Alt'` and `'CapsLock'` are that modifier
+pressed and let go alone: the page gets its keydown and its keyup, and
+nothing is typed. Any other name is refused. The pointer rests, with no press, on the one
 thing that shows a text (`await page.hover(text)`) or on a button
 (`await page.hoverButton(label)`). `await page.size(width, height)` makes
 the window that wide and high, and `await page.reload()` loads the page
 again. `await page.copied()` is the text the page last copied, `''` for
 nothing, and `await page.paste(text)` is the reader's paste of that text
-where the cursor is. `harness/page.mjs` lists every call.
+where the cursor is. A file reaches the page as a reader gives it one:
+`await page.pick('Attach a file', [{ name, text }])` picks files in the
+dialog that button opens, `await page.pasteFiles(files)` pastes them where
+the cursor is, and `await page.drop(files, text)` drops them on the one
+thing that shows that text. A file is a name and its text, never a path:
+the door writes what Chrome reads under the world's own folder.
+`harness/page.mjs` lists every call.
 
 **The clipboard.** No test reads or writes the Mac's clipboard, and no file
 here names the Mac's two commands for it (the static check). The page's
@@ -165,6 +184,14 @@ area.
   thread. A test's own data starts from it or from nothing, in a file
   beside the test (`./workspace.mjs`). A person, channel or message takes
   `slack: { … }`, fields that go into what Slack says of it as they are.
+- **Two workspaces**: `world(t, { workspaces: [kiosk(), depot()] })` in
+  place of `workspace` (both at once is refused). slk is signed in to each,
+  with an invented token and cookie of its own; `w.workspaces[0]` and
+  `w.workspaces[1]` are what `w.workspace` is for one (it stays the first),
+  and a request's `team` says whose token it carried. An event goes to its
+  workspace's sockets alone, and a frame a test sends names its workspace:
+  `w.slack.send(frame, w.workspaces[1])`. Which workspace slk shows first
+  is slk's rule (`default_workspace` in the test's `config`).
 - **What happens later**: `w.workspace.post(channel, { from, text, thread })`
   and `react(…)` change what Slack holds and send the event; `w.slack.send(frame)`
   puts any frame on the socket.
@@ -201,7 +228,8 @@ area.
 | two slks on one data folder | a second `w.terminal()`; in a container of its own: `world(t, { slks: 2 })` and `w.second.terminal()` |
 | a cell's colours and attributes, a hyperlink's address | `await tui.coloured()`: the screen with the escape sequences that set them |
 | what slk copied to the clipboard | `await tui.copied()`: the last thing copied, `''` for nothing |
-| a terminal's slk and its page | `const tui = await w.terminal({ page: true })`, then `chrome.open(w, await tui.openPage())` |
+| a terminal's slk and its page | `const tui = await w.terminal({ page: true })`: the page is at `localhost:<port>`, as the launcher names it, and `await tui.openPage()` answers its way in |
+| a terminal's page in Chrome | `const tui = await w.terminal({ page: '127.0.0.1' })`, then `chrome.open(w, await tui.openPage())`: slk is told its page is at `127.0.0.1:<port>`, since a test's Chrome resolves no `localhost` |
 | a request no page would make | `await app.http({ method, path, headers, body, host })`; `await app.pageHeaders()` is what the page's own requests carry |
 | an answer that does not end (slk gui's `/events`) | `const stream = await app.stream({ path: '/events', headers })`: `stream.status`, `stream.headers`, `stream.lines` so far, `await stream.until((lines) => …, what)` (15 s unless a third argument says otherwise), `stream.close()`. `app.http` answers only when a response ends |
 | one slk command to its end | `await w.slk(args, { input })`: its exit code and output |
@@ -265,10 +293,83 @@ name the earlier words if they are the behavior.
 
 ### Done
 
-An area is done when `tools/behavior-test.sh <area>` passes,
+An area is done when `tools/behavior-test.sh --slow <area>` passes,
 `tools/behavior-test.sh --mutants <area>` passes, and
 `tools/behavior-test.sh --missing <the area's catalogue file>` names no
 entry: each has its test, or a `todo` that says why not.
+
+### A test that waits a minute
+
+A test whose behavior takes a minute or more of real time (a socket that
+stayed up 60 seconds) goes in a file named `<name>.slow.test.mjs`, beside
+the area's other files. `tools/behavior-test.sh` with no area runs it, and
+so does `tools/behavior-test.sh --slow <area>`. A run of named areas
+without `--slow` leaves the slow files out and names them. A mutants run
+never runs one: it names the tests it left out, refuses a mutant that
+names one of them, and refuses `--slow`. The mark is read in one place,
+`slow` in `harness/declared.mjs`.
+
+No tool puts `--slow` in a landing's gate. Whoever writes the gate of a
+landing that touches what a slow file tests names it there: a landing
+that touches `internal/slack` has `tools/behavior-test.sh --slow slack-wire`
+in its gate.
+
+### A clock a test moves on
+
+A behavior that waits minutes or hours (a socket given up after 60 s of
+silence, a snooze that ends) is tested in a clock world:
+`const w = await world(t, { clock: true })`, then
+`await w.clock.forward(60_000)` moves slk's clock on by that many
+milliseconds, a whole number, zero or more. A timer that is now due fires
+at once, and the wall clock moves with the timers. It answers
+`{ ahead, slks }`: how far the world's clock is ahead of the real one, and
+how many slk processes were moved, none when none runs. A slk started
+later starts that far ahead. When a slk process runs that does not listen
+for the clock (started with the world's `SLK_BEHAVIOR_CLOCK` taken away),
+`forward` moves the others and throws, naming it.
+
+A clock world runs a second build of slk: the same source, with the clock
+of Go's runtime made movable and one listener file laid into the main
+package (`harness/clock.mjs`, `harness/clock/listener.go.txt`). Every
+other world runs the slk the runner built. The runner builds the clock
+binary only when a test file of the run says `clock: true` in so many
+words, into the run's own folder. The test's own file says it: a world
+asked for a clock by another spelling (`{ 'clock': true }`, `{ clock }`),
+or by a file of the area that makes the world for the test, is refused,
+and a file that moves a clock without saying so fails the static check.
+`SLK_BEHAVIOR_BIN` does not reach a clock world, which runs this
+checkout's source: a line of the run says so when both apply. Under a
+mutant that changes slk's source, a test that asks for a clock runs on
+that mutant built with one. The doctor's lines hold for a clock world as
+for any other; its container is told one variable more, the folder of
+the clock's sockets, which is the container's own.
+
+What it costs: the harness's own clock test asks for a clock, so every
+full run and every `harness` run builds the clock binary (4 to 12 s; an
+area run builds it only when a file of the area asks).
+
+What a clock world does not do:
+
+- Only slk's own Go processes move. The fake Slack's message times, the
+  kernel, files' dates and slk's child processes (git, tmux, the claude
+  host's Python) keep real time.
+- The clock only goes forward.
+- slk processes are moved one after the other, a few milliseconds apart.
+- 36 hours ahead is the most. The run's own certificate ends two days
+  after the world is made: measured, slk dials the fake Slack again at 36
+  and at 47 hours ahead, and at 49 it refuses the fake's certificate.
+  `forward` refuses to go past 36.
+- linux/arm64 only, which a container on this Mac is. Elsewhere nothing
+  is built: on linux/amd64 Go reads the wall clock in another file, which
+  the patch does not reach. The run says so in one line and goes on, each
+  test that asks for a clock fails with that line, and the harness's own
+  clock test skips its rows that need a clock world, saying the same.
+- The two runtime files are made from the Go image's own at each build, by
+  the exact edits in `harness/clock.mjs`. When Go changes those lines the
+  build fails with "Go's clock files changed, make the patch again", and
+  the edits are written anew. A rename of what they call in the runtime
+  fails the build too, and so does a change of the line that says which
+  platforms Go builds each file for.
 
 ## A second run, in a landing's gate
 
@@ -320,7 +421,8 @@ run:
    with a longer wait, twice at most, and the line fails if the last
    still lacks it, or if any scan found another address. A run makes no container with a route out and
    publishes no port, at any moment.
-4. **Names**: Slack's seven names resolve to the fake's container, and so
+4. **Names**: Slack's seven names resolve to the fake's container (one
+   more for each further workspace of the world: its own address), and so
    does a host the test named beside them, which may be neither Slack's nor
    a name of the machine's own, nor an address; six other names of Slack's resolve to
    nothing, and the `/etc/hosts` of slk's container names localhost and the
@@ -369,9 +471,19 @@ The lines on what the run's containers are (1, 3's networks and default
 routes, 4, 5's files, 7, 8) run again at the end of every test, and a line that
 fails there fails the test.
 
-The fake answers a request only when it carries the run's invented token and
-the run's invented cookie. Any other request is refused, and fails the test
-it came in (`harness/test/fake-credentials.test.mjs`).
+The fake answers a call to a method, and opens the event socket, only for
+a request that carries the run's invented token and the run's invented
+cookie. It judges every token and every `d` cookie a request gives, in its
+address, its body and its headers, however often it gives one, and before
+the test is asked for an answer of its own. A file's address may give
+neither, and what it gives is judged the same. Any other request is
+refused, and fails the test
+it came in (`harness/test/fake-credentials.test.mjs`). In a world of two
+workspaces each has its own pair, and so is a request that carries one
+workspace's token with the other's token or cookie, at the other's own
+address, in the other team's edge path, or beside the other team's id as
+a call's route or the event socket's gateway
+(`harness/test/two-workspaces.test.mjs`).
 
 `harness/static-check.mjs` fails the run if a file here names the launcher,
 a shared backend, a signed-in volume or the owner's folders, and if a test
@@ -400,14 +512,14 @@ lives, is not touched; nor is one whose runner `ps` could not answer for
 - This Mac only: Chrome's path, and OrbStack is the only docker it ran on.
 - Port 7740 is assumed for the owner's app. The harness never listens
   there; it does not find out where his app really is.
-- slk's clock cannot be moved: there is no seam for it in slk, and a test
-  reads no Go. A behavior that waits up to about half a minute is tested by
-  waiting; one that waits minutes or longer, or turns on a time of day or a
-  date, has no behavior test. Neither has one that turns on how fast keys
+- slk's clock is moved in a clock world alone ("A clock a test moves
+  on"), 36 hours at most and never back. A behavior that waits up to about
+  half a minute is tested by waiting; one that turns on a time of day, or
+  on a date further off, has no behavior test. Neither has one that turns on how fast keys
   follow each other: the terminal's keys go in through tmux, a key at a
   time.
-- One workspace a world, and one build of slk a run: nothing here tests two
-  workspaces, or an older slk's data read by a newer one.
+- One build of slk a run: nothing here tests an older slk's data read by a
+  newer one.
 - The claude host and herdr are in the first slk container: a second
   container's slk reaches neither.
 - The page driver loads `tools/pagetest/lib.mjs`, which reads Go source
