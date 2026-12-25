@@ -254,19 +254,18 @@ for (const [name, c] of Object.entries(cases)) {
 // ---------- The emoji picker's row (page.js, slk.results) ----------
 // Enter takes the first emoji found for the text now; once the reader
 // moves to another himself, that one is where his keys are, and an
-// answer that takes it away holds them.
+// answer that takes it away leaves them on no emoji.
 const reacts = (from) => acting(from).filter((x) => x.type === 'react').map((x) => x.emoji);
-const holds = () => js('slk.holds()');
+const saysMoved = () => js("/Keys held|on its own/.test(document.body.innerText)");
 await selectMsg();
 await page.key('r');
 await until(() => js("document.activeElement?.matches('#emoji-picker input')"));
 let from = s.posts.length;
-let h0 = await holds();
 await page.type('x');
 await until(() => js("document.querySelector('#emoji-picker .grid button')?.dataset.name === 'x-row'"));
 await page.key('Enter');
 await sleep(200);
-check('emoji: typing, then Enter once slk answered, reacts with the first emoji found, and holds nothing', JSON.stringify(reacts(from)) === '["x-row"]' && (await holds()) === h0, { reacts: reacts(from), holds: await holds() });
+check('emoji: typing, then Enter once slk answered, reacts with the first emoji found, and the page says nothing of slk moving', JSON.stringify(reacts(from)) === '["x-row"]' && !(await saysMoved()), { reacts: reacts(from) });
 await closeAll();
 // An older text's answer that comes last does not change what Enter takes.
 await selectMsg();
@@ -297,14 +296,15 @@ await sleep(200);
 check('emoji: the answer for an older text, come last, does not change what Enter takes', JSON.stringify(reacts(from)) === '["yz-row"]', { reacts: reacts(from) });
 await closeAll();
 // The reader moves to the second emoji; slk taking its list again drops
-// it: the keys hold, and Enter reacts with nothing.
+// it: the keyboard is on no emoji (slk.rows), the page says nothing of
+// slk moving, and Enter reacts with nothing. His next move lands on an
+// emoji, and Enter then reacts with that one.
 await selectMsg();
 await page.key('r');
 await until(() => js("document.activeElement?.matches('#emoji-picker input')"));
 await page.type('w');
 await until(() => js("document.querySelector('#emoji-picker .grid button')?.dataset.name === 'w-row'"));
 await page.key('ArrowRight');
-h0 = await holds();
 state.oneEmoji = true;
 state.gens.emoji++;
 s.push('emoji');
@@ -313,7 +313,14 @@ await sleep(100);
 from = s.posts.length;
 await page.key('Enter');
 await sleep(200);
-check('emoji: the emoji the reader moved to, taken away by slk\'s next list, holds the keys, and Enter reacts with nothing', (await holds()) > h0 && !reacts(from).length, { holds: await holds(), reacts: reacts(from) });
+const none = await js("({ at: slk.rows.lists.find((x) => x.name === 'emoji')?.el()?.dataset.name || '', open: !document.getElementById('emoji-picker').hidden, said: document.body.innerText.match(/Keys held|on its own/g) || [] })");
+none.reacts = reacts(from);
+await page.key('ArrowRight');
+none.moved = await js("slk.rows.lists.find((x) => x.name === 'emoji')?.el()?.dataset.name || ''");
+await page.key('Enter');
+await sleep(200);
+none.then = reacts(from);
+check('emoji: the emoji the reader moved to, taken away by slk\'s next list, leaves the keyboard on no emoji: the page says nothing of slk moving, Enter reacts with nothing and the picker stays open; his next move lands on an emoji, and Enter reacts with that one', !none.at && none.open && !none.said.length && !none.reacts.length && none.moved === 'w-row' && JSON.stringify(none.then) === '["w-row"]', none);
 state.oneEmoji = false;
 await page.endHold();
 await closeAll();

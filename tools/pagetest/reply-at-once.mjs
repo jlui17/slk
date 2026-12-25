@@ -1220,7 +1220,7 @@ await part('a message that was not sent is the selected one: its buttons have ke
     u.length === 0 && b.value === 'typed since' && acts(from).length === 0 && !(await js(`!!document.querySelector('.ask-delete')`)), { u, b, sent: acts(from) });
   // The press is his: his keys go on to a message with it, and nothing
   // holds them. keysAt is the message they are on, and any hold.
-  const keysAt = () => js(`(() => { const m = document.querySelector('#thread .msg.sel.act'); return { on: m?.id || '', holding: slk.holding(), banner: !document.getElementById('held')?.hidden, focus: document.activeElement?.id || document.activeElement?.tagName }; })()`);
+  const keysAt = () => js(`(() => { const m = document.querySelector('#thread .msg.sel.act'); return { on: m?.id || '', holding: slk.holding(), banner: document.getElementById('held')?.hidden === false, focus: document.activeElement?.id || document.activeElement?.tagName }; })()`);
   let at = await keysAt();
   check('... and his keys are on the message over it, the last one left, with no hold and no notice', at.on === 'm-2.0' && !at.holding && !at.banner, at);
   await tab.key('k');
@@ -1303,11 +1303,12 @@ await part('a message that was not sent is the selected one: its buttons have ke
 
 await part("narrow, in both looks: the mark, the notice's wrap, the buttons", async () => {
   // ---------- narrow, in both looks: the mark, the notice's wrap, the buttons ----------
-  if (tab.preset) await tab.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: tab.preset });
   await size(400, 800);
   for (const look of ['slk', 't3']) {
     await fresh();
-    await js(`(document.cookie = 'slk.page.look=${look}; path=/', sessionStorage.clear(), 1)`);
+    // The look is a setting slk keeps, and writes on the page it serves.
+    slk.settings['page.look'] = look;
+    await js('(sessionStorage.clear(), 1)');
     await tab.reload();
     await landed();
     await reset();
@@ -1424,7 +1425,9 @@ await part('a notice that wraps: no word alone on its last line, its lines evenl
   for (const [look, w, h] of [['slk', 400, 800], ['slk', 760, 900], ['t3', 400, 800], ['t3', 760, 900]]) {
     await size(w, h);
     await fresh();
-    await js(`(document.cookie = 'slk.page.look=${look}; path=/', sessionStorage.clear(), 1)`);
+    // The look is a setting slk keeps, and writes on the page it serves.
+    slk.settings['page.look'] = look;
+    await js('(sessionStorage.clear(), 1)');
     await tab.reload();
     await landed();
     await reset();

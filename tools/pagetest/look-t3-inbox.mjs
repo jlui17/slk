@@ -86,10 +86,10 @@ async function measure(label) {
   low[theme].push(...m);
 }
 
-// The look and the theme are this file's, set by the system's setting.
-if (tab.preset) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: tab.preset });
+// The look and the theme are this file's: the t3 look, whatever the
+// run's, and the theme set by the system's setting.
+s.settingDefaults['page.look'] = 't3';
 await load();
-await cdp('Network.clearBrowserCookies');
 
 for (theme of ['light', 'dark']) {
   await system(theme);
@@ -101,7 +101,10 @@ for (theme of ['light', 'dark']) {
     await tab.mouse(5, 5, false);
     const tag = `${theme} ${w}`;
     const pic = (name) => shot(`t3-inbox-${theme}-${w}-${name}.png`);
-    check(`${tag}: the page is in the t3 look, ${theme}`, JSON.stringify(await js(`({ ...document.documentElement.dataset })`)) === JSON.stringify({ look: 't3', theme }), await js(`({ ...document.documentElement.dataset })`));
+    // The root holds a setting's attribute for each the page's files read
+    // (internal/settings, PageAttr), in slk's order: these three are asked by name.
+    const onRoot = await js(`({ ...document.documentElement.dataset })`);
+    check(`${tag}: the page is in the t3 look, ${theme}`, onRoot.look === 't3' && onRoot.themeId === 'default' && onRoot.theme === theme, onRoot);
 
     // ---------- the pill on a replies line ----------
     const pills = await js(`[...document.querySelectorAll('.agent-pill')].map((p) => { const s = p.querySelector('.agent-state'); return { state: s.dataset.state, word: s.textContent, shape: !!s.querySelector('svg path, svg circle'), color: getComputedStyle(s).color, shapeColor: getComputedStyle(s.querySelector('svg')).color, title: p.querySelector('.agent-title')?.textContent }; })`);
@@ -192,7 +195,7 @@ for (theme of ['light', 'dark']) {
 
 // ---------- the slk look keeps its own ----------
 await system('dark');
-await js(`document.cookie = 'slk.page.look=slk; path=/'`);
+s.settings['page.look'] = 'slk';
 await size(1440, 900);
 state.inbox = fx('inbox.html');
 state.thread = null;

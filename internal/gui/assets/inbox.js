@@ -201,10 +201,9 @@
   // The Inbox's keys, ahead of the page's while the keyboard is here.
   // The conversation under it keeps none of its keys: the columns' (h,
   // l), All keys and Jump work over it, as over search.
-  const toPage = ['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', 'a', 'A'];
+  const toPage = ['?', ',', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', 'a', 'A'];
   slk.letsThrough.push(() => (here() ? toPage : null));
   let chord = false;
-  slk.chordDrops.push(() => (chord = false));
   document.addEventListener('keydown', (e) => {
     if (!here() || slk.top() || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey || e.ctrlKey) {
       chord = false;

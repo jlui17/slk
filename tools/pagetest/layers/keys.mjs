@@ -43,8 +43,8 @@ export async function keysOver(L) {
     await sleep(10);
     const [sent, open, loaded] = await js('[sent.slice(), slk.layers.filter((l) => l.open()).map((l) => l.name), !!window.loaded]');
     if (!loaded) throw new Error(`${k} over ${L.name} left the page`);
-    const others = open.filter((n) => n !== L.name);
-    const switched = (await js(LOOK)) !== look; // Ctrl+E, Ctrl+Y (look-t3.js)
+    const others = open.filter((n) => n !== L.name && n !== L.over); // a question's layer is open with the one it is asked in
+    const switched = (await js(LOOK)) !== look; // Ctrl+E (look-t3.js)
     if (sent.length || others.length || switched) leaks.push({ key: k, sent, open: others, switched });
   }
   check(`over ${L.name}, no page key posts or opens another layer`, opened && !leaks.length, opened ? leaks : 'it did not open');

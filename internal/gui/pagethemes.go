@@ -3,31 +3,45 @@ package gui
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/gammons/slk/internal/settings"
 )
 
-// Theme files: a reader drops a T3 Code theme file (its JSON, unchanged)
-// into slk's page-themes folder, and Ctrl+Y on the page reaches it
-// (themes.js). slk reads the folder each time the page asks, so a new
-// file shows after a page reload. Every string in a file is untrusted:
-// a colour reaches the page only when it matches colourPattern, and the
-// page sets it with the CSSOM, never as style text. A file that breaks a
-// rule is skipped, and the page names it and why in one line. A file's
-// css goes to the page as text, and the page keeps only its decorations
-// (themes.js, applyCSS). docs/fork.md, "Theme files", has the format and
-// the limits.
+// Theme files: a T3 Code theme file (its JSON, unchanged) in one of two
+// folders is a custom theme of the page, which Settings' theme picker
+// offers beside the built-in ones (themes.js, builtinthemes.go). slk's
+// own folder is where Settings' Add saves a file and Remove deletes one;
+// ThemesEnv's folder, when set, is only read. slk reads both each time
+// the page asks. Every string in a file is untrusted, from either folder
+// and through Add alike: a colour reaches the page only when it matches
+// colourPattern, and the page sets it with the CSSOM, never as style
+// text. A file that breaks a rule is skipped, and the picker names it
+// and why. A file's css goes to the page as text, and the page keeps
+// only its decorations (themes.js, applyCSS). docs/fork.md, "Theme
+// files", has the format and the limits.
 
-// ThemesEnv names the folder the page's theme files are read from. Unset,
-// it is page-themes in slk's config folder.
+// ThemesEnv names a second folder of theme files, read beside slk's own
+// (OwnThemesDir) and never written: tools/run-docker.sh sets it to its
+// copy of the host's folder, which the container cannot reach.
 const ThemesEnv = "SLK_PAGE_THEMES"
+
+// Where a theme file is.
+const (
+	ThemeInSlk    = "slk"    // slk's own folder: Add saved it or the reader put it there, and Remove deletes it
+	ThemeInFolder = "folder" // ThemesEnv's folder, which slk only reads
+)
 
 // T3 Code's own limits on its theme folder (environmentTheme.ts), kept so
 // a file one accepts the other does too.
@@ -53,9 +67,10 @@ var (
 	// a function of other words (var(), color-mix(), ...), drops its role.
 	colourPattern = regexp.MustCompile(`^(?:#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|(?:rgba?|hsla?|oklch)\( *` +
 		colourNumber + `(?: *, *| +)` + colourNumber + `(?: *, *| +)` + colourNumber + `(?: *[,/] *` + colourNumber + `)? *\))$`)
-	// T3 Code's ids for its own themes, which a file may not take.
+	// slk's id for the page's own colours and T3 Code's ids for its own
+	// themes, which a file may not take.
 	reservedThemeIDs = map[string]bool{
-		"system": true, "light": true, "dark": true, "t3-chat": true, "grove": true, "ocean": true,
+		settings.DefaultTheme: true, "system": true, "light": true, "dark": true, "t3-chat": true, "grove": true, "ocean": true,
 		"ember": true, "iris": true, "t3-chat-dark": true, "t3-grove": true, "t3-ocean": true,
 		"t3-ember": true, "t3-iris": true, "t3-code": true,
 	}
@@ -72,12 +87,26 @@ type PageTheme struct {
 	Appearance string            `json:"appearance"`
 	Vars       map[string]string `json:"vars"`
 	CSS        string            `json:"css,omitempty"`
+	// RedGreen lists "red" and "green", each when the file gives the
+	// page a state colour that is one (redGreenOf). The file is offered
+	// all the same, and the picker says so on its tile.
+	RedGreen []string `json:"redGreen,omitempty"`
+	// Origin is where the file is (ThemeInSlk, ThemeInFolder) and Path
+	// the file itself.
+	Origin string `json:"origin"`
+	Path   string `json:"path"`
+	// Over says ThemesEnv's folder holds a file of the same name, which
+	// this one in slk's own folder is shown instead of.
+	Over bool `json:"over,omitempty"`
 }
 
 // SkippedTheme is a file the page does not offer, and why, in words.
+// File is "" for the one line about the files past the limit.
 type SkippedTheme struct {
-	File string `json:"file"`
-	Why  string `json:"why"`
+	File   string `json:"file"`
+	Why    string `json:"why"`
+	Origin string `json:"origin,omitempty"`
+	Path   string `json:"path,omitempty"`
 }
 
 // themeVar is one of the page's colour variables and how a theme's roles
@@ -178,13 +207,11 @@ func (v themeVar) value(roles map[string]string) string {
 	return fmt.Sprintf("color-mix(in srgb, %s %s, %s)", first, v.mix, over)
 }
 
-// ThemesDir is the folder theme files are read from: ThemesEnv, else
-// page-themes in slk's config folder ($XDG_CONFIG_HOME/slk, else
-// ~/.config/slk, as cmd/slk's xdgConfig), else "" when there is no home.
-func ThemesDir() string {
-	if dir := os.Getenv(ThemesEnv); dir != "" {
-		return dir
-	}
+// OwnThemesDir is slk's own folder of theme files: page-themes in its
+// config folder ($XDG_CONFIG_HOME/slk, else ~/.config/slk, as cmd/slk's
+// xdgConfig), else "" when there is no home. Settings' Add saves there
+// and Remove deletes there.
+func OwnThemesDir() string {
 	if dir := os.Getenv("XDG_CONFIG_HOME"); dir != "" {
 		return filepath.Join(dir, "slk", "page-themes")
 	}
@@ -195,10 +222,62 @@ func ThemesDir() string {
 	return filepath.Join(home, ".config", "slk", "page-themes")
 }
 
-// ReadThemes reads every theme file in dir, in name order. A missing
-// folder holds no themes and is no error.
+// FolderThemesDir is ThemesEnv's folder, "" when it names none or
+// names slk's own.
+func FolderThemesDir() string {
+	dir := os.Getenv(ThemesEnv)
+	if dir == "" || filepath.Clean(dir) == filepath.Clean(OwnThemesDir()) {
+		return ""
+	}
+	return dir
+}
+
+// themeBudget is T3 Code's limits as the folders read so far used them:
+// the files examined, the bytes of those accepted, and the files past
+// the limit.
+type themeBudget struct{ examined, total, past int }
+
+// PageThemes reads the theme files of slk's own folder and then of
+// ThemesEnv's, under one count of the limits, in the order of their
+// ids. A file in slk's own folder is shown instead of one of the same
+// name in the other, and says so (Over).
+func PageThemes() (themes []PageTheme, skipped []SkippedTheme) {
+	themes, skipped = []PageTheme{}, []SkippedTheme{}
+	var budget themeBudget
+	readThemeFolder(OwnThemesDir(), ThemeInSlk, &budget, &themes, &skipped)
+	own := len(themes)
+	readThemeFolder(FolderThemesDir(), ThemeInFolder, &budget, &themes, &skipped)
+	for i := len(themes) - 1; i >= own; i-- {
+		if at := slices.IndexFunc(themes[:own], func(t PageTheme) bool { return t.ID == themes[i].ID }); at >= 0 {
+			themes[at].Over = true
+			themes = slices.Delete(themes, i, i+1)
+		}
+	}
+	slices.SortStableFunc(themes, func(a, b PageTheme) int { return strings.Compare(a.ID, b.ID) })
+	return themes, budget.close(skipped)
+}
+
+// ReadThemes reads every theme file in dir, in name order, as a folder
+// of slk's own. A missing folder holds no themes and is no error.
 func ReadThemes(dir string) (themes []PageTheme, skipped []SkippedTheme) {
 	themes, skipped = []PageTheme{}, []SkippedTheme{}
+	var budget themeBudget
+	readThemeFolder(dir, ThemeInSlk, &budget, &themes, &skipped)
+	return themes, budget.close(skipped)
+}
+
+// close adds the one line about the files past the limit, so the answer
+// has a bound however many files a folder holds.
+func (b themeBudget) close(skipped []SkippedTheme) []SkippedTheme {
+	if b.past == 0 {
+		return skipped
+	}
+	return append(skipped, SkippedTheme{Why: fmt.Sprintf("%d more theme files are not read: slk reads the first %d.", b.past, maxThemeFiles)})
+}
+
+// readThemeFolder reads every theme file in dir, in name order, onto
+// themes and skipped, counting against budget.
+func readThemeFolder(dir, origin string, budget *themeBudget, themes *[]PageTheme, skipped *[]SkippedTheme) {
 	if dir == "" {
 		return
 	}
@@ -207,40 +286,38 @@ func ReadThemes(dir string) (themes []PageTheme, skipped []SkippedTheme) {
 		return
 	}
 	if err != nil {
-		return themes, append(skipped, SkippedTheme{"", "The theme folder could not be read."})
+		*skipped = append(*skipped, SkippedTheme{Why: "The theme folder could not be read.", Origin: origin, Path: dir})
+		return
 	}
-	examined, total, past := 0, 0, 0
 	for _, e := range entries {
 		name := e.Name()
 		if !strings.HasSuffix(name, ".json") {
 			continue
 		}
-		if examined++; examined > maxThemeFiles {
-			past++ // counted, and named in one line below, so the answer has a bound
+		if budget.examined++; budget.examined > maxThemeFiles {
+			budget.past++ // counted, and named in one line (close)
 			continue
 		}
-		data, why := readThemeFile(filepath.Join(dir, name))
+		path := filepath.Join(dir, name)
+		data, why := readThemeFile(path)
 		if why == "" && len(bytes.TrimSpace(data)) == 0 {
 			continue // an empty file is no theme, and no mistake
 		}
-		if why == "" && total+len(data) > maxThemesBytes {
-			why = "The theme files together are over 2 MiB."
+		if why == "" && budget.total+len(data) > maxThemesBytes {
+			why = "The theme files together are over 2 MB."
 		}
 		var th PageTheme
 		if why == "" {
 			th, why = parseTheme(strings.TrimSuffix(name, ".json"), data)
 		}
 		if why != "" {
-			skipped = append(skipped, SkippedTheme{name, why})
+			*skipped = append(*skipped, SkippedTheme{File: name, Why: why, Origin: origin, Path: path})
 			continue
 		}
-		total += len(data)
-		themes = append(themes, th)
+		budget.total += len(data)
+		th.Origin, th.Path = origin, path
+		*themes = append(*themes, th)
 	}
-	if past > 0 {
-		skipped = append(skipped, SkippedTheme{"", fmt.Sprintf("%d more theme files are not read: slk reads the first %d.", past, maxThemeFiles)})
-	}
-	return themes, skipped
 }
 
 // readThemeFile reads path when it is a regular file, not a link, of at
@@ -268,9 +345,17 @@ func readThemeFile(path string) ([]byte, string) {
 		return nil, "It could not be read."
 	}
 	if len(data) > maxThemeBytes {
-		return nil, fmt.Sprintf("It is over %d bytes.", maxThemeBytes)
+		return nil, fmt.Sprintf("It is over %d KB.", maxThemeBytes/1000)
 	}
 	return data, ""
+}
+
+// hiddenRune reports a character a theme's name may not hold, since the
+// name is shown as it is written: a control character, a format
+// character (the ones that turn the direction of text, and the ones of
+// no width) or a line or paragraph separator.
+func hiddenRune(r rune) bool {
+	return unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp)
 }
 
 // parseTheme checks data against T3 Code's theme file schema and turns
@@ -281,7 +366,7 @@ func parseTheme(id string, data []byte) (PageTheme, string) {
 		return PageTheme{}, "Its file name must be lowercase letters, digits and dashes, at most 48, then .json."
 	}
 	if reservedThemeIDs[id] {
-		return PageTheme{}, "Its file name is one T3 Code keeps for its own themes."
+		return PageTheme{}, "Its file name is one slk and T3 Code keep for their own themes."
 	}
 	if !json.Valid(data) {
 		return PageTheme{}, "Its JSON does not parse."
@@ -305,6 +390,9 @@ func parseTheme(id string, data []byte) (PageTheme, string) {
 		return PageTheme{}, fmt.Sprintf("It needs a name of 1 to %d characters.", maxThemeName)
 	}
 	name = strings.TrimSpace(name)
+	if strings.ContainsFunc(name, hiddenRune) {
+		return PageTheme{}, "Its name holds a character that does not show: a control character, or one that turns the direction of the text."
+	}
 	if !field("appearance", &appearance) || appearance != "light" && appearance != "dark" {
 		return PageTheme{}, `Its appearance must be "light" or "dark".`
 	}
@@ -329,7 +417,7 @@ func parseTheme(id string, data []byte) (PageTheme, string) {
 	}
 	colors := map[string]string{}
 	if _, ok := raw["colors"]; ok && !field("colors", &colors) {
-		return PageTheme{}, "Its colors must be an object of colour names to text."
+		return PageTheme{}, `Its "colors" field must be an object of colour names to text.`
 	}
 	roles := map[string]string{}
 	if canvas != "" {
@@ -341,14 +429,14 @@ func parseTheme(id string, data []byte) (PageTheme, string) {
 	for key, value := range colors {
 		value = strings.TrimSpace(value)
 		if !themeRolePattern.MatchString(key) || value == "" || utf8.RuneCountInString(value) > maxThemeValue {
-			return PageTheme{}, fmt.Sprintf("Its colors must be names of letters and digits, each with a value of 1 to %d characters.", maxThemeValue)
+			return PageTheme{}, fmt.Sprintf(`Its "colors" field must hold names of letters and digits, each with a value of 1 to %d characters.`, maxThemeValue)
 		}
 		if t3Roles[key] && colourPattern.MatchString(value) {
 			roles[key] = value
 		}
 	}
 	if len(colors) == 0 && (canvas == "" || accent == "") {
-		return PageTheme{}, "It has no colours: it needs both canvas and accent, or colors."
+		return PageTheme{}, `It has no colours: it needs both "canvas" and "accent", or a "colors" field.`
 	}
 	vars := map[string]string{}
 	for _, v := range themeVars {
@@ -356,7 +444,7 @@ func parseTheme(id string, data []byte) (PageTheme, string) {
 			vars[v.name] = value
 		}
 	}
-	return PageTheme{ID: id, Name: name, Appearance: appearance, Vars: vars, CSS: css}, ""
+	return PageTheme{ID: id, Name: name, Appearance: appearance, Vars: vars, CSS: css, RedGreen: redGreenOf(vars)}, ""
 }
 
 // controlInCSS says r may not be in a theme's css: a control character
@@ -366,21 +454,158 @@ func controlInCSS(r rune) bool {
 	return unicode.IsControl(r) && r != '\t' && r != '\n' && r != '\r'
 }
 
-// themes answers GET themes with the theme files, the files skipped, and
-// the names of every variable a theme may set, so the page can clear
-// them all and fill the ones a theme leaves out.
-func (s *Server) themes(w http.ResponseWriter, r *http.Request) {
-	themes, skipped := ReadThemes(ThemesDir())
+// ThemesAnswer is GET themes' answer: everything the page needs to
+// show a theme and to draw the picker.
+type ThemesAnswer struct {
+	// Names is every variable a theme may set, so the page can clear
+	// them all and fill the ones a theme leaves out.
+	Names []string `json:"names"`
+	// Builtin is the built-in themes with colours of their own
+	// (builtinthemes.go); Light and Dark are the page's stylesheet.
+	Builtin []BuiltinTheme `json:"builtin"`
+	Themes  []PageTheme    `json:"themes"`
+	Skipped []SkippedTheme `json:"skipped"`
+	// Saved is slk's own folder, where Add saves a file; Folder is the
+	// second folder slk reads and never writes (ThemesEnv), "" when
+	// there is none; Limit is how many theme files slk reads, and
+	// MaxFileKB the size one may have, as the refusal says it.
+	Saved     string `json:"saved"`
+	Folder    string `json:"folder,omitempty"`
+	Limit     int    `json:"limit"`
+	MaxFileKB int    `json:"maxFileKB"`
+}
+
+func themesAnswer() ThemesAnswer {
+	themes, skipped := PageThemes()
 	names := make([]string, len(themeVars))
 	for i, v := range themeVars {
 		names[i] = v.name
 	}
-	body, _ := json.Marshal(struct {
-		Names   []string       `json:"names"`
-		Themes  []PageTheme    `json:"themes"`
-		Skipped []SkippedTheme `json:"skipped"`
-	}{names, themes, skipped})
+	return ThemesAnswer{Names: names, Builtin: BuiltinThemes(), Themes: themes, Skipped: skipped, Saved: OwnThemesDir(), Folder: FolderThemesDir(), Limit: maxThemeFiles, MaxFileKB: maxThemeBytes / 1000}
+}
+
+// themes answers GET themes.
+func (s *Server) themes(w http.ResponseWriter, r *http.Request) {
+	body, _ := json.Marshal(themesAnswer())
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(body)
+}
+
+// PageThemeIDs is the id of every theme the page can show now: the
+// page's own colours, the built-in themes and the theme files that
+// load. It is what the theme setting may be (internal/settings,
+// PageTheme); light, dark and following the system are the mode's
+// (PageMode).
+func PageThemeIDs() []string {
+	ids := []string{settings.DefaultTheme}
+	for _, b := range BuiltinThemes() {
+		ids = append(ids, b.ID)
+	}
+	themes, _ := PageThemes()
+	for _, t := range themes {
+		ids = append(ids, t.ID)
+	}
+	return ids
+}
+
+// AddTheme saves a theme file the reader chose in Settings into slk's
+// own folder, as fileName, when it is one slk would load from there: it
+// passes the same checks as a file in the folder (parseTheme), under
+// the same limits. Nothing is overwritten: a name any theme already has,
+// loaded or broken, in either folder, is refused, naming it. why is ""
+// when the file was saved, else the reason nothing was written.
+func AddTheme(fileName string, data []byte) (theme PageTheme, why string) {
+	dir := OwnThemesDir()
+	if dir == "" {
+		return PageTheme{}, "slk has no config folder to save a theme in."
+	}
+	if fileName != filepath.Base(fileName) || !strings.HasSuffix(fileName, ".json") {
+		return PageTheme{}, "Add takes one theme file whose name ends in .json."
+	}
+	if len(data) > maxThemeBytes {
+		return PageTheme{}, fmt.Sprintf("It is over %d KB.", maxThemeBytes/1000)
+	}
+	id := strings.TrimSuffix(fileName, ".json")
+	theme, why = parseTheme(id, data)
+	if why != "" {
+		return PageTheme{}, why
+	}
+	themes, skipped := PageThemes()
+	if at := slices.IndexFunc(themes, func(t PageTheme) bool { return t.ID == id }); at >= 0 {
+		return PageTheme{}, fmt.Sprintf("slk already has a theme from a file named %s (%s). Remove it first, or rename this file.", fileName, themes[at].Name)
+	}
+	if slices.ContainsFunc(skipped, func(k SkippedTheme) bool { return k.File == fileName }) {
+		return PageTheme{}, fmt.Sprintf("The themes folder already holds a file named %s, which does not load. Remove it first, or rename this file.", fileName)
+	}
+	files, total := 0, 0
+	for _, t := range themes {
+		if info, err := os.Lstat(t.Path); err == nil {
+			total += int(info.Size())
+		}
+	}
+	for _, folder := range []string{dir, FolderThemesDir()} {
+		if folder == "" {
+			continue
+		}
+		entries, _ := os.ReadDir(folder)
+		for _, e := range entries {
+			if strings.HasSuffix(e.Name(), ".json") {
+				files++
+			}
+		}
+	}
+	if files >= maxThemeFiles {
+		return PageTheme{}, fmt.Sprintf("slk reads %d theme files and the folders hold %d. Remove one first.", maxThemeFiles, files)
+	}
+	if total+len(data) > maxThemesBytes {
+		return PageTheme{}, "The theme files together would be over 2 MB. Remove one first."
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return PageTheme{}, "slk could not make its themes folder."
+	}
+	path := filepath.Join(dir, fileName)
+	// O_EXCL: a file that appeared meanwhile is not written over.
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		// No list names it, so it is an empty file (which is no theme
+		// and no mistake) or one that appeared just now.
+		what := "a new file"
+		if info, err := os.Lstat(path); err == nil && info.Size() == 0 {
+			what = "an empty file"
+		}
+		return PageTheme{}, fmt.Sprintf("slk's themes folder already holds %s named %s: %s. Delete it, or rename this file.", what, fileName, path)
+	}
+	if err != nil {
+		return PageTheme{}, "slk could not save the file in its themes folder."
+	}
+	_, err = f.Write(data)
+	if closeErr := f.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(path)
+		return PageTheme{}, "slk could not save the file in its themes folder."
+	}
+	theme.Origin, theme.Path = ThemeInSlk, path
+	return theme, ""
+}
+
+// RemoveTheme deletes fileName from slk's own folder of theme files: a
+// theme the picker shows, or a file there that does not load. A name
+// that is not a file's own name in that folder is refused, so nothing
+// outside it can be named. why is "" when the file is gone.
+func RemoveTheme(fileName string) (why string) {
+	dir := OwnThemesDir()
+	if dir == "" || fileName == "" || fileName != filepath.Base(fileName) || !strings.HasSuffix(fileName, ".json") || strings.ContainsRune(fileName, 0) {
+		return "That is no theme file in slk's own folder."
+	}
+	path := filepath.Join(dir, fileName)
+	if info, err := os.Lstat(path); err != nil || info.IsDir() {
+		return "That is no theme file in slk's own folder."
+	}
+	if err := os.Remove(path); err != nil {
+		return "slk could not delete the file."
+	}
+	return ""
 }

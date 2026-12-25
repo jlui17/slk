@@ -15,10 +15,9 @@
 // closes it and does what the same press does with no layer open (a
 // middle press on a link opens its tab once); the form keeps the cursor.
 // The key line is no outside: a press on it closes no layer and takes no
-// cursor, and a click on a hint is its key. A press that held does
-// nothing once the hold ends, and a layer that draws nothing
+// cursor, and a click on a hint is its key. A layer that draws nothing
 // (drawsNothing) keeps its key line prompt and the cursor where it was.
-// Then that no hold names a change when only his cursor moved, the
+// Then that the page never says slk moved after a press outside, the
 // page's rule for the cursor and the layers (lib's layerRule, after every
 // act), and that one Esc then closes the top layer. Invented content.
 import { check, done, deadlineIn, sleep, assets } from './lib.mjs';
@@ -34,6 +33,9 @@ const VIEWS = ['view-apphome', 'view-drafts', 'view-activity', 'view-threads'];
 // older (slk's request for older history) is quiet too: under the confirm
 // question a press on the channel's box sent it in 3 of 70 cells (7 runs,
 // on 9ba668fa as with this change), and the press did the same.
+// NOTICE is every word of a notice of slk moving that the page shows
+// (none: the page has no such notice).
+const NOTICE = "document.body.innerText.match(/Keys held|slk moved|on its own|Go on/g) || []";
 const quiet = new Set(['seen', 'look', 'typing', 'read', 'draft', 'draft-preview', 'emoji-list', 'forward-list', 'message-more', 'jump-list', 'complete-list', 'people-list', 'profile', 'shortcut-list', 'older']);
 
 // The outcomes as page.js declares them, read from its table.
@@ -49,7 +51,12 @@ class CellDone extends Error {} // a cell whose checks are all made
 const center = (selector) => js(`(() => { for (const e of document.querySelectorAll(${JSON.stringify(selector)})) { const r = e.getBoundingClientRect(); if (!r.width) continue; const x = Math.round(r.left + Math.min(r.width / 2, 60)), y = Math.round(r.top + Math.min(r.height / 2, 10)); const c = e.closest('.stream')?.getBoundingClientRect(); if (c && (y < c.top || y > c.bottom)) continue; return [x, y]; } return null; })()`);
 const at = async (selector) => { const xy = await center(selector); if (!xy) throw new NA(`nothing at ${selector}`); return xy; };
 // What is at a point: the layer's own element, the key line, or else.
-const hitAt = (xy) => js(`(() => { const e = document.elementFromPoint(${xy[0]}, ${xy[1]}); const t = slk.top(); return !e ? 'nothing' : t?.el?.()?.contains(e) ? 'the layer' : e.closest('#keyline, #held') ? 'the key line' : 'outside'; })()`);
+// hitAt is what a press at xy lands on. A question asked in a layer
+// (slk.ask.kind's over: the theme file's question in Settings) has that
+// layer under it: a point in that layer, or on its shade over the ground
+// (outside the frame), is in the layer it is asked in, not on the ground.
+const hitAt = (xy) => js(`(() => { const e = document.elementFromPoint(${xy[0]}, ${xy[1]}); const t = slk.top(); return !e ? 'nothing' : t?.el?.()?.contains(e) ? 'the layer' : e.closest('#keyline, #held') ? 'the key line'
+  : t?.over?.open() && (t.over.el?.()?.contains(e) || !frameEl.contains(e)) ? 'the layer it is asked in' : 'outside'; })()`);
 const keylineGap = () => js(`(() => { const k = document.getElementById('keyline'); const r = k.getBoundingClientRect(); for (let x = Math.round(r.right) - 4; x > r.left; x -= 6) { const e = document.elementFromPoint(x, Math.round(r.top + r.height / 2)); if (e && k.contains(e) && !e.closest('button, a, input, kbd, [role=button], .hint')) return [x, Math.round(r.top + r.height / 2)]; } return null; })()`);
 // clearOfLayer moves a point within 12 px of the top layer's box 12 px
 // away from it, on the same element: Chrome moves a touch that close to a
@@ -147,7 +154,7 @@ const overEvery = (name) => { const m = actsTable.match(new RegExp(`(?:'${name}'
 // The part a target's press lands in.
 const everyWay = new Set(["the channel's box", "the thread's reply box", 'the key line']);
 const partOf = { 'a channel message': 'channel', "the channel's box": 'channel', "the thread's title": 'thread', "the thread's reply box": 'thread', 'the channel list': 'list' };
-const here = () => js(`(() => { const a = document.activeElement; const t = slk.top(); const tg = t?.target?.(); const shown = document.getElementById('hints')?.textContent || ''; return JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), top: t?.name || '', drawn: !!t?.el?.(), nothing: !!t?.drawsNothing, prompt: !!t?.drawsNothing && !!t.mode?.active() && shown.includes(t.mode.hints()[0]?.label), target: tg ? String(tg.id || tg.ts || '') : '', inTop: !!t?.el?.()?.contains(a), on: !a || a === document.body ? 'the body' : a.tagName + (a.id ? '#' + a.id : '') + '.' + String(a.className).split(' ')[0], held: slk.holding(), cause: document.getElementById('held')?.dataset?.cause || '', selected: document.querySelector('#col-chan article.msg.sel')?.id || '' }); })()`).then(JSON.parse);
+const here = () => js(`(() => { const a = document.activeElement; const t = slk.top(); const tg = t?.target?.(); const shown = document.getElementById('hints')?.textContent || ''; return JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), top: t?.name || '', drawn: !!t?.el?.(), nothing: !!t?.drawsNothing, prompt: !!t?.drawsNothing && !!t.mode?.active() && shown.includes(t.mode.hints()[0]?.label), target: tg ? String(tg.id || tg.ts || '') : '', inTop: !!t?.el?.()?.contains(a), on: !a || a === document.body ? 'the body' : a.tagName + (a.id ? '#' + a.id : '') + '.' + String(a.className).split(' ')[0], held: slk.holding(), cause: document.getElementById('held')?.dataset?.cause || '', said: document.body.innerText.match(/Keys held|on its own/g) || [], selected: document.querySelector('#col-chan article.msg.sel')?.id || '' }); })()`).then(JSON.parse);
 const isField = (sel) => js(`document.activeElement === document.querySelector(${JSON.stringify(sel)})`);
 const fieldOf = async () => { for (const [tn, tg] of Object.entries(targets)) if (tg.field && (await isField(tg.field))) return tn; return ''; };
 // A cell that sent anything or opened a tab is followed by slk settling
@@ -287,6 +294,7 @@ for (const [li, l] of layers.entries()) {
             const xy = await clearOfLayer(await tg.press());
             hit = await hitAt(xy);
             if (hit === 'the layer') throw new NA('the layer covers it');
+            if (hit === 'the layer it is asked in') throw new NA('the layer it is asked in covers it');
             r.pressed = await msgAt(xy);
             // Where his keys are (keysIn, the ground he chose), and the
             // message the layer was opened for (the one it lies in, or
@@ -311,29 +319,12 @@ for (const [li, l] of layers.entries()) {
           r.tabs = m.tabs;
           // The window to 760 wide and back: a width that closes the layer
           // (a question about a channel message, which only the thread
-          // shows at 760) holds, at the latest at his next key, the banner
-          // saying the width closed it, and once the hold ends his keys are
-          // in the part the banner names. One that leaves it open holds
-          // nothing. Nothing is sent either way.
+          // shows at 760) says nothing of it, and so does one that leaves
+          // it open. Nothing is sent either way.
           if (tg.resize) {
-            let now = after;
-            if (!now.held && !now.open.includes(l.name)) {
-              await page.blankKey();
-              await page.ended();
-              now = await here();
-            }
-            const b = await page.banner();
-            if (now.open.includes(l.name)) {
-              r.outcome = 'stays open';
-              if (now.held) bad.resize.push([l.name, changed, 'held with the layer open', b?.text?.slice(0, 160)]);
-            } else if (!now.held || !b?.text?.startsWith("Keys held · The page's size changed and closed the ")) {
-              bad.resize.push([l.name, changed, now.held ? `held: ${b?.text?.slice(0, 160)}` : 'closed, and his next key held nothing']);
-            } else {
-              await page.endHold();
-              const keys = await js('JSON.parse(slk.keyboardAt())[1].part');
-              r.outcome = 'closed, held saying so';
-              if (keys !== b.part) bad.resize.push([l.name, changed, `the banner names the ${b.part}, the keys are in the ${keys}`]);
-            }
+            r.outcome = after.open.includes(l.name) ? 'stays open' : 'closed';
+            const notice = await js(NOTICE);
+            if (notice.length) bad.resize.push([l.name, changed, r.outcome, 'the page says', notice]);
             if (m.sent.length || m.tabs) bad.resize.push([l.name, changed, 'sent', m.sent, m.tabs]);
             throw new CellDone();
           }
@@ -436,21 +427,20 @@ for (const [li, l] of layers.entries()) {
             r.heldNothing = true;
           }
           const settled = await here();
+          if (settled.said.length) bad.falseCause.push([l.name, tn, way, changed, 'the page says slk moved', settled.said]);
           if (settled.top && settled.drawn && !settled.inTop && !settled.held) bad.rule.push([l.name, tn, way, changed, settled]);
           // With nothing changed, or only a new message, his next key
-          // after the press holds
-          // nothing: what the press did is his (a key of his own, which
-          // every layer lets by).
-          if (!slkMoved && !settled.held && !tg.resize) {
+          // after the press has the page say nothing of slk moving (a
+          // key of his own, which every layer lets by).
+          if (!slkMoved && !tg.resize) {
             await page.blankKey();
             await page.ended();
-            if (await js('slk.holding()')) {
-              bad.nextKey.push([l.name, tn, way, (await page.banner())?.text?.slice(0, 120)]);
-              await page.endHold();
-            }
+            const nk = await here();
+            if (nk.said.length) bad.nextKey.push([l.name, tn, way, nk.said]);
           }
           if (settled.top && settled.nothing && !settled.held && !settled.prompt) bad.nothing.push([l.name, tn, way, changed, before, settled]);
-          // One Esc closes the top layer, and holds nothing.
+          // One Esc closes the top layer, and the page says nothing of
+          // slk moving.
           if (settled.top && !settled.held) {
             const top = settled.top;
             await page.key('Escape');
@@ -458,6 +448,7 @@ for (const [li, l] of layers.entries()) {
             await caughtUp();
             const e = await here();
             if (top !== 'form' && e.open.includes(top)) bad.esc.push([l.name, tn, way, changed, 'still open', e]);
+            if (e.said.length) bad.esc.push([l.name, tn, way, changed, 'the page says slk moved', e.said]);
             // After slk moved the channel, his keys coming back there as the
             // layer closes hold, naming it; nothing else holds.
             if (e.held) {
@@ -503,16 +494,12 @@ for (const [li, l] of layers.entries()) {
 // The title field's own cells (pinned-rename, in the t3 look). It is the
 // one layer that acts on no ground part and that a press outside closes
 // and acts on: a hold he ended in it approved nothing under it, so its
-// press outside is judged at its start by the ground his keys go back to
-// where the press takes them nowhere (page.js, holdUnapprovedPress). The
-// cells above hold that for the channel list's empty ground. Here, after
-// slk moved to #launches and with a title typed in the field:
+// press outside acts at once, and the page says nothing of slk's move.
+// Here, after slk moved to #launches and with a title typed in the field:
 //   another row of the channel list  the click replaces the conversation:
-//       it holds nothing, the field closes, one open-conversation goes
-//   another row of the pinned sidebar  outside every column: it holds
-//       before it acts, naming #launches; the field stays open with what
-//       he typed and nothing is sent; once the hold ends the same click
-//       closes the field and opens the row's thread, and holds nothing
+//       the field closes, one open-conversation goes
+//   another row of the pinned sidebar  outside every column: the same:
+//       the field closes and the row's thread opens
 const rename = layers.find((l) => l.name === 'pinned-rename');
 if (rename && (!only || only.includes('pinned-rename'))) {
   const TYPED = 'Receipts at Dockside, second look';
@@ -534,14 +521,12 @@ if (rename && (!only || only.includes('pinned-rename'))) {
     await page.mouse(xy[0], xy[1], true);
     await sleep(200);
     await caughtUp();
-    const held = await js('slk.holding()');
-    return { held, banner: held ? (await page.banner())?.text?.slice(0, 160) || '' : '', open: await isOpen('pinned-rename'), typed: await typed(), sent: s.posts.slice(n0).filter((p) => !quiet.has(p.type)).map((p) => p.type).sort() };
+    return { notice: await js(NOTICE), open: await isOpen('pinned-rename'), typed: await typed(), sent: s.posts.slice(n0).filter((p) => !quiet.has(p.type)).map((p) => p.type).sort() };
   };
   try {
     const staged = await stage();
     const got = await click(await at('#list button.lrow:not([aria-current])'));
-    if (got.held) await page.endHold();
-    check('the title field, after slk moved to #launches: a left click on another row of the channel list holds nothing, closes the field and opens that conversation, as with no field open', staged.open && staged.typed === TYPED && !got.held && !got.open && JSON.stringify(got.sent) === '["open-conversation"]', { staged, got });
+    check('the title field, after slk moved to #launches: a left click on another row of the channel list says nothing of the move, closes the field and opens that conversation, as with no field open', staged.open && staged.typed === TYPED && !got.notice.length && !got.open && JSON.stringify(got.sent) === '["open-conversation"]', { staged, got });
   } catch (e) {
     check('the title field, after slk moved to #launches: a left click on another row of the channel list (the cell ran)', false, String(e?.message || e).slice(0, 300));
   }
@@ -552,11 +537,7 @@ if (rename && (!only || only.includes('pinned-rename'))) {
     const xy = await js(`(() => { const b = slk.top()?.el?.()?.getBoundingClientRect(); for (const r of [...document.querySelectorAll('#pinned .pn-row')].reverse()) { const q = r.getBoundingClientRect(); if (!q.height || (b && q.top < b.bottom + 8 && q.bottom > b.top - 8)) continue; const x = Math.round(q.left + 40), y = Math.round(q.top + q.height / 2); const e = document.elementFromPoint(x, y); if (e && r.contains(e) && !e.closest('button')) return [x, y]; } return null; })()`);
     if (!xy) throw new Error('no row of the pinned sidebar is clear of the field');
     const first = await click(xy);
-    check('the title field, after slk moved to #launches: a left click on another row of the pinned sidebar, outside every column, holds before it acts and names #launches as it is now; the field stays open with what he typed, and nothing is sent', staged.open && staged.typed === TYPED && first.held && / is now #launches/.test(first.banner) && !/was under/.test(first.banner) && first.open && first.typed === TYPED && !first.sent.length, { staged, first });
-    if (first.held) await page.endHold();
-    const again = await click(xy);
-    if (again.held) await page.endHold();
-    check('once he ends that hold, the same click closes the field and opens the row\'s thread, and holds nothing', !again.held && !again.open && JSON.stringify(again.sent) === '["open-pinned-thread"]', { again });
+    check('the title field, after slk moved to #launches: a left click on another row of the pinned sidebar, outside every column, says nothing of the move, closes the field and opens the row\'s thread, as the channel list\'s row does', staged.open && staged.typed === TYPED && !first.notice.length && !first.open && JSON.stringify(first.sent) === '["open-pinned-thread"]', { staged, first });
   } catch (e) {
     check('the title field, after slk moved to #launches: a left click on another row of the pinned sidebar (the cell ran)', false, String(e?.message || e).slice(0, 300));
   }
@@ -586,18 +567,16 @@ check(`a press of any way on the channel's box or the reply box is never refused
 console.log('INFO box presses not met (a layer covers the box)', JSON.stringify(boxGaps));
 check('a press on the key line closes no layer and takes no cursor, and a press that clicks its hint that closes the layer acts as its key', !bad.keyline.length && ran.some((r) => r.outcome === 'acts as its key') && ran.some((r) => r.target === 'the key line' && r.outcome === 'nothing'), bad.keyline.slice(0, 10));
 check(`a press the page refuses, as it refuses it with no layer open, closes no layer, sends nothing and leaves the cursor in the top layer (${refusedCells.length} cells: ${[...new Set(refusedCells.map((r) => `${r.target} | ${r.way}`))].join('; ') || 'none'})`, !bad.refused.length, bad.refused.slice(0, 10));
-check('no hold names a change when only his cursor moved: a press outside that only closes the layer never holds; one that closes it and acts holds only naming the part it lands in as it is now (never what was under the layer), and again after that hold closes and acts; none holds after a hold he ended in a layer over every part', !bad.falseCause.length, bad.falseCause.slice(0, 10));
-check('a press that held does nothing: when the hold ends the same layers are open over the same target, nothing sent and no tab', !bad.heldDid.length, bad.heldDid.slice(0, 10));
+check('a press outside a layer never has the page say that slk moved: not one that only closes the layer, and not one that closes it and acts', !bad.falseCause.length, bad.falseCause.slice(0, 10));
 // The t3 look at 760 keeps the column his keys are in on screen, so no
-// layer closes there and every one stays open (layers-resize-held.mjs
-// walks the closing, in the slk look); the slk look closes some.
+// layer closes there and every one stays open; the slk look closes some.
 const resized = rows.filter((r) => r.target === 'the window to 760 wide and back' && !r.na && !r.error);
-const closedByWidth = resized.filter((r) => r.outcome === 'closed, held saying so');
-check(`the window to 760 wide and back: a width that closes the layer holds, saying the page's size changed and closed it, with his keys where the banner names once the hold ends; one that leaves it open holds nothing; nothing is sent (${resized.length} cells, ${closedByWidth.length} closed it; in the t3 look none does)`, !bad.resize.length && (only || (t3 ? resized.length > 0 && !closedByWidth.length : closedByWidth.length > 0)), bad.resize.slice(0, 10));
-check(`a layer that draws nothing keeps its key line prompt and the cursor where it was, through a hold too (${ran.filter((r) => r.nothing).length} cells, ${ran.filter((r) => r.nothing && r.heldNothing).length} through a hold)`, !bad.nothing.length, bad.nothing.slice(0, 10));
-check('after each press and each hold it raised, a layer still open has the cursor', !bad.rule.length, bad.rule.slice(0, 10));
-check('one Esc then closes the top layer and holds nothing', !bad.esc.length, bad.esc.slice(0, 10));
-check('with nothing changed, or after only a new message in #kiosk-app, his next key after a press outside holds nothing', !bad.nextKey.length, bad.nextKey.slice(0, 10));
+const closedByWidth = resized.filter((r) => r.outcome === 'closed');
+check(`the window to 760 wide and back: the page says nothing of it, whether the width closes the layer or leaves it open; nothing is sent (${resized.length} cells, ${closedByWidth.length} closed it; in the t3 look none does)`, !bad.resize.length && (only || (t3 ? resized.length > 0 && !closedByWidth.length : closedByWidth.length > 0)), bad.resize.slice(0, 10));
+check(`a layer that draws nothing keeps its key line prompt and the cursor where it was (${ran.filter((r) => r.nothing).length} cells)`, !bad.nothing.length, bad.nothing.slice(0, 10));
+check('after each press, a layer still open has the cursor', !bad.rule.length, bad.rule.slice(0, 10));
+check('one Esc then closes the top layer, and the page says nothing of slk moving', !bad.esc.length, bad.esc.slice(0, 10));
+check('with nothing changed, or after only a new message in #kiosk-app, his next key after a press outside has the page say nothing of slk moving', !bad.nextKey.length, bad.nextKey.slice(0, 10));
 check(`a left press on another message that closed the layer: after one that closes it and acts, his next Enter acts on the message he pressed, as with no layer open, or does nothing, never on the layer's opener; after one that only closes it, his keys are where they were and his Enter never acts on a message the layer was opened for (${enterCells} cells)`, !bad.enterAfter.length && (only || enterCells >= 10), bad.enterAfter.slice(0, 10));
 check(`no cell errors (${ran.length} ran)`, !bad.errors.length && (only || ran.length >= 200), bad.errors.slice(0, 10));
 check('(listed for reading) the ways a kind never met outside it', true, gaps('layer', [...kinds]));
@@ -605,6 +584,7 @@ check('(listed for reading) the ways a kind never met outside it', true, gaps('l
 // did not run fails. A generated check never skips in silence.
 const mayNotRun = [
   { why: "the layer's shade covers the target: a press there is a press on the layer", is: (r) => r.na === 'the layer covers it' },
+  { why: "the layer the question is asked in covers the target, with its panel or its shade: a press there lands in that layer, on nothing of the ground", is: (r) => r.na === 'the layer it is asked in covers it' },
   { why: "the Drafts view or the App Home takes the channel's column: no channel message, link or box to press", is: (r) => (r.layer === 'view-question' || r.layer === 'apphome-confirm') && /^nothing at #col-chan /.test(r.na) },
   { why: "the thread view, where the Claude Code panel is, shows no channel column and no channel list", is: (r) => r.layer === 'session-option' && (/^nothing at #col-chan /.test(r.na) || r.na === 'no point in the channel list') },
 ];

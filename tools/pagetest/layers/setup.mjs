@@ -110,25 +110,23 @@ const parts = {
   pinned: () => state.pinned || fs.readFileSync(fixture('pinned', 'day.html'), 'utf8'),
   // The Claude Code panel's session, for the thread shown, while its
   // option menu is walked (state.session).
-  session: () => (state.session ? fs.readFileSync(fixture('session', 'following', 'session.html'), 'utf8').replace(/data-team="T1" data-thread="[^"]*"/, `data-team="T1" data-thread="${THREAD}"`) : ''),
+  // state.session names another thread whose session it is (a thread's
+  // key), or is true for the thread shown at the start.
+  session: () => (state.session ? fs.readFileSync(fixture('session', 'following', 'session.html'), 'utf8').replace(/data-team="T1" data-thread="[^"]*"/, `data-team="T1" data-thread="${state.session === true ? THREAD : state.session}"`) : ''),
 };
 const appForm = fs.readFileSync(fixture('apps', 'form.html'), 'utf8');
 const openForm = () => { state.form = appForm; s.push('form'); };
 // openFormAsked opens the app's form as after the reader's press: a form
-// that comes after he went on waits for Ctrl+O (forms.js), and slk
-// opening it holds his next key (page.js), which Esc ends, as he would.
-// A form slk opens moves slk's place counter (pagePlace, internal/ui), by no one's
-// request here, so the keys hold at once: he ends that hold before his
-// Ctrl+O.
+// that comes after he went on waits for Ctrl+O (forms.js), which he
+// presses.
 const openFormAsked = async () => {
   openForm();
-  if (!(await until(() => isOpen('form'), 300))) {
-    await until(() => js('slk.holding()'), 500);
-    await page.endHold();
-    await page.key('o', { ctrl: true });
-  }
+  if (!(await until(() => isOpen('form'), 300))) await page.key('o', { ctrl: true });
   await until(() => isOpen('form'));
-  await page.endHold();
+  // slk opened it by no act of his, so the cursor is not in it yet: the
+  // page puts it there at the end of his next act (cursorToTop), here one
+  // that does nothing else.
+  if (!(await js("!!slk.top()?.el?.()?.contains(document.activeElement)"))) await page.asReader('0');
 };
 
 // state.parts: parts a check serves beside these (one slk has that the
@@ -394,6 +392,15 @@ const layers = [
   // the panel beside the thread: the model's picker, where / goes to its
   // search field.
   { name: 'session-option', t3: true, own: ['j', 'k', '/'], open: async () => { await showSession(); await press('m'); } },
+  // Settings (settings.js), by its key from anywhere, and its question
+  // before a theme's file is deleted: D on the first custom theme's tile,
+  // under the three lines of built-in ones, with the fixture's theme
+  // files in slk's folders.
+  { name: 'settings', own: ['j', 'k', 'h', 'l', 'g', 'G', 'r', 'a', 'D'], open: async () => { await blur(); await press(','); } },
+  // Home first: the cursor opens on the chosen theme, and a walk before
+  // this one may have chosen another (the hold walk's Enter does).
+  // over: the layer the question is asked in, open with it.
+  { name: 'settings-remove', over: 'settings', own: ['y'], open: async () => { await showThemes(); await blur(); await press(','); for (const k of ['Home', 'j', 'j', 'j', 'D']) await press(k); } },
 ].filter((l) => !l.t3 || t3);
 // The layers only the t3 look can open: its pinned sidebar's menus and
 // the session panel's.
@@ -439,6 +446,15 @@ async function showGroups() {
   s.push('pinned');
   await until(() => js("!!document.querySelector('#pinned .pn-ghead')"));
 }
+// showThemes has slk offer the fixture's theme files (fixture/themes),
+// until closeAll: a file the walk had slk delete is back.
+const themeFiles = JSON.parse(fs.readFileSync(fixture('themes', 'answer.json'), 'utf8'));
+const noThemeFiles = s.themes;
+async function showThemes() {
+  state.themes = true;
+  s.themes = themeFiles;
+  await js('slk.themes.load()');
+}
 async function enterPinned() {
   await page.asReader("(slk.pinnedList.enter(document.querySelector('#pinned .pn-row').dataset.key), slk.keyline())");
   await js("document.getElementById('c-7.0').scrollIntoView({ block: 'center' })");
@@ -480,6 +496,11 @@ const closeAll = async () => {
     state.session = false;
     s.push('session');
     await sleep(50);
+  }
+  if (state.themes) {
+    state.themes = false;
+    s.themes = noThemeFiles;
+    await js('slk.themes.load()');
   }
   if (state.form) { // a form that waits (forms.js) is no open layer
     state.form = '';

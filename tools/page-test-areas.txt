@@ -50,6 +50,8 @@ session-options
 session-comes-back
 reload-view
 session-work
+session-stop-keys
+box-closed-while-typing
 followpage
 haskeys
 
@@ -114,7 +116,6 @@ still-wheel-keep
 stream-still
 late
 split-moves
-paint-merge
 commit-keeps
 scenes
 haskeys
@@ -122,8 +123,10 @@ numbered-lists
 message-change-restyle
 tables
 
-[hold-press] the hold, the gate and the press rules: where his keys go, what a press acts on, the still rule, layers and questions
+[hold-press] the gate and the press rules: where his keys go, what a press acts on, the still rule, layers and questions
 static
+moved-keys-act
+send-box-retargeted
 pointer
 pointer-cost
 pointer-thread-time
@@ -134,33 +137,10 @@ choice
 chosen
 chosen-commits
 chosen-races
-chord-hold
-own-jump-cause
 button-answer
 mark-prompts
-hold
-hold-answer-layer
-hold-gate
-hold-gate-layer-acts
-hold-gate-names
-hold-gate-origin
-hold-gate-pairs
 hold-gate-press-key
-hold-gate-unapproved
-hold-gate-under
-hold-gate-width
-hold-notes
-hold-paint-own
-hold-repeat-gate
-hold-repeat-walk-box
-hold-wait-moved
-hold-walk-box
-hold-walk-fields
-hold-walk-keys
-hold-walk-layers
-hold-walk-middle-1440
 hold-walk-middle-cells
-hold-walk-openers
 layers-alike
 layers-given-back
 layers-held
@@ -174,7 +154,6 @@ layers-outside
 layers-outside-rests
 layers-press-key
 layers-press-pointers
-layers-resize-held
 layers-review
 layers-still-controls
 menus-outside
@@ -203,7 +182,9 @@ still-shown
 still-unseen
 pending-stamp
 
-[look] themes, the two looks, the mark, sizes and dividers
+[look] Settings, themes, the two looks, the mark, sizes and dividers
+settings
+settings-states
 themes
 theme-css
 look-t3

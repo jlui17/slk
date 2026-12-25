@@ -1,0 +1,94 @@
+{
+  "settings": [
+    {
+      "key": "page.mode",
+      "section": "Appearance",
+      "label": "Mode",
+      "help": "Light, dark, or as the system is set.",
+      "choices": [
+        {
+          "value": "system",
+          "label": "System"
+        },
+        {
+          "value": "light",
+          "label": "Light"
+        },
+        {
+          "value": "dark",
+          "label": "Dark"
+        }
+      ],
+      "value": "system",
+      "source": "default",
+      "attr": "data-theme-mode"
+    },
+    {
+      "key": "page.theme",
+      "section": "Appearance",
+      "label": "Theme",
+      "help": "The colours of the whole page.",
+      "choices": [],
+      "value": "default",
+      "source": "default",
+      "attr": "data-theme-id"
+    },
+    {
+      "key": "page.look",
+      "section": "Appearance",
+      "label": "Look",
+      "help": "How the page is drawn: like T3 Code, or slk's first design.",
+      "choices": [
+        {
+          "value": "t3",
+          "label": "T3"
+        },
+        {
+          "value": "slk",
+          "label": "slk"
+        }
+      ],
+      "value": "t3",
+      "source": "default",
+      "attr": "data-look"
+    },
+    {
+      "key": "appearance.timestamp_format",
+      "section": "General",
+      "label": "Time format",
+      "help": "The clock on every message.",
+      "choices": [
+        {
+          "value": "3:04 PM",
+          "label": "12-hour"
+        },
+        {
+          "value": "15:04",
+          "label": "24-hour"
+        }
+      ],
+      "value": "3:04 PM",
+      "source": "default",
+      "restart": true,
+      "started": "3:04 PM"
+    },
+    {
+      "key": "sidebar.sort_dms_by_recency",
+      "section": "General",
+      "label": "Direct messages order",
+      "help": "The order of Direct Messages in the sidebar.",
+      "choices": [
+        {
+          "value": "true",
+          "label": "Recent first"
+        },
+        {
+          "value": "false",
+          "label": "A to Z"
+        }
+      ],
+      "value": "true",
+      "source": "default"
+    }
+  ]
+}

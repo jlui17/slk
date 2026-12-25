@@ -41,5 +41,7 @@ export const scrollers = [
   // Its Markdown's code blocks and tables scroll sideways inside it.
   { css: 'session-markdown.css', rule: '[data-look="t3"] #session .sp-text .md-code pre', none: 'a code block in the Claude Code panel: text, it holds no control' },
   { css: 'session-markdown.css', rule: '[data-look="t3"] #session .sp-text .md-table', none: 'NOT COVERED by a cell: a table in the Claude Code panel scrolls sideways and may hold links, which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet' },
+  // Settings' rows and theme tiles (settings.js).
+  { css: 'settings.css', rule: '.st-body', none: 'NOT COVERED by a cell: Settings holds controls (tiles, buttons), which the page takes in as it takes in every scroller round a control it measures (scrollersHeld); settings.mjs shows his wheel there bring a tile under his resting pointer that a click at once chooses, but no still-scrollers scene does' },
   { css: 'shortcuts.css', rule: '.sc-list', cells: ['shortcuts'] },
 ];

@@ -450,9 +450,9 @@ await key('Enter');
 await wait(300);
 f = await fwd();
 check('when its message leaves, the picker ends and Enter forwards nothing', asked && !f.open && !f.asking && sent('forward').length === forwards, { asked, f, sent: sent('forward').length - forwards });
-// slk took his place away: the keys hold until he says go on.
-check('... and the keys hold, as slk moved them', await js('slk.holding()'), await keyline());
-await tab.endHold();
+// slk took his place away: the page says nothing of it, and his keys
+// are the thread's.
+check('... and the page says nothing of slk moving: the key line is the thread\'s', !(await js("/Keys held|on its own/.test(document.body.innerText)")) && (await keyline()).includes('jk Move'), await keyline());
 state.msgs = kept;
 push('thread');
 await until(() => js(`!!document.querySelector('${q('1.0')}')`));

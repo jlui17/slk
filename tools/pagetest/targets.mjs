@@ -35,7 +35,7 @@ const housekeeping = ['look', 'draft', 'jump-list', 'complete-list', 'forward-li
 
 // ---------- under every view and cover ----------
 
-// (Not the look's keys, Ctrl+E and Ctrl+Y, which act on no message and
+// (Not the look's key, Ctrl+E, which acts on no message and
 // would leave the rest of the run in the other look.)
 const pageKeys = await js(`[...new Set([...slk.keys.filter((k) => k.group !== 'Look').flatMap((k) => k.keys), ...slk.actions.map((a) => a.key), 'Enter']
   .filter(Boolean).map((k) => k.split(' ')[0]).filter((k) => k.length === 1 || /^Ctrl\\+.$/.test(k) || k === 'Enter'))]`);

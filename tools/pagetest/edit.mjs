@@ -303,8 +303,9 @@ push('head', 'thread', 'box');
 await settle();
 e = await ed();
 check('... and the same thread back: the box again with its text, the cursor not taken back (slk took it away), and a note says how to take it', e.open && e.on === 'm-3.0' && e.value === `${source} Nice.\nSecond line.` && !e.focused && (await noteOf('3.0')) === 'slk drew the edit again. Press E to go on editing.', { e, note: await noteOf('3.0') });
-// slk took the box away under his keys: they are held until he goes on.
-check('... and the keys are held', await tab.endHold(), null);
+// slk took the box away under his keys: the page says nothing of it and
+// holds no key (E, below, is his next key after a click).
+check('... and the page says nothing of slk moving', !(await js("/Keys held|on its own/.test(document.body.innerText)")), await keyline());
 await click('#m-3\\.0 .time');
 await key('E');
 await settle();

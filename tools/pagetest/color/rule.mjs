@@ -12,10 +12,29 @@
 export const RED = [345, 15]; // from, through 0, to
 export const GREEN = [75, 165];
 export const CHROMA = 0.2;
+// oklch's hue circle is its own (red sits near 29, green near 142), and so
+// is its chroma.
+export const OKLCH_RED = [350, 40];
+export const OKLCH_GREEN = [125, 165];
+export const OKLCH_CHROMA = 0.07;
 
 // notState: a red or green literal that carries no state, as
-// 'file:literal', each with why. None today.
-export const notState = [];
+// 'file:literal', each with why.
+export const notState = [
+  // T3 Code's built-in palettes (builtinthemes.go). The page draws state
+  // in a palette's accent against its warning, and those are a blue and
+  // an amber in each (TestBuiltinThemes_StateIsBlueAgainstAmber). These
+  // five are not state:
+  // T3 Chat's muted ink in light, a rose: timestamps and hints.
+  'builtinthemes.go:oklch(0.422254 0.190937 354.544)',
+  // T3 Chat's and Ember's main button (messageAction, --primary), in
+  // light and dark: the fill of Send and of a panel's main button, and a
+  // checked mark, which its shape tells from an unchecked one.
+  'builtinthemes.go:oklch(0.591646 0.217985 0.584)',
+  'builtinthemes.go:oklch(0.460685 0.185347 4.099)',
+  'builtinthemes.go:oklch(0.516323 0.161628 24.82)',
+  'builtinthemes.go:oklch(0.747955 0.135578 29.432)',
+];
 
 // hueOf is 'red', 'green' or null for a colour of channels 0..255.
 export function hueOf(r, g, b) {
@@ -71,14 +90,15 @@ export function redOrGreenIn(name, text) {
       const scale = m[2] ? 2.55 : 1;
       hit(m[0], hueOf(m[1] * scale, m[3] * scale, m[4] * scale));
     }
-    for (const m of line.matchAll(/\bhsla?\(\s*(-?[\d.]+)(?:deg)?[\s,]+([\d.]+)%[\s,]+([\d.]+)%[^)]*\)/gi)) {
+    // hsl(0 70 50) is hsl(0 70% 50%): CSS reads a plain number there as a
+    // percentage.
+    for (const m of line.matchAll(/\bhsla?\(\s*(-?[\d.]+)(?:deg)?[\s,]+([\d.]+)%?[\s,]+([\d.]+)%?[^)]*\)/gi)) {
       hit(m[0], hueOf(...hslToRgb(((+m[1] % 360) + 360) % 360, m[2] / 100, m[3] / 100)));
     }
-    // oklch's hue circle is its own: red sits near 29, green near 142.
     for (const m of line.matchAll(/\boklch\(\s*[\d.]+%?\s+([\d.]+)(%?)\s+(-?[\d.]+)[^)]*\)/gi)) {
       const chroma = m[2] ? m[1] * 0.004 : +m[1];
       const h = ((+m[3] % 360) + 360) % 360;
-      hit(m[0], chroma < 0.07 ? null : h < 40 || h >= 350 ? 'red' : h >= 125 && h <= 165 ? 'green' : null);
+      hit(m[0], chroma < OKLCH_CHROMA ? null : h >= OKLCH_RED[0] || h < OKLCH_RED[1] ? 'red' : h >= OKLCH_GREEN[0] && h <= OKLCH_GREEN[1] ? 'green' : null);
     }
     if (name.endsWith('.css')) {
       // A form whose hue this file does not read.

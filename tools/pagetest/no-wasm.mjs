@@ -5,7 +5,8 @@
 // Claude Code panel still shows its Markdown rendered (headings, a list,
 // a table, a link, a highlighted code block), no script fails, and a few
 // of the page's ordinary acts still work: l and h move the keys into the
-// panel and out, i and Enter send a prompt, Ctrl+Y changes the theme.
+// panel and out, i and Enter send a prompt, a theme chosen in Settings
+// changes the theme.
 // Run on lib.mjs's stub and headless Chrome; every name is invented.
 //
 //   node tools/pagetest/no-wasm.mjs   (tools/page-test.sh runs every check)
@@ -82,11 +83,22 @@ if (look === 't3') {
   await page.key('Escape');
 }
 
-const before = await js('document.documentElement.dataset.theme || ""');
-await page.key('y', { ctrl: true });
-await until(async () => (await js('document.documentElement.dataset.theme || ""')) !== before, 1000);
-const after = await js('document.documentElement.dataset.theme || ""');
-check('Ctrl+Y changes the theme', after !== before, { before, after });
+// Settings (settings.js): the comma opens it with the cursor on the
+// chosen theme, k goes up to the Mode's row, and Enter gives Light, and
+// again Dark.
+// In the slk look Default is always dark and its Mode does nothing:
+// there l and Enter choose the next theme.
+const slkLook = (await js('document.documentElement.dataset.look')) === 'slk';
+const shows = () => js(`document.documentElement.dataset.${slkLook ? 'themeId' : 'theme'} || ""`);
+const before = await shows();
+await page.key(',');
+await page.key(slkLook ? 'l' : 'k');
+await page.key('Enter');
+if (before === 'light') await page.key('Enter');
+await until(async () => (await shows()) !== before, 1000);
+const after = await shows();
+await page.key('Escape');
+check(slkLook ? 'a theme chosen in Settings changes the page (in the slk look, where the Mode does nothing under Default)' : 'a Mode chosen in Settings changes the page from light to dark or back', after !== before && s.posts.some((p) => p.type === 'set-setting' && p.key === (slkLook ? 'page.theme' : 'page.mode')), { before, after });
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	imgpkg "github.com/gammons/slk/internal/image"
+	"github.com/gammons/slk/internal/settings"
 )
 
 //go:embed assets
@@ -74,7 +75,8 @@ type Server struct {
 	// uploading counts the uploads being read (files.go), at most
 	// maxUploads.
 	uploading atomic.Int32
-	indexPage atomic.Pointer[[]byte] // the frame, as SetMoves last made it
+	indexPage atomic.Pointer[[]byte]            // the frame, as SetMoves last made it
+	resolver  atomic.Pointer[settings.Resolver] // what each setting is now (settings.go)
 }
 
 // Serve starts serving store under a new random token: a slk with a
@@ -231,6 +233,7 @@ func (s *Server) routes(base string) *http.ServeMux {
 	mux.HandleFunc("GET "+base+"people", s.peopleSearch)    // people.go
 	mux.HandleFunc("GET "+base+"list-filter", s.listFilter) // listfilter.go
 	mux.HandleFunc("GET "+base+"themes", s.themes)          // pagethemes.go
+	mux.HandleFunc("GET "+base+"settings", s.settingsRoute) // settings.go
 	mux.HandleFunc("POST "+base+"action", s.action)
 	s.handleFiles(mux, base)
 	mux.HandleFunc("GET "+base+"saved/{id}", s.serveSaved) // commands.go
@@ -283,7 +286,8 @@ func (s *Server) SetMoves(types []string) {
 
 func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write(s.firstView(*s.indexPage.Load())) // firstview.go
+	s.carryCookiesOver(w, r)                                         // settings.go
+	_, _ = w.Write(s.firstView(s.withSettings(*s.indexPage.Load()))) // firstview.go, settings.go
 }
 
 // asset serves one of the page's stylesheets, scripts or icons.

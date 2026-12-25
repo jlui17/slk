@@ -525,8 +525,9 @@ await section('the slk look', async () => {
   await page.key('e', { ctrl: true });
   await sleep(200);
   const slkLook = { look: await js('document.documentElement.dataset.look'), rz: await js("[...document.querySelectorAll('.rz, .rz-rail')].filter((e) => e.getClientRects().length).length"), pinned: await box('#pinned') };
+  // The look is a setting slk keeps (Ctrl+E wrote it): only the widths
+  // go with the cookies.
   await page.cdp('Network.clearBrowserCookies');
-  await page.js("(document.cookie = 'slk.page.look=slk; path=/', 1)");
   await fresh('', 1440, { keep: true });
   const slkPlain = { list: await box('#list'), main: await box('#col-main'), chan: await box('#col-chan') };
   await page.js("(document.cookie = 'slk.page.pinned-width=500; path=/', document.cookie = 'slk.page.pinned-closed=1; path=/', 1)");
@@ -538,9 +539,13 @@ await section('the slk look', async () => {
 // ---------- Shots: dark, light, a theme file ----------
 
 await section('the shots', async () => {
+  delete s.settings['page.look'];
   for (const theme of ['dark', 'light', 'harbor-night']) {
     await page.cdp('Network.clearBrowserCookies');
-    await page.js(`(document.cookie = 'slk.page.theme=${theme}; path=/', document.cookie = 'slk.page.pinned-width=300; path=/', 1)`);
+    delete s.settings['page.theme'];
+    delete s.settings['page.mode'];
+    s.settings[theme === 'dark' || theme === 'light' ? 'page.mode' : 'page.theme'] = theme;
+    await page.js(`(document.cookie = 'slk.page.pinned-width=300; path=/', 1)`);
     await fresh('thread', 1440, { keep: true });
     await until(() => js(`document.documentElement.dataset.theme === ${JSON.stringify(theme === 'light' ? 'light' : 'dark')}`));
     await page.mouse(Math.round(await panelEdge()), 450);

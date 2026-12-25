@@ -595,8 +595,10 @@ for (const at of [20, 120, 250]) {
 
 // ---------- y after a look switch ----------
 // With a card at rest, Ctrl+E twice (the look goes to slk and back to t3)
-// hides the card by CSS alone and shows it again in place: y just after
-// allows nothing, y after the still time allows it.
+// hides the card and shows it again in place. The slk look draws no
+// panel, so the first Ctrl+E takes his keys out of it, as his own act
+// (settings.js, show), and l puts them back: y just after allows
+// nothing, y after the still time allows it.
 const yAfterLookSwitch = async (at) => {
   await show('asks');
   await inThread();
@@ -607,9 +609,15 @@ const yAfterLookSwitch = async (at) => {
   await page.key('e', { ctrl: true });
   await page.key('e', { ctrl: true });
   // at counts from the second Ctrl+E's keydown, on the page's clock (a
-  // timed press, lib.mjs).
-  if (at === 'still') await page.untilClickActs(await js(`(() => { const r = document.querySelector('#session .sp-ask .sp-main').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`));
-  await page.key('y', { unseen: true, at: at === 'still' ? null : (await js('window.__keyAt.e')) + at });
+  // timed press, lib.mjs); the l is 10 ms before the y on that clock.
+  const e = await js('window.__keyAt.e');
+  if (at === 'still') {
+    await page.untilClickActs(await js(`(() => { const r = document.querySelector('#session .sp-ask .sp-main').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`));
+    await page.key('l');
+  } else {
+    await page.key('l', { unseen: true, at: e + at - 10 });
+  }
+  await page.key('y', { unseen: true, at: at === 'still' ? null : e + at });
   const back = (await js('document.documentElement.dataset.look')) === 't3';
   await sleep(300);
   const after = Math.round(await js("window.__keyAt.y - window.__keyAt.e"));
@@ -618,12 +626,12 @@ const yAfterLookSwitch = async (at) => {
 for (const at of [100, 250]) {
   const r = await yAfterLookSwitch(at);
   measured[`y-after-look-switch-${at}`] = r.after;
-  check(`y about ${at} ms after Ctrl+E, Ctrl+E (a card hidden and shown again by the look) allows nothing`, r.back && r.after < 400 && !r.sent.length, r);
+  check(`y about ${at} ms after Ctrl+E, Ctrl+E and l (a card hidden and shown again by the look, his keys back in the panel) allows nothing`, r.back && r.after < 400 && !r.sent.length, r);
 }
 {
   // The reader looks until the Allow button would take a press.
   const r = await yAfterLookSwitch('still');
-  check('y after the still time that follows Ctrl+E, Ctrl+E allows the card, by its request',
+  check('y after the still time that follows Ctrl+E, Ctrl+E, with l after it, allows the card, by its request',
     r.back && r.after >= 400 && r.sent.length === 1 && r.sent[0].type === 'answer-session' && r.sent[0].allow === true && r.sent[0].request === requestOf('asks'), r);
 }
 
@@ -844,70 +852,7 @@ for (const d of [40, 160, 350]) {
 state.name = 'following';
 if ((await drawn()).shows) await page.key('s');
 
-// ---------- what the hold banner uncovered as it went ----------
-// 800 px, the reader's keys in the thread, at its newest message: slk
-// shows another thread on its own (chosen.mjs, slkMoves), the keys are
-// held and the banner, drawn over the bottom of the reading area and
-// taking no room, covers a reaction pill of the new thread whole. A
-// second later Escape ends the hold and the banner goes; the pill never
-// left its box. A press on it 40, 160 and 250 ms after, on the page's
-// clock (a timed press, lib.mjs), posts no react; after the still time
-// it does.
-for (const d of [40, 160, 250]) {
-  let r = null;
-  round: {
-    await page.size(800, 900);
-    await sleep(200);
-    state.thread = longThread().replaceAll('</div></div></article>', `</div>${PILL}</div></article>`);
-    await show('following');
-    await page.endHold();
-    await inThread();
-    if ((await drawn()).shows) await page.key('s');
-    await sleep(300);
-    await js("(() => { const st = thread.closest('.stream'); st.scrollTop = st.scrollHeight; return true; })()");
-    await sleep(600);
-    state.thread = longThread().replaceAll('</div></div></article>', `</div>${PILL}</div></article>`)
-      .replace(/data-thread="[^"]*"/, 'data-thread="C12/1796839999.000100"').replace(/id="m-(\d+)\.00010(\d)"/g, 'id="m-$1.00020$2"');
-    s.push('head', 'thread', 'box');
-    const held = await until(() => js("slk.holding() && !document.getElementById('held').hidden"), 3000);
-    await sleep(1000);
-    const p = held && await js(`(() => { const hb = document.getElementById('held').getBoundingClientRect(); const st = thread.closest('.stream').getBoundingClientRect();
-      for (const pl of thread.querySelectorAll('article.msg .react')) { const b = pl.getBoundingClientRect();
-        if (b.top >= st.top && b.bottom <= st.bottom && b.top >= hb.top && b.bottom <= hb.bottom && b.left >= hb.left && b.right <= hb.right) return { id: pl.closest('article').id, x: Math.round((b.left + b.right) / 2), y: Math.round((b.top + b.bottom) / 2) }; }
-      return null; })()`);
-    r = { held, p };
-    if (!p) break round;
-    await js(`(() => {
-      const g = window.__g = { toasts: [] };
-      const toast = slk.toast;
-      slk.toast = function (text, kind) { g.toasts.push(String(text)); return toast.call(this, text, kind); };
-      addEventListener('pointerdown', (e) => { g.pd ??= e.timeStamp; }, { capture: true, once: true });
-      return true;
-    })()`);
-    const n0 = s.posts.length;
-    const gone = page.whenTrue("(() => { const el = document.getElementById('held'); return el.hidden || !el.getClientRects().length; })()", 1000);
-    await page.key('Escape');
-    const goneAt = await gone;
-    r.gone = goneAt != null;
-    r.under = await js(`document.elementFromPoint(${p.x}, ${p.y})?.closest('.react')?.closest('article')?.id ?? null`);
-    if (r.under !== p.id || goneAt == null) break round;
-    page.refusedPress(`a press on the pill the hold banner uncovered, about ${d} ms after`, { at: goneAt + d });
-    await page.mouse(p.x, p.y, true);
-    await sleep(200);
-    r.soon = posted(n0, 'react').length;
-    r.pd = await js(`window.__g.pd == null ? null : Math.round(window.__g.pd - ${goneAt})`);
-    r.toasts = await js('window.__g.toasts.slice()');
-    await sleep(600);
-    await page.endHold();
-    await page.mouse(p.x, p.y, true);
-    await sleep(300);
-    r.late = posted(n0, 'react').length - r.soon;
-  }
-  measured[`banner-800-react-${d}`] = r;
-  check(`800 px, slk shows another thread and the keys are held: a press on the reaction pill the banner covered, about ${d} ms after Escape ends the hold, posts no react; after the still time it does`,
-    !!r.p && r.under === r.p.id && r.gone && r.soon === 0 && r.toasts.includes('The page moved. Click again.') && r.late === 1, r);
-}
-await page.endHold();
+// ---------- back to the wide page ----------
 state.thread = null;
 await page.size(1600, 900);
 await show('following');

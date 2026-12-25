@@ -3,8 +3,10 @@
    shape or a label. Each feature's own rules may sit in its own .css
    file, which the page loads after this one. */
 
-/* ---------- Tokens ---------- */
-:root {
+/* ---------- Tokens ----------
+   The root's, and those of Settings' picture of this look
+   (settings.css), which wears them whatever theme the root wears. */
+:root, .st-pic[data-look="slk"] {
   /* Two families: Avenir Next for every word, Menlo for code. No rule
      names a family directly except through these. 17px/27.5px was
      measured for Avenir Next; another face needs its own. */
@@ -565,45 +567,6 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
 /* A line too narrow for the hints that stay (page.js, keyline): All keys
    gives them its room. Its key works on. */
 .keyline.tight .all-keys { display: none; }
-/* While the keys are held (page.js, the hold) the key line shows Esc Go
-   on only; the banner (.hold-banner, below) says the rest. */
-.keyline .hints > .held-go { color: var(--ink-name); }
-
-/* ---------- The hold's banner (page.js, render) ----------
-   Over the bottom of the column his keys are in (the first reading
-   column for a layer or the list), the whole width of that column so
-   nothing of its box shows beside it (page.js, placeBanner sets
-   --held-left, --held-width and --held-bottom), drawn over it so nothing
-   moves under the pointer, above every layer, and shown whole: it wraps
-   and nothing is cut. Amber marks the hold (the left edge, the pause shape
-   and the words "Keys held"); blue marks where the keys are, as a shape
-   beside the name. Only names are bold; quoted words are the message's
-   own, never bold. */
-.hold-banner {
-  position: fixed; z-index: 60; box-sizing: border-box;
-  left: var(--held-left, 0); width: var(--held-width, 100%); bottom: var(--held-bottom, 0);
-  padding: 10px 14px;
-  border: 1px solid var(--line-strong); border-left: 4px solid var(--amber-dot, var(--amber)); border-radius: 8px;
-  background: var(--float); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
-  font: 400 13px/19px var(--label-face); color: var(--ink);
-  white-space: normal; overflow-wrap: anywhere; outline: none;
-}
-.hold-banner[hidden] { display: none; }
-.hold-banner p { margin: 0; }
-.hold-banner .held-cause { color: var(--ink-muted); }
-.hold-banner .held-mark { display: inline-flex; align-items: center; gap: 5px; vertical-align: top; font-weight: 600; color: var(--amber); }
-.hold-banner .held-mark svg { width: 14px; height: 14px; margin-top: 2px; fill: none; stroke: var(--amber); stroke-width: 2.2; stroke-linecap: round; }
-.hold-banner .held-head { margin-top: 6px; color: var(--ink); }
-.hold-banner .held-name { position: relative; margin-top: 2px; padding-left: 14px; color: var(--ink); }
-/* The name's wrapped lines start under the name, not under the mark. */
-.hold-banner .held-here::before {
-  content: ''; position: absolute; left: 1px; top: 5px;
-  border-style: solid; border-width: 5px 0 5px 8px; border-color: transparent transparent transparent var(--blue);
-}
-.hold-banner b { font-weight: 650; color: var(--ink-name); }
-.hold-banner q { color: var(--ink-muted); }
-.hold-banner .held-focus { margin-top: 2px; padding-left: 14px; }
-.hold-banner .held-others { margin-top: 6px; color: var(--ink-muted); }
 /* While the keys wait for slk to answer the reader's own request, and he
    pressed something meanwhile (page.js, chosen), the line says
    "Opening…" quietly, in the muted ink, once the wait is long enough to

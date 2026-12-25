@@ -3,14 +3,17 @@
 // [data-chat-composer-form]) and its animation, and drops everything
 // else. With a css theme chosen the picture shows on the thread's reply
 // box, in the Slack view and the thread view, and not on the channel's;
-// Ctrl+Y to the next theme takes it away; T3 Code's selector for "the
+// another theme takes it away; T3 Code's selector for "the
 // agent works" follows the open thread's Working state and its Claude
 // Code session; an empty thread matches T3 Code's no-rows rule; the
 // picture moves nothing and holds no press. Each attack theme carries the
 // same picture and one thing the filter refuses: the picture shows, and
-// the page is as it was under Light (every control in its place, shown,
-// taking the press), and no request left the page. Light, Dark and a
-// theme with no css adopt no sheet, and the box's hook moves nothing.
+// the page is as it was under a theme with no css (every control in its
+// place, shown, taking the press), and no request left the page: an
+// @import and a url() with a network address fetch nothing (the attacks
+// d-http and f-import, and the last row). Default, a built-in palette
+// and a theme file with no css adopt no sheet, and the box's hook moves
+// nothing.
 // Every css here is invented; the image is a 1x1 PNG.
 //
 //   node tools/pagetest/theme-css.mjs   (tools/page-test.sh runs every check)
@@ -231,15 +234,15 @@ const s = await stub({
   },
 });
 const ATTACKS = attacks();
-const themesNow = (more = []) => ({ names: ['--ground'], skipped: [], themes: [plain, probe, ...ATTACKS.map((a) => a.theme), ...more].sort((a, b) => (a.id < b.id ? -1 : 1)) });
+// The built-in palettes are slk's own (the themes fixture): Grove stands
+// for them below.
+const { builtin: BUILTIN, names: NAMES } = JSON.parse(read('themes', 'answer.json'));
+const themesNow = (more = []) => ({ names: NAMES, builtin: BUILTIN, skipped: [], saved: '', limit: 32, themes: [plain, probe, ...ATTACKS.map((a) => a.theme), ...more].sort((a, b) => (a.id < b.id ? -1 : 1)) });
 served = themesNow();
 
 const page = await browser({ width: 1440, height: 900 });
 const { js, cdp } = page;
-if (page.preset) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: page.preset });
 await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] });
-await page.open(s.url);
-await cdp('Network.clearBrowserCookies');
 await page.open(s.url);
 await page.endHold();
 const until = async (fn, ms = 3000) => {
@@ -250,21 +253,35 @@ const push = async (...names) => {
   s.push(...names);
   await sleep(300);
 };
-const chosen = () => js(`document.cookie.split('; ').find((c) => c.startsWith('slk.page.theme='))?.slice(15) || 'light'`);
-// choose steps Ctrl+Y until id is the theme shown, as the reader does.
+const chosen = () => js('document.documentElement.dataset.themeId');
+// choose makes id the theme as the reader does: he opens Settings with
+// the comma, clicks the theme's tile and closes it (settings.js).
 async function choose(id) {
-  for (let i = 0; i < 20 && (await chosen()) !== id; i++) {
-    await page.key('y', { ctrl: true });
-    await sleep(120);
+  if ((await chosen()) !== id) {
+    await page.key(',');
+    await until(() => js(`!!document.querySelector('.st-cell[data-theme=${JSON.stringify(id)}]')`));
+    await page.click(`.st-cell[data-theme="${id}"] .st-tile`, { scroll: true });
+    await until(async () => (await chosen()) === id);
+    await page.key('Escape');
+    // The pointer leaves where the tile was: over a message it would
+    // show that message's own buttons.
+    await page.mouse(5, 5);
   }
   await sleep(250);
   return (await chosen()) === id;
 }
-// pick makes id the stored choice and has the page take it, as a choice
-// made in another tab does (themes.js, its focus listener), then waits
-// for the decoration's images to be measured.
+// pick makes id the theme slk keeps and has the page take it, as a
+// choice made in another page does (settings.js, its focus listener),
+// then waits for the decoration's images to be measured. pickNow is the
+// same with no wait after the page took it.
+const pickNow = async (id) => {
+  s.settings['page.theme'] = id;
+  await js('slk.settings.refresh()');
+};
 const pick = async (id) => {
-  await js(`(document.cookie = 'slk.page.theme=${id}; path=/', dispatchEvent(new Event('focus')), 0)`);
+  s.settings['page.theme'] = id;
+  await js(`(dispatchEvent(new Event('focus')), 0)`);
+  await until(async () => (await chosen()) === id);
   await sleep(300);
 };
 const pixelAt = async (x, y) => firstPixel(Buffer.from((await cdp('Page.captureScreenshot', { format: 'png', clip: { x, y, width: 1, height: 1, scale: 1 } })).data, 'base64'));
@@ -295,8 +312,8 @@ const hasPicture = (d) => d.content === '""' && d.image.startsWith('url("data:im
 // whether it shows, and whether a press at its middle lands on it.
 const INTACT = `(() => {
   const out = {};
-  // The key line's hints follow the toast each Ctrl+Y raises: the line
-  // itself is measured, not its hints.
+  // The key line's hints follow what it says last: the line itself is
+  // measured, not its hints.
   const els = [...document.querySelectorAll('#frame button, #frame textarea, #frame input, #frame .msg, #frame .msg .name, #frame .msg .body p, #frame kbd, #head, #keyline')].filter((el) => !el.closest('#keyline') || el.id === 'keyline');
   els.forEach((el, i) => {
     if (!el.getClientRects().length) return;
@@ -475,24 +492,23 @@ async function reserve(look) {
   await page.size(1440, 900);
   await view('thread');
 
-  // The end stays the end as the reserve comes and goes with Ctrl+Y.
+  // The end stays the end as the reserve comes and goes with the theme.
   await pick('m-plain');
   await js(`(() => { const st = document.getElementById('stream'); st.scrollTop = st.scrollHeight; })()`);
   await sleep(300);
   const plainBox = await js(`document.querySelector('#compose .dock-in').getBoundingClientRect().height`);
-  await page.key('y', { ctrl: true }); // m-plain -> probe, which has css
+  await pickNow('probe'); // m-plain -> probe, which has css
   // The most a press on the newest message's Approve would wait, over
   // the 400 ms after the thread moved.
   const waits = await js(`new Promise((done) => { let most = 0, n = 0; const t = setInterval(() => { const a = ${APPROVE}; if (a) most = Math.max(most, slk.clickWaits(a[0], a[1])); if (++n === 10) { clearInterval(t); done(Math.round(most)); } }, 30); })`);
   await sleep(200);
   const onEnd = await atEnd();
   const decorBox = await js(`document.querySelector('#compose .dock-in').getBoundingClientRect().height`);
-  check(`${look}: Ctrl+Y onto a theme with css: the dock grows by its picture's height (20 px), the thread stays at its end, and the press rule takes the thread as moved`, (await chosen()) === 'probe' && decorBox - plainBox === 20 && onEnd && waits > 0, { plainBox, decorBox, onEnd, waits });
-  await pick('x-walk-200'); // the last theme: Ctrl+Y goes on to Light
+  check(`${look}: a change to a theme with css: the dock grows by its picture's height (20 px), the thread stays at its end, and the press rule takes the thread as moved`, (await chosen()) === 'probe' && decorBox - plainBox === 20 && onEnd && waits > 0, { plainBox, decorBox, onEnd, waits });
+  await pick('x-walk-200');
   await sleep(300);
-  await page.key('y', { ctrl: true });
-  await sleep(300);
-  check(`${look}: ... Ctrl+Y on to Light: the reserve goes and the thread stays at its end`, (await js(`document.querySelector('#compose .dock-in').getBoundingClientRect().height`)) === plainBox && (await atEnd()), await js(`document.querySelector('#compose .dock-in').getBoundingClientRect().height`));
+  await pick('default');
+  check(`${look}: ... and on to Default: the reserve goes and the thread stays at its end`, (await js(`document.querySelector('#compose .dock-in').getBoundingClientRect().height`)) === plainBox && (await atEnd()), await js(`document.querySelector('#compose .dock-in').getBoundingClientRect().height`));
 
   // A press on the newest message's Approve acts as with no theme.
   const pressApprove = async () => {
@@ -578,16 +594,16 @@ async function reserve(look) {
   await sleep(300);
   const bottomEdge = `(() => { const st = document.getElementById('stream'); return st.scrollTop + st.clientHeight; })()`;
   const before = await js(bottomEdge);
-  await page.key('y', { ctrl: true }); // m-plain -> probe, which has css
+  await pickNow('probe'); // m-plain -> probe, which has css
   await sleep(400);
   const withReserve = await js(bottomEdge);
   await pick('x-walk-200');
   await sleep(200);
   const pinned = await js(bottomEdge);
-  await page.key('y', { ctrl: true }); // the last theme -> Light, with no css
+  await pickNow('default'); // to Default, with no css
   await sleep(400);
   const without = await js(bottomEdge);
-  check(`${look}: scrolled up 300 px, the reserve coming and going with Ctrl+Y keeps what sat at the view's bottom edge there`, Math.abs(withReserve - before) <= 1 && Math.abs(without - pinned) <= 1, { before, withReserve, pinned, without });
+  check(`${look}: scrolled up 300 px, the reserve coming and going with the theme keeps what sat at the view's bottom edge there`, Math.abs(withReserve - before) <= 1 && Math.abs(without - pinned) <= 1, { before, withReserve, pinned, without });
   state.thread = null;
   served = themesNow();
   await page.open(s.url);
@@ -691,19 +707,19 @@ for (const look of ['t3', 'slk']) {
     await page.key('e', { ctrl: true });
     await sleep(300);
   }
-  await choose('light');
+  await choose('default');
   await view('slack');
   const base = await js(INTACT);
   let d = await decor();
-  check(`${look}: Light adopts no sheet and draws nothing on the box`, d.adopted === 0 && d.content === 'none' && d.before === 'none', d);
+  check(`${look}: Default adopts no sheet and draws nothing on the box`, d.adopted === 0 && d.content === 'none' && d.before === 'none', d);
 
   // The hook moves nothing: the box placed (position: relative) or not.
   const placed = await js(`(() => { const b = document.getElementById('box-shell'); b.style.position = 'static'; const r = ${INTACT}; b.style.position = ''; return r; })()`);
   check(`${look}: the box's place for a decoration moves nothing on the page`, differs(base, placed).length === 0, differs(base, placed));
 
-  await choose('dark');
+  await choose('grove');
   d = await decor();
-  check(`${look}: Dark adopts no sheet and draws nothing on the box`, d.adopted === 0 && d.content === 'none', d);
+  check(`${look}: Grove, a built-in palette, adopts no sheet and draws nothing on the box`, d.adopted === 0 && d.content === 'none', d);
   await choose('m-plain');
   d = await decor();
   check(`${look}: a theme with no css adopts no sheet and draws nothing on the box`, d.adopted === 0 && d.content === 'none', d);
@@ -712,6 +728,11 @@ for (const look of ['t3', 'slk']) {
   await choose('probe');
   d = await decor();
   check(`${look}: a css theme draws its picture on the thread's box, under the pointer, and not on the channel's box, with no style text in the document`, hasPicture(d) && d.animation === 'probe-idle' && d.before === 'none', d);
+  // The page reads the themes again each time its window gets the focus:
+  // a file that reads as it did keeps its sheet, so the picture does not
+  // go and come back.
+  const again = await js(`(async () => { const was = document.adoptedStyleSheets.at(-1); await slk.themes.load(); return { same: document.adoptedStyleSheets.at(-1) === was, adopted: document.adoptedStyleSheets.length }; })()`);
+  check(`${look}: the themes read again leave the picture's sheet where it is`, again.same && again.adopted === 1, again);
   const pic = await js(`(() => { const box = ${HOST}; const a = getComputedStyle(box, '::after'); return { boxHeight: box.clientHeight, bottom: a.bottom, right: a.right }; })()`);
   check(`${look}: ... sitting on the box's top edge, 24 px from its right, as its css places it`, Math.abs(parseFloat(pic.bottom) - pic.boxHeight) <= 1 && pic.right === '24px', pic);
   const withPicture = await js(INTACT);
@@ -809,7 +830,8 @@ for (const look of ['t3', 'slk']) {
   check(`${look}: a ::before after another pseudo-element of the host (::part(x), ::details-content, ::picker(select)) is refused`, sels.length > 0 && !sels.some((t) => /::(part|details-content|picker)/.test(t)), sels);
   await pick('m-plain');
   const t0 = Date.now();
-  const frame = await js(`(async () => { const t = performance.now(); document.cookie = 'slk.page.theme=x-list; path=/'; dispatchEvent(new Event('focus'));
+  s.settings['page.theme'] = 'x-list';
+  const frame = await js(`(async () => { const t = performance.now(); await slk.settings.refresh();
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); return performance.now() - t; })()`);
   await sleep(300);
   const gap = await js(`new Promise((done) => { const t0 = performance.now(); let last = t0, most = 0; const f = (t) => { most = Math.max(most, t - last); last = t; if (t - t0 < 1000) requestAnimationFrame(f); else done(Math.round(most)); }; requestAnimationFrame(f); })`);
@@ -904,17 +926,16 @@ for (const look of ['t3', 'slk']) {
   await reserve(look);
   await room(look);
 
-  // The next theme takes the picture away.
+  // Another theme takes the picture away.
   await choose('probe');
-  await page.key('y', { ctrl: true });
-  await sleep(250);
+  await choose('m-plain');
   d = await decor();
-  check(`${look}: Ctrl+Y from the css theme to the next: the sheet is gone and the box has no picture`, (await chosen()) !== 'probe' && d.adopted === 0 && d.content === 'none', [await chosen(), d]);
+  check(`${look}: from the css theme to one with no css: the sheet is gone and the box has no picture`, (await chosen()) === 'm-plain' && d.adopted === 0 && d.content === 'none', [await chosen(), d]);
 }
 
 // Css of 6,000 nested blocks, served to the page with no reader in front
 // (a server that is not slk's): the page refuses it before Chrome parses
-// it, stays up, adopts no sheet, and Ctrl+Y goes on.
+// it, stays up, adopts no sheet, and takes the next theme.
 served = themesNow(CRASH.map(([what, css], i) => ({ id: `z-crash-${i}`, name: what, appearance: 'dark', vars: { '--ground': '#202020' }, css })));
 await page.open(s.url);
 await page.endHold();
@@ -925,11 +946,10 @@ for (const [i, [what]] of CRASH.entries()) {
   const up = await within(js(`[1 + 1, document.adoptedStyleSheets.length]`), 10_000);
   let stepped = 'not tried';
   if (Array.isArray(up)) {
-    await within(page.key('y', { ctrl: true }), 10_000);
-    await sleep(300);
+    await within(pick('grove'), 10_000);
     stepped = await within(chosen(), 10_000);
   }
-  check(`css of 6,000 nested blocks behind ${what}: the page stays up, adopts no sheet, and Ctrl+Y goes on`, Array.isArray(up) && up[0] === 2 && up[1] === 0 && stepped !== `z-crash-${i}` && stepped !== 'no answer', { up, stepped });
+  check(`css of 6,000 nested blocks behind ${what}: the page stays up, adopts no sheet, and takes the next theme`, Array.isArray(up) && up[0] === 2 && up[1] === 0 && stepped === 'grove', { up, stepped });
   if (!Array.isArray(up)) break;
 }
 

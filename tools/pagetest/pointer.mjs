@@ -364,6 +364,7 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
   await h.reset({ width: 1440, thread: true });
   const row = await centre("[...document.querySelectorAll('#list .lrow')].find((r) => !r.dataset.view && !r.classList.contains('kb'))");
   await rest(row);
+  await page.untilClickActs([row.x, row.y]); // the list the reset drew again has stood its still time: the double click is what the row is about
   await clearToast(); // a toast the cell before left
   const n1 = h.s.posts.length;
   await press(row); // the row takes the keyboard's mark under the pointer
@@ -486,8 +487,7 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
 // each is a button whose click the page records in window.hits, unless
 // the guard stopped it. What changes them is the page's own change (a
 // script), never the reader's act. A press on one does not take the
-// cursor (the page changing a focused control holds the keys, which is
-// the hold's business, not this one's).
+// cursor.
 const probe = async (html) => {
   await js(`(() => {
     document.getElementById('probe')?.remove();
@@ -656,25 +656,18 @@ await h.reset({ width: 1440, thread: true });
       if (came) got = out;
       else await leave();
     }
-    // The control changed: his next key holds, and once he goes on (Esc),
-    // Space acts on what it is now (for the button, once).
+    // The control changed: his next Space presses what it is now, once,
+    // and the page says nothing more.
     let then = null;
     if (got && what === 'a button') {
-      if (!got.held) {
-        await key('keyDown');
-        await key('keyUp');
-        await sleep(100);
-      }
-      const heldNext = await js('slk.holding()');
-      await page.endHold();
       await page.asReader(`${q(sel)}.focus()`);
       await key('keyDown');
       await key('keyUp');
       await sleep(100);
-      then = { heldNext, hits: await hits() };
+      then = { hits: await hits(), notice: await js("document.body.innerText.match(/Keys held|slk moved|on its own|Go on/g) || []") };
     }
-    check(`Space on ${what} the page changed during the key (${order}): the click does nothing and says why once with the key's words, no hold${what === 'a button' ? '; the next key holds, and once he goes on Space acts' : ''}`,
-      !!got && got.onIt && !got.hits.length && got.toast === SPACE && !got.held && !got.checked && (!then || (then.heldNext && JSON.stringify(then.hits) === JSON.stringify(['delete:Delete']))),
+    check(`Space on ${what} the page changed during the key (${order}): the click does nothing and says why once with the key's words${what === 'a button' ? '; his next Space presses what the button is now, once, and nothing else is said' : ''}`,
+      !!got && got.onIt && !got.hits.length && got.toast === SPACE && !got.held && !got.checked && (!then || (!then.notice.length && JSON.stringify(then.hits) === JSON.stringify(['delete:Delete']))),
       got ? { ...got, then, tries } : `the test missed its moment ${tries} of ${tries} tries`);
     await leave();
   }
@@ -828,6 +821,7 @@ await unprobe();
   // the top: static.mjs lists lines of this file by number.
   const { watchMeasures, unproved } = await import('./pointer/measures.mjs');
   await h.reset({ width: 1440, thread: true });
+  await js("(slk.toast('.'), slk.untoast(), 0)"); // ends the time of a toast a cell before hid by hand (clearToast): its end would draw the key line again in the second watched
   await rest({ x: 700, y: 400 });
   await sleep(300);
   const m0 = await js('slk.clickGuardCost().measures');

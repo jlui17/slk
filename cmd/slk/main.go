@@ -326,6 +326,7 @@ func run(startupLink *slackurl.Permalink) error {
 		return fmt.Errorf("opening cache: %w", err)
 	}
 	defer db.Close()
+	settingsResolver := applySettings(db, &cfg) // fork: settings_fork.go
 
 	// Pane-state restore: this pane's persisted open state (workspace,
 	// channel, thread) is read once here and replayed at startup; the
@@ -369,6 +370,7 @@ func run(startupLink *slackurl.Permalink) error {
 		if err != nil {
 			return fmt.Errorf("loading config: %w", err)
 		}
+		settingsResolver = applySettings(db, &cfg) // fork: settings_fork.go
 	}
 
 	// Re-mint tokens from the live desktop cookie so every launch starts
@@ -388,7 +390,8 @@ func run(startupLink *slackurl.Permalink) error {
 
 	// Create app
 	app := ui.NewApp()
-	wireGUI(app, dataDir) // fork: gui_fork.go
+	wireGUI(app, dataDir)             // fork: gui_fork.go
+	app.SetSettings(settingsResolver) // fork: settings_fork.go
 	// Frame-correlated sixel output: the App publishes immutable
 	// placement snapshots into sixelFrames; terminalOutput strips the
 	// internal frame marker from Bubble Tea's window title, takes the

@@ -44,6 +44,7 @@ lose its sentence in `CLAUDE.md`; its row stays.
 |---|---|---|
 | A colour that carries meaning is blue against yellow or orange, never red against green: on the page | check: `tools/pagetest/static.mjs` "no file of the page holds a red or a green colour" | Page gate |
 | The same, in the terminal's stock themes | check: `TestColorRule_NoStockThemeDrawsStateInRedAgainstGreen`, `TestColorRule_ForkColoursAreBlueAgainstYellowOrOrange`, `TestColorRule_OnlineIsPrimaryAndNewMessagesIsWarning` | Go suite |
+| The same, in the page's built-in themes | check: `TestBuiltinThemes_StateIsBlueAgainstAmber` | Go suite |
 | The same, for a state the terminal draws in a colour those tests do not list, and in a theme file a reader writes | prose: which colour carries meaning is a judgement; `stateColors` in `internal/ui/styles/colorrule_fork_test.go` is the list, kept by hand | |
 | A colour that carries meaning always sits beside a label or a shape | prose: whether a mark carries meaning is a judgement (a pinned row's word is held to it by `TestNoStateGivesAnEmptyWord`) | |
 

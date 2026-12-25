@@ -257,13 +257,8 @@
     const on = shows();
     frameEl.classList.toggle('session-open', on);
     if (!on) {
-      // slk took the panel away with his keys in it: they hold, so a
-      // key meant for the panel does nothing elsewhere (e would settle
-      // the thread, w snooze it). His own act that hides it holds none.
-      if (inPanel) {
-        leave();
-        if (!slk.inAct()) slk.holdMoved();
-      }
+      // The panel went with his keys in it: they are in the thread.
+      leave();
       closeMenu();
       shownFor = '';
       return;
@@ -1027,11 +1022,14 @@
   // or failure says why in a toast, with what still() says after it if
   // given, and failed(), if given, runs then. heard(state, reason), if
   // given, hears each word of slk's on it.
-  async function send(type, fields = {}, failed = null, heard = null, still = null) {
+  // from is the box whose words it sends: the page's send guard keeps
+  // back the first one after slk gave the box another thread's session
+  // (page.js, retargeted).
+  async function send(type, fields = {}, failed = null, heard = null, still = null, from = null) {
     const [channel, ts] = key().split('/');
     const id = newID();
     const says = (why) => [why, still?.()].filter(Boolean).join(' ');
-    const res = await slk.post({ type, id, team: root.dataset.team, channel, thread: ts, message: '', ...fields });
+    const res = await slk.post({ type, id, team: root.dataset.team, channel, thread: ts, message: '', ...fields }, { field: from });
     if (res?.status === 202) {
       slk.track(id, (state, reason) => {
         heard?.(state, reason);
@@ -1314,10 +1312,10 @@
       boxChanged(); // the button first: its width is the box's
       fitField();
     };
-    if (ask) send('answer-session', { request: ask, allow: false, text }, giveBack);
+    if (ask) send('answer-session', { request: ask, allow: false, text }, giveBack, null, null, field);
     else {
       const m = showSent(text, giveBack);
-      send('send-to-session', wakes ? { text, shown: root.dataset.continues || '' } : { text }, giveBack, (state, reason) => settleSent(m, state, reason));
+      send('send-to-session', wakes ? { text, shown: root.dataset.continues || '' } : { text }, giveBack, (state, reason) => settleSent(m, state, reason), null, field);
     }
     // His click's send emptied the box, which turns the button under his
     // pointer (Queue to Interrupt): a second click, the rest of a double
@@ -1336,7 +1334,7 @@
 
   // The box: Enter sends, Shift+Enter starts a new line, Esc leaves it
   // with the keyboard in the panel.
-  slk.writesTo(field, () => (shownFor ? `session ${root?.dataset.team || ''} ${shownFor}` : ''));
+  slk.writesTo(field, () => (shownFor ? `session ${root?.dataset.team || ''} ${shownFor}` : ''), { sends: true });
   field.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     if (slk.typingHelp.sends(e) && !e.altKey) {
@@ -1551,19 +1549,14 @@
   // thread: a deny pressed just as the card went must not open the
   // picker.
   const step = 64; // px a j or k scrolls the transcript
-  const toPage = ['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.prevThread, keys.nextThread, keys.undo];
+  const toPage = ['?', ',', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.prevThread, keys.nextThread, keys.undo];
   slk.letsThrough.push(() => (inPanel ? toPage : null));
   document.addEventListener('keydown', (e) => {
     if (!inPanel || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey || e.ctrlKey || inField() || slk.top()) return;
     // The panel went with his keys in it (slk drew no session for the
-    // thread): the key was meant for it, so it does nothing elsewhere (e
-    // would settle, w snooze), and the keys hold as for any change slk
-    // made on its own, which says why.
+    // thread): they are in the thread, and the key is the thread's.
     if (!reachable()) {
       leave();
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      slk.holdMoved();
       return;
     }
     // A key that comes within the still time of a menu's choice or close

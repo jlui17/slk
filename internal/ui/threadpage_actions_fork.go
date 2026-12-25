@@ -65,6 +65,7 @@ const (
 	herdrTargets                              // none of slk's: herdr's panes, which do checks
 	pinnedTargets                             // a thread pinned in the active workspace (refusePinnedTarget)
 	pinnedSlackTargets                        // one of those that has a Slack thread (refusePinnedSlackTarget, pinnedthreads_noslack_fork.go)
+	settingsTargets                           // none: a setting and a theme file belong to no workspace (threadpage_settings_fork.go)
 )
 
 // pageActions is every action slk takes from the page, by the type the
@@ -226,6 +227,12 @@ var pageActions = map[string]pageAction{
 	// threadpage_draftpreview_fork.go).
 	gui.ActionCommandLine:  {do: (*App).pageCommandLine, targets: workspaceTargets, moves: true},
 	gui.ActionDraftPreview: {do: (*App).pageDraftPreview, targets: draftTargets, quiet: true, reads: true, anyCounter: toItsBox},
+
+	// Settings and its theme picker (threadpage_settings_fork.go).
+	gui.ActionSetSetting:   {do: (*App).pageSetSetting, targets: settingsTargets, anyCounter: settingsAreNoPlace},
+	gui.ActionResetSetting: {do: (*App).pageResetSetting, targets: settingsTargets, anyCounter: settingsAreNoPlace},
+	gui.ActionAddTheme:     {do: (*App).pageAddTheme, targets: settingsTargets, anyCounter: settingsAreNoPlace},
+	gui.ActionRemoveTheme:  {do: (*App).pageRemoveTheme, targets: settingsTargets, anyCounter: settingsAreNoPlace},
 }
 
 // pageActionMoves says act, as the page sent it, may move slk's place:
@@ -467,7 +474,7 @@ func refused(why string) pageOutcome {
 // conversation of the workspace's (refuseConversationTarget).
 func (a *App) refusePageTarget(t gui.Target, in pageTargets) string {
 	switch {
-	case in == draftTargets, in == herdrTargets:
+	case in == draftTargets, in == herdrTargets, in == settingsTargets:
 		return ""
 	case in == conversationTargets:
 		return a.refuseConversationTarget(t)

@@ -382,7 +382,7 @@ func reduceMouseClick(a *App, m tea.MouseClickMsg) tea.Cmd {
 		// The sort control on the Direct Messages header flips the
 		// section's order without collapsing it.
 		if a.sidebar.HitTestSectionSort(sidebarY, x-a.layout.RailWidth()-1) {
-			a.sidebar.ToggleSortDMsByRecency()
+			a.toggleDMOrder() // fork: threadpage_dmorder_fork.go
 			return nil
 		}
 		if item, ok := a.sidebar.ClickAt(sidebarY); ok {

@@ -33,8 +33,8 @@ results
 #   sends, on that row, under the still rule.
 row-actions
 # press-kept-switch: when slk shows another channel under the box's Send
-#   or the star, the hold stands before his click, which sends and stars
-#   nothing.
+#   or the star, the first Send is not sent and the box says where it
+#   would go; the star stars the channel its header shows.
 press-kept-switch
 # choice: the gate's sequences that broke earlier versions, each by name;
 #   his keys never write where slk moved them.

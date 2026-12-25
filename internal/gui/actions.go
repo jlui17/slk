@@ -194,6 +194,12 @@ var actionArgs = map[string]func() any{
 	// slk's command line and the draft preview (cmdline.go, draftpreview.go).
 	ActionCommandLine:  func() any { return new(CommandLine) },
 	ActionDraftPreview: func() any { return new(DraftPreviewAsk) },
+
+	// Settings and its theme picker (settings.go).
+	ActionSetSetting:   func() any { return new(SetSetting) },
+	ActionResetSetting: func() any { return new(ResetSetting) },
+	ActionAddTheme:     func() any { return new(AddThemeFile) },
+	ActionRemoveTheme:  func() any { return new(RemoveThemeFile) },
 }
 
 // postedAlone is every action the page posts with no act of the reader's
@@ -245,6 +251,10 @@ type Outcome struct {
 	// Copied is what a copy put on slk's clipboard, for the page to put
 	// on the browser's: slk gui has no terminal to copy through.
 	Copied string
+	// Made is what the action made, for the page to show in the commit
+	// that settles it: the theme add-theme saved, as GET themes gives
+	// one, without its css (pagethemes.go).
+	Made string
 	// Blocks says a Failed action fails the same way from now on (Slack
 	// no longer takes an edit of the message): the page turns the action
 	// off where he would press it again, as a conversation that takes no
@@ -281,11 +291,15 @@ func renderOutcomes(os []Outcome) string {
 		if o.Copied != "" {
 			copied = ` data-copied="` + esc(o.Copied) + `"`
 		}
+		made := ""
+		if o.Made != "" {
+			made = ` data-made="` + esc(o.Made) + `"`
+		}
 		blocks := ""
 		if o.Blocks {
 			blocks = ` data-blocks="1"`
 		}
-		fmt.Fprintf(&b, `<i data-id="%s" data-state="%s"%s%s>%s</i>`, esc(o.ID), esc(string(o.State)), copied, blocks, esc(o.Reason))
+		fmt.Fprintf(&b, `<i data-id="%s" data-state="%s"%s%s%s>%s</i>`, esc(o.ID), esc(string(o.State)), copied, made, blocks, esc(o.Reason))
 	}
 	b.WriteString(`</div>`)
 	return b.String()

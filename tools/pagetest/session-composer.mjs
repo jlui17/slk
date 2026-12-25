@@ -690,43 +690,13 @@ const clickAsWordsArrive = async (what, sel) => {
   await here();
   return r;
 };
-// The hold's banner lies over the bottom of the column his keys are in
-// (page.css, .hold-banner), and in the panel that is the box's foot row,
-// where Queue and the second Interrupt are: he cannot see them under it.
-// When the hold ends they come into sight, so a click on one inside the
-// still time after does nothing and the page says it moved; once it has
-// been in sight for the still time the click sends.
+// Each thread's panel keeps its own words: the pinned thread's, then the
+// first thread's, which the rows after count on.
 {
   await show('working', PINNED);
-  await page.endHold();
   await intoPanel();
   await setBox(THERE);
   await show('working');
-  const mine = await mineShows();
-  const lay = await js(`(() => { const R = (e) => { if (!e || e.hidden || !e.getClientRects().length) return null; const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom].map(Math.round); };
-    const over = (a, c) => !!a && !!c && a[0] < c[2] && a[2] > c[0] && a[1] < c[3] && a[3] > c[1];
-    const h = R(document.getElementById('held')), send = R(document.querySelector('#session .sp-send')), int = R(document.querySelector('#session .sp-int'));
-    return { banner: h, send, int, overSend: over(h, send), overInt: over(h, int) }; })()`);
-  const point = await centre('#session .sp-send');
-  await js("(window.bannerToasts = [], window.toastBefore = slk.toast, slk.toast = (...a) => { window.bannerToasts.push(String(a[0])); return window.toastBefore(...a); }, true)");
-  const gone = page.whenTrue("document.getElementById('held').hidden");
-  const held = await page.endHold();
-  const goneAt = await gone;
-  let from = s.posts.length;
-  page.refusedPress("a click less than the still time after the hold's banner went from over the button", { at: goneAt == null ? null : goneAt + 50 });
-  await page.mouse(...point, true);
-  await sleep(300);
-  const early = { sent: posts(from), toasts: await js('window.bannerToasts.slice()'), holds: !!(await page.banner()), bx: await boxHolds() };
-  const rested = await page.untilClickActs(point);
-  from = s.posts.length;
-  await page.mouse(...point, true);
-  await until(() => posts(from).length > 0, 1500);
-  const late = { sent: posts(from).map((x) => [x.type, x.text]), rested: Math.round(rested.waited), left: Math.round(rested.left) };
-  await js('(slk.toast = window.toastBefore, true)');
-  check("the hold's banner lies over the box's buttons, so they come into sight when the hold ends: a click on Queue less than the still time after sends nothing, keeps the words and says the page moved; a click once it has been in sight for the still time sends them",
-    mine && held && lay.overSend && lay.overInt && !early.sent.length && early.toasts.includes('The page moved. Click again.') && !early.holds && early.bx.value === LATE
-    && late.sent.length === 1 && late.sent[0][0] === 'send-to-session' && late.sent[0][1] === LATE, { mine, held, lay, goneAt, early, late });
-  // The rows after count on the first thread's kept words: the send took them.
   await intoPanel();
   await setBox(LATE);
   await here();

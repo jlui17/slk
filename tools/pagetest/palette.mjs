@@ -4,8 +4,9 @@
 // part first, then every other part that shows, then Everywhere, and
 // nothing of a part that does not show; typing narrows and ranks; Enter
 // runs the row, and a row of another part moves the keyboard there
-// first; Esc closes with the keyboard where it was; a page that changed
-// under it holds Enter, as under any layer. Every listed row runs: each
+// first; Esc closes with the keyboard where it was; on a page that
+// changed under it Enter runs a row only where it is still offered for
+// the same thing, and says so when it is not. Every listed row runs: each
 // is run in turn on a fresh page and must leave something to see (a
 // request to slk, a layer, the cursor, the view, the keyboard's place).
 // A row's label names an action (a verb first, five words at most); what
@@ -108,7 +109,7 @@ const s = await stub({
 });
 
 const page = await browser({ width: 1440, height: 900 });
-if (LIGHT_FILE) await page.cdp('Page.addScriptToEvaluateOnNewDocument', { source: "try { document.cookie = 'slk.page.theme=paper-light; path=/'; } catch {}" });
+if (LIGHT_FILE) s.settings['page.theme'] = 'paper-light';
 const { js } = page;
 const until = async (fn, ms = 3000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await fn()) return true;
@@ -239,7 +240,7 @@ const VERBS = ['Allow', 'Choose', 'Close', 'Collapse', 'Continue', 'Copy', 'Dele
 const MENUS = ['More for this message…', 'More for this thread…', 'Open group menu…', 'Show sessions…', "Open slk's commands…", 'Switch workspace…', 'Show hidden people…', 'Show marks…',
   'React…', 'Snooze…', 'Group…', 'Forward…', 'Open message shortcuts…', 'Jump to a conversation…', 'Open a pasted Slack link…', 'Start a new message…', 'Start a new thread…', 'Set status and presence…',
   'Delete message…', 'Load images…', 'Delete draft…', 'Remove a link preview…', 'Set a mark…', 'Jump to a mark…',
-  'Choose the model and effort…', 'Choose the permission mode…', 'Choose where it runs…', 'Choose the Chrome setting…'];
+  'Choose the model and effort…', 'Choose the permission mode…', 'Choose where it runs…', 'Choose the Chrome setting…', 'Choose a theme…'];
 const opensMenu = (label) => MENUS.includes(label) || /^Hide .+'s messages…$/.test(label);
 const notAction = (label) => {
   const words = label.replace(/…$/, '').split(' ');
@@ -395,7 +396,7 @@ check('typed "se": one flat list, each row naming its part, of the rows where a 
   l.rows.map((r) => r.k));
 await shot('typed-1440');
 l = await typed('set');
-check('typed "set": the whole word comes before the start of a word (Set a mark…, Set status and presence…, then Settle)', JSON.stringify(l.rows.map((r) => r.label)) === JSON.stringify(['Set a mark…', 'Set status and presence…', 'Settle']), l.rows.map((r) => r.k));
+check('typed "set": the whole word comes before the start of a word (Set a mark…, Set status and presence…, then Settle, Open Settings)', JSON.stringify(l.rows.map((r) => r.label)) === JSON.stringify(['Set a mark…', 'Set status and presence…', 'Settle', 'Open Settings']), l.rows.map((r) => r.k));
 l = await typed('copylink');
 check('typed "copylink": words typed together find their row (Copy link)', JSON.stringify(l.rows.map((r) => r.k)) === JSON.stringify(['Thread: Copy link']), l.rows.map((r) => r.k));
 l = await typed('setle');
@@ -423,6 +424,20 @@ await sleep(150);
 await press('Enter');
 await until(() => s.posts.length > from);
 check('Enter on "Settle" under Thread closes the list and settles the open thread: slk gets settle-thread for it, the keyboard stays in the thread', await isClosed() && s.posts.slice(from).map((p) => `${p.type} ${p.channel}/${p.thread}`).join() === `settle-thread ${OPEN}` && await at() === 'thread', s.posts.slice(from));
+
+// ---------- "theme" finds the way to choose one ----------
+await stand();
+await openList();
+await page.type('theme');
+await sleep(150);
+l = await list();
+check('typed "theme": the one row is Choose a theme… of Everywhere', l.rows.map((r) => r.k).join() === 'Everywhere: Choose a theme…', l.rows);
+await press('Enter');
+await until(() => js("slk.top()?.name === 'settings'"), 1500);
+const themeAt = await js("document.querySelector('.st-panel .at')?.dataset.stop || ''");
+check('Enter on it opens Settings with the keyboard on the chosen theme\'s tile', await js("slk.top()?.name === 'settings'") && themeAt.startsWith('theme:'), themeAt);
+await press('Escape');
+await until(() => js("!slk.top()"), 1500);
 
 // ---------- a row of another part moves the keyboard there, then runs ----------
 await stand();
@@ -533,7 +548,7 @@ check('the keyboard in the Claude Code panel: Claude Code first, then Sidebar, T
 check('... and s is one row there too, in the thread\'s words, under Claude Code, which comes first: no "Hide" alone, and none under Thread', JSON.stringify(hides(l)) === JSON.stringify(['Claude Code: Hide Claude Code session']) && l.rows.find((r) => r.k === 'Claude Code: Hide Claude Code session')?.keys.join() === 's', hides(l));
 // The panel's options: the key line names their keys together with
 // nothing to run, and each menu the panel offers now is a row.
-const chooses = (l) => l.rows.filter((r) => r.label.startsWith('Choose ')).map((r) => `${r.k} ${r.keys.join()}`);
+const chooses = (l) => l.rows.filter((r) => r.label.startsWith('Choose ') && r.label !== 'Choose a theme…').map((r) => `${r.k} ${r.keys.join()}`);
 check('each option\'s menu the panel offers now is a row with its key: Choose the model and effort… (m), Choose the permission mode… (p); Where and Chrome, set while the session runs, have none',
   JSON.stringify(chooses(l)) === JSON.stringify(['Claude Code: Choose the model and effort… m', 'Claude Code: Choose the permission mode… p']), chooses(l));
 console.log(`INFO thread view, the keyboard in the Claude Code panel: ${counts(l)}`);
@@ -1125,7 +1140,11 @@ const formRow = await js("(() => { const a = slk.actions.find((x) => x.name === 
 const noFormRow = await js("slk.runnable().some((p) => p.rows.some((r) => r.label === 'Open the form'))");
 check('while a form waits, Open the form is a row of Everywhere with its key Ctrl+O; with none waiting there is no such row', JSON.stringify(formRow) === JSON.stringify(['Everywhere: Open the form Ctrl+O']) && !noFormRow, { formRow, noFormRow });
 
-// ---------- the hold: the page moved under it ----------
+// ---------- the page moved under it ----------
+// The row he chose was Settle of the thread shown then. The list runs a
+// row only where it is still offered for the same thing (palette.js,
+// run), so his Enter settles neither thread and a note says the row is
+// no longer offered. Nothing is held, and his next key acts.
 await stand();
 await openList();
 await page.type('settle');
@@ -1137,16 +1156,19 @@ await until(() => js(`document.querySelector('#thread > .msgs')?.dataset.thread 
 await sleep(100);
 await press('Enter');
 await sleep(300);
-const held = await page.banner();
-check('slk showing another thread under the open list holds Enter: nothing is sent, and the banner says what changed', !!held && s.posts.length === from, { held, posts: s.posts.slice(from) });
-if (held) await page.endHold();
+const movedUnder = { closed: await isClosed(), notes: await notes(), posts: s.posts.slice(from).map((p) => [p.type, p.thread || '']) };
+await press('j');
+await sleep(150);
+movedUnder.selected = await js("slk.selected?.()?.id || ''");
+console.log('INFO slk showing another thread under the open list, Enter: ' + JSON.stringify(movedUnder));
+check('slk showing another thread under the open list: his Enter settles neither thread, the list closes and a note says the row is no longer offered there; nothing is held, and his next key j selects a message of the thread shown',
+  movedUnder.closed && !movedUnder.posts.length && movedUnder.notes.some((n) => offered.test(n)) && !!movedUnder.selected, movedUnder);
 // slk shows the first thread again, so the page opened anew is where it
 // was left.
 state.moved = false;
 s.push('thread');
 await until(() => js(`document.querySelector('#thread > .msgs')?.dataset.thread === ${JSON.stringify(OPEN)}`));
 await sleep(100);
-if (await page.banner()) await page.endHold();
 await press('Escape');
 
 // ---------- the same states in a narrow window ----------
@@ -1185,10 +1207,16 @@ if (process.env.PALETTE_SHOTS_ONLY) await done();
 // ↓, run with Enter. It must leave something to see that the same page
 // with the keyboard moved to the row's part, and nothing run, does not
 // have: a request to slk, a layer, the cursor, the view, a note. The
-// page keeps the reader's choices in cookies (the look, the theme, the
-// widths, a hidden sidebar), so each row starts from none: what one row
-// changed would else read as something every later row left.
-const fresh = () => page.cdp('Network.clearBrowserCookies');
+// page keeps the reader's choices in cookies (the widths, a hidden
+// sidebar) and slk keeps the look and the theme as settings (the stub's,
+// lib.mjs), so each row starts from none: what one row changed would
+// else read as something every later row left.
+const settingsAtStart = { ...s.settings };
+const fresh = async () => {
+  await page.cdp('Network.clearBrowserCookies');
+  for (const key of Object.keys(s.settings)) delete s.settings[key];
+  Object.assign(s.settings, settingsAtStart);
+};
 // BEFORE is what a row needs done first to have something to do.
 const BEFORE = { 'Everywhere: Reset the widths': () => page.key(',', { ctrl: true }) };
 const SIG = `(() => {
@@ -1231,6 +1259,11 @@ const PICKS = ['more', 'react', 'forward', 'shortcuts', 'jump', 'new-message', '
 // this check's stub does not give: what the message's previews are
 // (more.mjs).
 const WAITS = ['Thread: Remove a link preview…'];
+// TILES is the rows whose list to choose from is the part of a panel
+// that the row opens with the keyboard on it: Settings' themes. The
+// panel is no menu, and "Open Settings", which opens it too, asks for
+// no choice.
+const TILES = { 'Everywhere: Choose a theme…': 'settings' };
 const picks = () => js("(() => { const top = slk.top()?.name || ''; return slk.ask.current() ? 'a question' : frameEl.dataset.view === 'pick' ? 'the picker' : top; })()");
 const left = [];
 for (const row of every) {
@@ -1258,7 +1291,7 @@ for (const row of every) {
   await press('Enter');
   const seen = await until(async () => s.posts.length > sent || await js(SIG) !== was, 2000);
   if (!seen) dead.push(row.k);
-  const pick = async () => { const on = await picks(); return on === 'the picker' || on === 'a question' || PICKS.includes(on) ? on : ''; };
+  const pick = async () => { const on = await picks(); return on === 'the picker' || on === 'a question' || PICKS.includes(on) || TILES[row.k] === on ? on : ''; };
   if (row.label.endsWith('…')) await until(pick, 1500);
   else await sleep(250);
   left.push([row.k, await pick()]);

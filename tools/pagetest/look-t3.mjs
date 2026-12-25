@@ -1,6 +1,7 @@
 // The page's two looks (look-t3.js, look-t3.css): the root's data-look,
-// Ctrl+E and Ctrl+Y, the choice kept in a cookie across ports and the page
-// without it, light and dark following the system, and every text on
+// Ctrl+E, the look and the theme kept by slk as settings (no cookie, so
+// across ports and in a browser that refuses storage), light and dark
+// following the system, and every text on
 // the page at 4.5:1 or more against what is under it, in the t3 look's
 // light and dark, across the page's states. On fixture/scenes, a small
 // Jump list and the emoji list; every person and message is invented.
@@ -69,8 +70,13 @@ const key = async (k, o) => { await tab.key(k, o); await settle(); };
 const click = async (sel) => { await tab.click(sel, { scroll: true }); await settle(); };
 const system = (theme) => cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
 const root = () => js(`({ look: document.documentElement.dataset.look, theme: document.documentElement.dataset.theme })`);
+// A change of the system's appearance reaches the page at its next
+// frame, which a busy machine draws late: a row waits for it.
+const until = async (f, ms = 3000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await sleep(25)) if (await f()) return true;
+  return false;
+};
 const stored = () => js(`(() => { try { const c = (k) => document.cookie.split('; ').find((x) => x.startsWith(k + '='))?.slice(k.length + 1) ?? null; return [c('slk.page.look'), c('slk.page.theme')]; } catch { return 'no storage'; } })()`);
-const forget = () => cdp('Network.clearBrowserCookies');
 const scriptErrors = () => tab.scriptErrors();
 async function load() {
   state.outcomes = [];
@@ -89,11 +95,9 @@ async function scene(name, over = {}) {
   await tab.endHold();
 }
 
-// A run in another look or theme stores nothing here: this file sets both.
-if (tab.preset) await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: tab.preset });
+// This file sets the look and the theme, whatever the run's.
+slk.settingDefaults['page.look'] = 't3';
 await system('light');
-await load();
-await forget();
 await load();
 
 // ---------- the look ----------
@@ -105,65 +109,93 @@ check('the t3 look sets the system face and a 16rem list', (await face()).starts
 check('its colours come from the light tokens: the page #fcfcfc', (await js(`getComputedStyle(document.body).backgroundColor`)) === 'rgb(252, 252, 252)', await js(`getComputedStyle(document.body).backgroundColor`));
 
 await system('dark');
-await settle();
+await until(async () => (await root()).theme === 'dark');
 r = await root();
 check('a dark system turns the page dark at once, with no reload', r.theme === 'dark' && (await js(`getComputedStyle(document.body).backgroundColor`)) === 'rgb(0, 0, 0)', r);
-check('following the system stores nothing', JSON.stringify(await stored()) === '[null,null]', await stored());
+check('following the system keeps nothing: no setting changed, and no cookie', JSON.stringify(slk.settings) === '{}' && JSON.stringify(await stored()) === '[null,null]', [slk.settings, await stored()]);
 
-await key('y', { ctrl: true });
+// The Mode is chosen in Settings (settings.js): the comma opens it with
+// the cursor on the chosen theme, k goes up to the Mode's row, and Enter
+// gives Light, the choice after System.
+await key(',');
+await key('k');
+await key('Enter');
+await key('Escape');
 r = await root();
-check('Ctrl+Y turns it light, against the system, and keeps that', r.theme === 'light' && (await stored())[1] === 'light', [r, await stored()]);
+check('Light, chosen in Settings, turns it light against the system, and slk keeps that', r.theme === 'light' && slk.settings['page.mode'] === 'light', [r, slk.settings]);
 await load();
 check('... a reload keeps it', (await root()).theme === 'light', await root());
-await key('y', { ctrl: true });
-check('Ctrl+Y again is the system\'s theme: dark, and the page follows the system again', (await root()).theme === 'dark' && (await stored())[1] === null, [await root(), await stored()]);
+await key(',');
+await key('k');
+await key('r');
+await key('Escape');
+check('System again is the system\'s theme: dark, and nothing is kept', (await root()).theme === 'dark' && !('page.mode' in slk.settings), [await root(), slk.settings]);
 await system('light');
-await settle();
+await until(async () => (await root()).theme === 'light');
 check('... so a light system turns it light', (await root()).theme === 'light', await root());
+await key('y', { ctrl: true });
+check('Ctrl+Y, once the key for the next theme, does nothing', (await root()).theme === 'light' && !('page.theme' in slk.settings) && !('page.mode' in slk.settings), [await root(), slk.settings]);
 
 await key('e', { ctrl: true });
 r = await root();
-check('Ctrl+E switches to the slk look and keeps it', r.look === 'slk' && (await stored())[0] === 'slk', [r, await stored()]);
+check('Ctrl+E switches to the slk look, and slk keeps it', r.look === 'slk' && slk.settings['page.look'] === 'slk', [r, slk.settings]);
 check('the slk look is page.css\'s own: Avenir Next and a 232px list', (await face()).startsWith('"Avenir Next"') && (await listW()) === 232, [await face(), await listW()]);
 await load();
 check('... a reload keeps the slk look', (await root()).look === 'slk', await root());
-// slk's page server takes a free port each time slk starts: the choice
-// is kept for the host, not the port.
+// slk's page server takes a free port each time slk starts: the look is
+// slk's setting, which it writes on the page it serves, so no cookie of
+// one port has to reach another.
 const elsewhere = await stub({ part, parts: ALL });
+elsewhere.settings = { ...slk.settings };
 await tab.open(elsewhere.url);
 await tab.seen();
-check('... and so does the page slk serves on another port after a restart', (await root()).look === 'slk' && elsewhere.url.split('/')[2] !== slk.url.split('/')[2], [await root(), elsewhere.url]);
+check('... and so does the page slk serves on another port after a restart, with no cookie', (await root()).look === 'slk' && elsewhere.url.split('/')[2] !== slk.url.split('/')[2] && JSON.stringify(await stored()) === '[null,null]', [await root(), elsewhere.url, await stored()]);
 await load();
 await key('e', { ctrl: true });
 await load();
-check('Ctrl+E switches back to t3, and a reload keeps it', (await root()).look === 't3' && (await stored())[0] === 't3', [await root(), await stored()]);
+check('Ctrl+E switches back to t3, and a reload keeps it', (await root()).look === 't3' && !('page.look' in slk.settings), [await root(), slk.settings]);
 
 // Keys typed in a box are text, not the page's.
 // The reader's own click into the box and out of it (tab.asReader).
 await tab.asReader(`document.getElementById('box').focus()`);
 await key('e', { ctrl: true });
-await key('y', { ctrl: true });
-check('Ctrl+E and Ctrl+Y with the cursor in a box switch nothing', JSON.stringify(await root()) === JSON.stringify({ look: 't3', theme: 'light' }), await root());
+await key(',');
+check('Ctrl+E and the comma with the cursor in a box switch nothing and open nothing', JSON.stringify(await root()) === JSON.stringify({ look: 't3', theme: 'light' }) && (await js(`document.querySelector('.st-shade').hidden`)) && (await js(`document.getElementById('box').value`)) === ',', [await root(), await js(`document.getElementById('box').value`)]);
+await key('Backspace');
 await tab.asReader(`document.activeElement.blur()`);
 
 await key('?');
 const look = await js(`[...[...document.querySelectorAll('.allkeys section')].find((s) => s.querySelector('h3').textContent === 'Look')?.querySelectorAll('.row') || []].map((r) => r.querySelector('.keys').textContent.replace(/\\s+/g, '') + ' ' + r.querySelector('.what').textContent)`);
-check('All keys lists both keys under Look', JSON.stringify(look) === JSON.stringify(['Ctrl+E Switch look', 'Ctrl+Y Switch to the next theme']), look);
+check('All keys lists the look\'s key under Look', JSON.stringify(look) === JSON.stringify(['Ctrl+E Switch look']), look);
 await key('Escape');
 
-// A browser that refuses storage: the page works the same, for the visit.
+// A browser that refuses storage: the page works the same, and what he
+// chooses is kept, since slk keeps it.
 const deny = await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `Object.defineProperty(Document.prototype, 'cookie', { get() { throw new DOMException('denied', 'SecurityError'); }, set() { throw new DOMException('denied', 'SecurityError'); } });` });
 await load();
 const before = scriptErrors().length;
 r = await root();
 check('without storage the page opens in the t3 look, following the system', r.look === 't3' && r.theme === 'light' && (await stored()) === 'no storage', [r, await stored()]);
+// The comma, k to the Mode's row, and Enter twice: Light, then Dark.
+// Then Ctrl+E: in the slk look Default is always dark and the Mode's
+// row does nothing, so the Mode is chosen first.
+await key(',');
+await key('k');
+await key('Enter');
+await until(() => slk.settings['page.mode'] === 'light');
+await key('Enter');
+await until(async () => (await root()).theme === 'dark');
+await key('Escape');
 await key('e', { ctrl: true });
-await key('y', { ctrl: true });
+await until(async () => (await root()).look === 'slk');
 r = await root();
-check('... and Ctrl+E and Ctrl+Y still switch, with no script error', r.look === 'slk' && r.theme === 'dark' && scriptErrors().length === before, [r, scriptErrors()]);
-await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: deny.identifier });
+check('... and Ctrl+E and the Mode chosen in Settings still switch, with no script error', r.look === 'slk' && r.theme === 'dark' && slk.settings['page.mode'] === 'dark' && scriptErrors().length === before, [r, slk.settings, scriptErrors()]);
 await load();
-await forget();
+r = await root();
+check('... and a reload keeps both', r.look === 'slk' && r.theme === 'dark', r);
+await cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: deny.identifier });
+slk.settings = {};
+await load();
 
 // ---------- contrast (MEASURE, lib.mjs) ----------
 // The numbers the report names, each the lowest of its kind.
@@ -195,6 +227,10 @@ for (theme of ['light', 'dark']) {
     await load();
     await tab.mouse(5, 5, false);
     await settle();
+    // slk opened the thread since his last key, which was in the
+    // channel, and the reload puts his keys back where he put them: at
+    // 760 that shows the channel, and l takes him to the thread.
+    if (w === 760) await key('l');
     const tag = `${theme} ${w}`;
     const pic = (name) => shot(`t3-${theme}-${w}-${name}.png`);
     await measure(`${tag}, at rest`);

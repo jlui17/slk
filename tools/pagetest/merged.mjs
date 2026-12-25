@@ -252,8 +252,8 @@ await scene('nothread');
 c = await cols();
 // P1.5: in the t3 look's Slack view the channel alone, the keyboard's.
 check('760 with no thread: the list and the channel', (narrowSlack ? c.list === 0 : c.list > 0) && c.chan !== 'none' && c.main === 'none', c);
-// slk closed the thread the keys were in: the next key is held until Esc.
-check('... slk closing the thread the keys were in holds the next key until Esc', await tab.endHold());
+// slk closed the thread the keys were in: the page says nothing of it.
+check('... slk closing the thread the keys were in says nothing of slk moving', !(await js("/Keys held|on its own/.test(document.body.innerText)")), await keyline());
 check('... and the keyboard is back in the channel', (await where()) === 'channel', await where());
 await shot('760-list-channel.png');
 await size(1440, 900);

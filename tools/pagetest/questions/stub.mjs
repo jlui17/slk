@@ -449,7 +449,24 @@ export const openers = {
       await h.page.key('Enter');
     },
   },
+  // Settings' question before a theme's file is deleted (settings.js):
+  // D on the first custom theme's tile, with the fixture's theme files in
+  // slk's folders. It is asked in Settings' panel, over the page, about a
+  // theme file: no message or row of a column is its target.
+  'settings-remove': {
+    target: 'theme:harbor-night', panel: true, file: 'harbor-night',
+    other: '.st-panel [data-stop="theme:paper-light"]',
+    open: async (h) => {
+      h.s.themes = themeFiles;
+      await h.js('slk.themes.load()');
+      await h.blur();
+      await h.press(',');
+      for (const k of ['Home', 'j', 'j', 'j', 'D']) await h.press(k);
+    },
+  },
 };
+// The fixture's theme files, as slk answers about them (fixture/themes).
+const themeFiles = JSON.parse(fs.readFileSync(fixture('themes', 'answer.json'), 'utf8'));
 
 // targetEl is the element a question's target is, in JS.
 export const targetEl = (o) => (o.view ? `document.querySelector('.vin .vrow[data-key="${o.target}"]')` : `document.getElementById('${o.target}')`);
@@ -503,15 +520,25 @@ async function clip(h, o, share) {
 // question, run makes it happen. late: the loss can come while slk's
 // answer is on its way, for a question that opens on it. question: the
 // loss measures the open question itself, so only a question has it.
+// stays says that for this question run takes nothing away: the cell
+// says the question stays open and still answers.
+// A question about a theme file (o.file: Settings' panel, over the page)
+// loses its file when slk's answer about the themes drops it, or when
+// Settings' cursor leaves its tile. What a column shows is under the
+// panel and takes nothing from it: Settings is the same at every width
+// and stays open over a thread, a conversation or a cover that slk or a
+// script brings under it, and so does the question.
 export const losses = [
   {
     name: 'the window narrows to 760 and widens again', start: { width: 1440, thread: true }, late: true,
     // P1.5 and P1.6 joined: in the t3 look's Slack view a narrow window
     // shows the keyboard's column (P1.5's rooms), and no rule moves the
     // keyboard to the thread there, so narrowing takes no message of the
-    // conversation (c-) away. A view's row (Drafts, an App Home) still
-    // goes, and those cells run.
-    applies: (o) => !t3Slack.on || !String(o?.target ?? '').startsWith('c-'),
+    // conversation (c-) away. Nor a view's row (Drafts, an App Home): the
+    // view keeps its keys beside an open thread (views.js, here), so it
+    // is the column shown. Those cells run and say the question stays.
+    applies: (o) => !o?.file && (!t3Slack.on || !String(o?.target ?? '').startsWith('c-')),
+    stays: (o) => t3Slack.on && !!o?.view,
     run: async (h, o, late) => {
       await h.size(760);
       await h.until(() => h.js('!document.getElementById("frame").classList.contains("wide")'));
@@ -525,7 +552,7 @@ export const losses = [
     // P1.5: in the t3 look's Slack view a thread slk opens under 1180 px
     // shows beside or after the conversation the keyboard is in (spec 8),
     // so it takes no message away there.
-    applies: () => !t3Slack.on,
+    applies: (o) => !t3Slack.on && !o?.file,
     run: async (h) => {
       state.thread = true;
       h.s.push('head', 'thread', 'box');
@@ -533,6 +560,7 @@ export const losses = [
   })),
   {
     name: 'slk switches the conversation', start: { width: 1440, thread: true }, late: true,
+    applies: (o) => !o?.file,
     run: async (h, o) => {
       if (o.view) state.view = '';
       else state.conv = 'C2';
@@ -542,6 +570,13 @@ export const losses = [
   {
     name: 'a part update removes its target', start: { width: 1440, thread: true }, late: true,
     run: async (h, o) => {
+      if (o.file) {
+        // slk's answer about the themes no longer lists the file, as
+        // after another page deleted it: this page reads the themes again
+        // as its window gets the focus (settings.js).
+        h.s.themes = { ...themeFiles, themes: themeFiles.themes.filter((x) => x.id !== o.file) };
+        return h.js("(dispatchEvent(new Event('focus')), 0)");
+      }
       state.drop.add(o.target);
       h.s.push(o.view ? `view-${o.view}` : 'channel');
     },
@@ -640,6 +675,7 @@ export const losses = [
   },
   {
     name: 'a cover opens over the column', start: { width: 1440, thread: true },
+    applies: (o) => !o?.file,
     run: async (h) => {
       await h.js("(() => { const head = document.createElement('div'); head.className = 'head-in'; head.textContent = 'Cover'; const body = document.createElement('div'); body.textContent = 'Something of the page\\'s own.'; slk.cover({ key: 'check-cover', head, body }); })()");
     },

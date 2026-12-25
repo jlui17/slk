@@ -141,22 +141,21 @@ await sleep(200);
 check('outside a box Ctrl+R is still Reload connections', s.posts.some((x) => x.type === 'command' && x.name === 'reload'), s.posts.map((x) => x.type));
 
 // His keys were in the channel. In the slk look 760 hides it: the width
-// moves them to the thread, his next act (a click into the thread's box)
-// holds to say so, and he ends that hold. In the t3 look 760 keeps the
-// column his keys are in (picker.js, the rooms): nothing moved, nothing
-// holds, and l takes him to the thread.
+// moves them to the thread, the page says nothing of it, and his next
+// act (a click into the thread's box) puts the cursor there. In the t3
+// look 760 keeps the column his keys are in (picker.js, the rooms):
+// nothing moved, and l takes him to the thread.
 await page.size(760, 900);
 await sleep(300);
-const held = () => js("({ holding: slk.holding(), text: document.getElementById('held').dataset.text || '', channel: document.getElementById('col-chan').getClientRects().length > 0, thread: document.getElementById('col-main').getClientRects().length > 0 })");
+const held = () => js("({ holding: slk.holding(), words: /Keys held|on its own|The page's size changed/.test(document.body.innerText), inBox: document.activeElement?.id === 'box', channel: document.getElementById('col-chan').getClientRects().length > 0, thread: document.getElementById('col-main').getClientRects().length > 0 })");
 if ((await lookOf(page)).look === 't3') {
   const h = await held();
   check('at 760 px the channel his keys were in still shows, and nothing holds', !h.holding && h.channel && !h.thread, h);
   await page.key('l');
 } else {
-  if (!(await js('slk.holding()'))) await page.click('#box');
+  await page.click('#box');
   const h = await held();
-  check('at 760 px his next act holds, saying the page\'s size changed', h.holding && h.text.includes("The page's size changed"), h);
-  await page.endHold();
+  check('at 760 px the thread shows in the channel\'s place, the page says nothing of it, and his click into the reply box puts the cursor there', !h.holding && !h.words && h.thread && h.inBox, h);
 }
 await page.click('#box');
 await page.key('r', { ctrl: true });

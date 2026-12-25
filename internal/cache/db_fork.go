@@ -90,6 +90,9 @@ func (db *DB) migrateFork() error {
 	if err := db.migrateClaudeSessions(); err != nil { // claudesessions_fork.go
 		return err
 	}
+	if err := db.migrateSettingOverrides(); err != nil { // settingoverrides_fork.go
+		return err
+	}
 	// Rows cached by a binary on slack-go v0.23.0 carry table cells decoded
 	// as element lists, their raw_text/raw_number content gone. Blank
 	// raw_json so those messages render text-only until a refetch rewrites

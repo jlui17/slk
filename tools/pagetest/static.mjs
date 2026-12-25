@@ -74,8 +74,7 @@ const chokes = {
   cursor: cut('page.js', 'slk.cursor = '),
   caret: cut('page.js', 'slk.caret = '),
 };
-chokes.holdFocus = cut('page.js', 'function holdFocus(el) {', '}');
-check('page.js has the one function that moves the cursor (slk.cursor), the caret in the field that has it (slk.caret), and the hold\'s own move of the cursor (holdFocus)', chokes.cursor && chokes.caret && chokes.holdFocus, chokes);
+check('page.js has the one function that moves the cursor (slk.cursor) and the caret in the field that has it (slk.caret)', chokes.cursor && chokes.caret, chokes);
 rule('nothing else calls focus(), select(), setSelectionRange, showModal or showPopover, or writes autofocus or contenteditable',
   find(/\.focus\s*\(|\bfocus\s*\.\s*(call|apply|bind)\b|\[\s*['"`]focus['"`]\s*\]|\.select\s*\(\s*\)|\bsetSelectionRange\s*\(|\bshowModal\s*\(|\bshowPopover\s*\(|\bautofocus\b|\bcontenteditable\b/i));
 rule('nothing else changes how the page knows an act (the prototypes of events and elements)',
@@ -119,7 +118,7 @@ function block(file, re) {
 }
 const watch = block('page.js', /slk\.watchTyping\(\(\) => \{/);
 const applies = find(/\.p\s*\.\s*apply\s*\(|\bpart\s*\.\s*apply\s*\(|\bparts\s*\.\s*get\s*\([^)]*\)\s*\.\s*apply\s*\(/);
-rule('every part slk sends is applied inside slk.watchTyping, which holds the keys when it moves the field being typed in',
+rule('every part slk sends is applied inside slk.watchTyping, which ends his act first and notes a box slk gave another place to send to',
   !watch || !applies.length ? ['page.js: no slk.watchTyping block around the parts\' apply'] : applies.filter((h) => {
     const [f, n] = h.split(':');
     return f !== 'page.js' || Number(n) - 1 < watch[0] || Number(n) - 1 > watch[1];
@@ -132,20 +131,6 @@ const firstAdd = pj.findIndex((l) => /^\S.*\b(addEventListener|ownAdd\.call)\s*\
 const wrapAt = pj.findIndex((l) => l.startsWith('EventTarget.prototype.addEventListener = function'));
 rule('the gate is the page\'s first listener of every act\'s event, added after every listener is made to end through actEnded',
   wrapAt >= 0 && wrapAt < firstAdd && /^for \(const type of actTypes\) ownAdd\.call\(window, type, gate, true\);$/.test(pj[firstAdd] || '') ? [] : [`page.js:${firstAdd + 1}: ${pj[firstAdd]?.trim()}`]);
-// The gate holds every press his keys have not approved the part of
-// before any listener of the page runs (page.js, holdUnapprovedPress):
-// for each admitted press, with no exemption by what it is on, and
-// pressedPart and originOf name the part by where the press is alone.
-const gateStart = pj.findIndex((l) => l.startsWith('function gate(e) {'));
-const gateEnd = pj.findIndex((l, i) => i > gateStart && l === '}');
-const gateCalls = pj.slice(gateStart, gateEnd).filter((l) => /holdUnapprovedPress/.test(l)).map((l) => l.trim());
-const partFns = ['function holdUnapprovedPress(e, a) {', 'function pressedPart(el, depth = 0) {', 'function originOf(l, depth = 0) {', 'function originAtOpen(l, opener, depth = 0) {'].map((h) => {
-  const i = pj.findIndex((l) => l.startsWith(h));
-  const j = pj.findIndex((l, k) => k > i && l === '}');
-  return i < 0 || j < 0 ? [`page.js: no ${h}`] : pj.slice(i, j).map((l, k) => [i + k, l]).filter(([, l]) => /\.(closest|matches|tagName|classList|className|dataset|id)\b|\b(querySelector|getAttribute)\b/.test(l)).map(([k, l]) => `page.js:${k + 1}: ${l.trim()}`);
-}).flat();
-rule('the gate checks the part of every press his keys have not approved, with no exemption: one call for each admitted pointerdown and drop, and no test of what the press is on in it',
-  [...(gateCalls.length === 1 && gateCalls[0] === "if ((e.type === 'pointerdown' || e.type === 'drop') && a.admitted) holdUnapprovedPress(e, a);" ? [] : [`gate: ${JSON.stringify(gateCalls)}`]), ...partFns]);
 rule('no listener goes around the gate or its end: no on<event> handler for an act\'s event or a focus event, and only page.js adds with the browser\'s own addEventListener',
   [...find(/\.on(keydown|keypress|keyup|beforeinput|input|paste|cut|copy|composition\w+|change|submit|click|dblclick|auxclick|contextmenu|pointerdown|pointerup|mousedown|mouseup|mouseover|mousemove|drop|focusin|focusout)\s*=(?!=)/), ...find(/\bownAdd\b/, ['page.js'])]);
 // trusted is the one test of the reader's own input.
@@ -197,7 +182,7 @@ rule('nothing else writes a note under a message: no other notes.set',
 // nothing names chosen or the counter but through choice, and no script
 // writes a place it read from the page as chosen.
 const choiceBlock = block('page.js', /^const choice = \(\(\) => \{$/);
-const writerNames = ['firstPaint', 'actEnds', 'actSent', 'moverCommit', 'terminalCommit', 'holdEnds', 'stayPut', 'ownCommit', 'givenBack', 'windowMoves', 'pressAnswered'];
+const writerNames = ['firstPaint', 'actEnds', 'actSent', 'moverCommit', 'terminalCommit', 'follows', 'stayPut', 'ownCommit', 'givenBack', 'windowMoves', 'pressAnswered'];
 const choiceLines = choiceBlock ? scripts.get('page.js').slice(choiceBlock[0], choiceBlock[1] + 1) : [];
 const exported = choiceLines.map((l) => /^ {4}(\w+)(?:\([^)]*\) \{$|: )/.exec(l)?.[1]).filter(Boolean);
 check('page.js keeps chosen in one closure (choice) whose methods are the reads, look, applied, closed (what he approved of a part that closed is forgotten) and the writers: the first paint and W1 to W9',
@@ -240,7 +225,7 @@ rule('nothing outside choice names approved as a variable',
 // press runs early) and closeAct (when its end event came).
 const ended = block('page.js', /^function actEnded\(e\) \{$/);
 const endedLines = ended ? scripts.get('page.js').slice(ended[0], ended[1] + 1) : [];
-check('actEnded judges no place: no keyboardAt, choice.actEnds, land, startHold or admits in it', !!ended && !endedLines.some((l) => /keyboardAt\(|choice\.(actEnds|admits|groundOk)\(|\bland\(|startHold\(/.test(l)), endedLines.filter((l) => /keyboardAt\(|choice\.|land\(|startHold\(/.test(l)));
+check('actEnded judges no place: no keyboardAt, choice.actEnds, land or admits in it', !!ended && !endedLines.some((l) => /keyboardAt\(|choice\.(actEnds|admits|groundOk|follows)\(|\bland\(/.test(l)), endedLines.filter((l) => /keyboardAt\(|choice\.|land\(/.test(l)));
 const judge = block('page.js', /^function judgeEnd\(a\) \{$/);
 const inJudge = (h) => { const [f, n] = h.split(':'); return f === 'page.js' && judge && Number(n) - 1 >= judge[0] && Number(n) - 1 <= judge[1]; };
 rule('choice.actEnds is called only in judgeEnd', find(/choice\.actEnds\(/).filter((l) => !inJudge(l)));
@@ -332,10 +317,8 @@ rule('no opener blurs a field before it opens its layer: no blur() with an open�
   })));
 // Text that comes with no key is admitted (admitsText) only in the ground
 // part and target he last put his keys in (keysIn), and never while a
-// layer of his closed over a ground that changed (closedOverNow): no
-// state the stub reaches puts the cursor in a field there with no hold
-// standing (hold-gate-under, hold-gate-width: text with no key first),
-// so the clauses are pinned here.
+// layer of his closed over a ground that changed (closedOverNow): the
+// clauses are pinned here.
 const admitsTextLine = choiceLines.find((l) => /^\s*const admitsText = /.test(l)) || '';
 check('admitsText admits text with no key only where admits would but for the place inside the part: never with closedOverNow, and in the ground only in keysIn\'s part and target',
   admitsTextLine.includes('&& !closedOverNow() &&') && admitsTextLine.includes("(!groundPart(place.focus.part) || (approved.keysIn?.part === place.focus.part && approved.keysIn?.target === (place.parts[place.focus.part] || '')))"), admitsTextLine.trim());
@@ -522,10 +505,6 @@ check('every type whose landing is a ground part has a groundMoves row (the pain
   needRow.length > 30 && needRow.every((t) => tables.groundMoves[t]) && Object.keys(tables.groundMoves).every((t) => needRow.includes(t)) && otherRows.every(([t]) => tables.groundMoves[t])
     && rowRules.every(([, p, r]) => ['channel', 'thread', 'cover'].includes(p) && ['named', 'closed', 'same', 'slk picks'].includes(r)),
   { missing: needRow.filter((t) => !tables.groundMoves[t]), extra: Object.keys(tables.groundMoves).filter((t) => !needRow.includes(t)), rules: rowRules.filter(([, p, r]) => !['channel', 'thread', 'cover'].includes(p) || !['named', 'closed', 'same', 'slk picks'].includes(r)) });
-check('one place decides the paint guard: stampPaint takes paintGuardOf\'s answer for the commit, and admit spares only a key in a part it spares',
-  (guardSrc.match(/paintGuardOf\(/g) || []).length === 2 && /^ {2}const guard = terminalMoved \? \{\} : paintGuardOf\(by, c, was, changed, textWas\);$/m.test(guardSrc)
-    && (guardSrc.match(/paintSpares\?\.has\(/g) || []).length === 1 && /^ {4}if \(!\(kind === 'key' && paintSpares\?\.has\(part\)\)\) return notSeen\(/m.test(guardSrc)
-    && (pageCode.match(/rowOf\(/g) || []).length === 3, '');
 // A commit of his request approves what it lands him in only where the
 // request names its destination: namesPlace decides that for every type
 // with a groundMoves row, and for no other.
@@ -534,19 +513,6 @@ const namesPlace = namesSrc ? new Function(`${namesSrc[0]}\nreturn namesPlace;`)
 check('every type with a groundMoves row says in namesPlace whether it names its destination (true or false), namesPlace names no other type, and a send and a reply name none',
   Object.keys(tables.groundMoves).every((t) => typeof namesPlace[t] === 'boolean') && Object.keys(namesPlace).every((t) => tables.groundMoves[t]) && namesPlace.send === false && namesPlace.reply === false,
   { missing: Object.keys(tables.groundMoves).filter((t) => typeof namesPlace[t] !== 'boolean'), extra: Object.keys(namesPlace).filter((t) => !tables.groundMoves[t]) });
-// Every script that keeps a chord waiting for its second key drops it
-// when a hold begins (slk.chordDrops, run by startHold in page.js).
-const keepsChord = [...scripts.keys()].filter((f) => f.endsWith('.js') && /\bchord = (?:true|k)\b/.test(scripts.get(f).join('\n')));
-check('every script that keeps a chord waiting drops it when a hold begins (slk.chordDrops)',
-  keepsChord.length >= 4 && keepsChord.every((f) => /slk\.chordDrops(?: = \[|\.push\()\(\) => \(chord = /.test(scripts.get(f).join('\n'))) && /^ {2}for \(const drop of slk\.chordDrops\) drop\(\);$/m.test(scripts.get('page.js').join('\n')),
-  keepsChord.filter((f) => !/slk\.chordDrops/.test(scripts.get(f).join('\n'))));
-// The banner's "under it" lines and its data-under come from one list
-// (page.js, the banner's render: under): the hold walk approves the parts
-// data-under names only where its text names the same (holdwalk/gate.mjs,
-// saidUnder), and this keeps the page from drawing one without the other.
-check('the banner\'s "under it" lines and its data-under are drawn from one list: under feeds alsoText and the dataset, and nothing else makes either',
-  /^ {2}const under = also\.filter\(/m.test(guardSrc) && /^ {2}const alsoText = under\.map\(/m.test(guardSrc) && (guardSrc.match(/\balsoText = /g) || []).length === 1
-    && (guardSrc.match(/\bunder: r\.under\.join\(','\)/g) || []).length === 1 && (guardSrc.match(/dataset\.under\b/g) || []).length === 0 && /return \{[^}]*\bunder, othersText, alsoText, text \};/.test(guardSrc), '');
 // No action on a message goes out naming no message: onAMessage, which
 // slk.post refuses with an empty message, is every type whose handler in
 // internal/ui (the table in threadpage_actions_fork.go) looks its message
@@ -564,28 +530,17 @@ const onABlock = scripts.get('page.js').join('\n').match(/^const onAMessage = ne
 const onA = onABlock ? [...onABlock[1].matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]) : [];
 check('onAMessage, the types slk.post refuses with no message, is every type whose handler in slk looks its message up', handled.length > 70 && onMessage.length > 10 && onMessage.every((t) => onA.includes(t)) && onA.every((t) => onMessage.includes(t)),
   { missing: onMessage.filter((t) => !onA.includes(t)), extra: onA.filter((t) => !onMessage.includes(t)), handlers: handled.length });
-// After slk picked a part's target, a spared key posts only a move or an
-// open (page.js, onlyMoves); every other type is on writes, with no
-// default: every type slk takes from the page is on one list, a type on
-// onlyMoves has a handler in slk that settles no write, joins nothing and
-// answers no Pending, and every type whose handler settles is on writes.
-// slk.post is the one place that tests the list.
-const listOf = (name) => new Set([...(pageCode.match(new RegExp(`^const ${name} = new Set\\(\\[([\\s\\S]*?)\\]\\);$`, 'm'))?.[1] || '').matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]));
-const onlyMovesList = listOf('onlyMoves');
-const writesList = listOf('writes');
-const rowOfType = new Map([...fs.readFileSync(path.join(uiDir, 'threadpage_actions_fork.go'), 'utf8').matchAll(/gui\.(Action\w+):\s*\{do: \(\*App\)\.(\w+)([^}]*)\}/g)].map(([, c, fn, rest]) => [actionNames.get(c), { settles: /settle:/.test(rest), fn }]));
-const movesWrong = [...onlyMovesList].filter((t) => { const r = rowOfType.get(t); return !r || r.settles || /gui\.Pending|[jJ]oin/.test(handlerOf(r.fn)); });
-const settlesOff = [...rowOfType].filter(([t, r]) => r.settles && !writesList.has(t)).map(([t]) => t);
-check('every type slk takes from the page is on onlyMoves or on writes, never both; a type on onlyMoves settles no write, joins nothing and answers no Pending in slk; every type slk settles is on writes; slk.post alone tests onlyMoves',
-  onlyMovesList.size >= 10 && wire.every((t) => onlyMovesList.has(t) !== writesList.has(t)) && [...onlyMovesList, ...writesList].every((t) => wire.includes(t)) && !movesWrong.length && !settlesOff.length
-    && (pageCode.match(/\bonlyMoves\.has\(/g) || []).length === 1 && /^ {4}if \(by && by === act && act\.picked && !onlyMoves\.has\(action\.type\)\) \{$/m.test(pageCode) && !/\bwrites\.has\(/.test(pageCode),
-  { neither: wire.filter((t) => !onlyMovesList.has(t) && !writesList.has(t)), both: wire.filter((t) => onlyMovesList.has(t) && writesList.has(t)), notWire: [...onlyMovesList, ...writesList].filter((t) => !wire.includes(t)), movesWrong, settlesOff });
-// A send, a reply or an edit is judged by the field whose text it sends
-// (page.js, unseenDraft), never by where the cursor is: its Send or Save
-// button may have it. Each script that posts one names that field.
+// A send or a reply is judged by the box whose text it sends (page.js,
+// retargeted), never by where the cursor is: its Send button may have it.
+// Each script that posts one names that field (an edit names its own),
+// and the Claude Code panel's send names its box for a prompt and for an
+// answer typed in it (session.js, send's from).
 const textPosts = [...scripts.keys()].filter((f) => f.endsWith('.js')).flatMap((file) => [...fs.readFileSync(path.join(assets, file), 'utf8').matchAll(/slk\.post\(\{\s*type: ('send'|'reply'|'edit'|o\.type),[\s\S]*?\}(, \{[^}]*\})?\);/g)].map((m) => ({ file, type: m[1], opts: m[2] || '' })));
-check("every send, reply and edit names the field whose text it sends, and slk.post reads the unseen draft from that field, not from the cursor",
-  textPosts.length >= 2 && textPosts.every((p) => /\bfield: area\b/.test(p.opts)) && /unseenDraft\(field, act\)/.test(pageSrc) && !/unseenDraft\(document\.activeElement/.test(pageSrc),
+const sessionSrc = scripts.get('session.js').join('\n');
+check('every send, reply and edit names the field whose text it sends, the Claude Code panel\'s prompt and typed answer name its box, and slk.post asks whether slk changed where that box sends of that field, not of the cursor',
+  textPosts.length >= 2 && textPosts.every((p) => /\bfield: area\b/.test(p.opts))
+    && /slk\.post\(\{ type, id, [^\n]*\}, \{ field: from \}\);/.test(sessionSrc) && /send\('answer-session', [^\n]*, null, null, field\);/.test(sessionSrc) && /send\('send-to-session', [^\n]*, null, field\);/.test(sessionSrc)
+    && /^ {4}if \(sendTypes\.has\(action\.type\) && field && retargeted\.has\(field\)\) \{$/m.test(pageSrc) && (pageSrc.match(/retargeted\.has\(/g) || []).length === 1,
   textPosts);
 check('slk.post refuses an action on a message that names no message before anything else', /^ {2}post\(action, [^\n]*\n {4}if \(onAMessage\.has\(action\.type\) && !shownMessage\(action\)\) \{\n {6}return Promise\.resolve\(\{ status: 0,/m.test(fs.readFileSync(path.join(assets, 'page.js'), 'utf8')), '');
 // No action goes to slk around that lookup: slk.post's fetch is the one
@@ -610,8 +565,8 @@ check('W2 lands where its request\'s declaration says (landings), not where the 
 // (landUnder), the place a new tab opens on, the ground a reload puts
 // them back in, W1 its act's declaration (declaredBy; under a layer that
 // did not take the cursor, the ground field or control that has it), W2 its request's
-// (landings), W3 the ground he looked at in the terminal, W4 the part the
-// banner he ended named, W9 the ground part his keys stay in when the
+// (landings), W3 the ground he looked at in the terminal, W4 the ground
+// part his keys are in when the choice follows them, W9 the ground part his keys stay in when the
 // app's answer to his press took its button, W8 the ground the page gave
 // the cursor back to after a refused press. A caller more or less (W5
 // and W6 land nothing), or one that lands something else, fails here.
@@ -624,18 +579,18 @@ const landCalls = [
   'if (namesPlace[type] && isApproved(place)) land(place, landings[type]);',
   "land(place, landings[sent.type] === 'here' ? sent.from : landings[sent.type] || '');",
   'if (groundPart(place.focus.part)) land(place, columnOfPart(place.focus.part));',
-  'land(pair.place, columnOfPart(pair.place.focus.part));',
+  'if (groundPart(place.focus.part)) land(place, columnOfPart(place.focus.part));',
   'land(place, columnOfPart(part));',
   'if (groundPart(place.focus.part)) land(place, columnOfPart(place.focus.part));',
 ];
 const landCalled = scripts.get('page.js').map((l) => l.trim()).filter((l) => /(?<![\w.])land\(/.test(l) && !/^const land = /.test(l));
 check('land is called from its eleven callers only, each with what it lands', JSON.stringify(landCalled) === JSON.stringify(landCalls), landCalled);
-// Every layer has a noun in layerKinds (page.js), which the banner says
-// after "Your keys are now in the": none is named "a layer with no name".
+// Every layer has a noun in layerKinds (page.js), which the page's name
+// of a place says: none is named "a layer with no name".
 const kindsBlock = block('page.js', /^const layerKinds = \{$/);
 const kinds = new Set(kindsBlock ? [...scripts.get('page.js').slice(kindsBlock[0], kindsBlock[1] + 1).join('\n').matchAll(/(?:'([a-z-]+)'|\b([a-z]+)):\s*'/g)].map((m) => m[1] || m[2]) : []);
 const layerNames = [...scripts].flatMap(([f, lines]) => [...lines.join('\n').matchAll(/slk\.layer\(\{\s*name: '([a-z-]+)'/g)].map((m) => [f, m[1]]));
-check('every layer has a noun the banner reads (layerKinds)', layerNames.length >= 15 && layerNames.every(([, n]) => kinds.has(n)), layerNames.filter(([, n]) => !kinds.has(n)));
+check('every layer has a noun (layerKinds)', layerNames.length >= 15 && layerNames.every(([, n]) => kinds.has(n)), layerNames.filter(([, n]) => !kinds.has(n)));
 // layerActs (page.js) is the one source of the ground a layer's acts
 // work on: each row is a kind of layer or question that exists, with one
 // of its four values; a kind with no row rests on the default, every
@@ -655,47 +610,35 @@ const gateText = scripts.get('page.js').join('\n');
 // outsidePress (page.js) says, for every kind of layer and question there
 // is, what his press outside the top layer does, one of three; the
 // page's one pointerdown listener for it does it, actEnded reads it for
-// a question closed before the press, and holdUnapprovedPress for the
-// one outcome that asks approval; none says the layer stays while the
-// cursor leaves.
+// a question closed before the press; none says the layer stays while
+// the cursor leaves.
 const outsideBlock = block('page.js', /^const outsidePress = \{$/);
 const outsideText = outsideBlock ? scripts.get('page.js').slice(outsideBlock[0] + 1, outsideBlock[1]).join('\n') : '';
 const outsideEntries = [...outsideText.matchAll(/(?:'([a-z-]+)'|\b([a-z]+)):\s*'([a-z ]+)'/g)].map((m) => [m[1] || m[2], m[3]]);
 const outsideValues = ['closes it', 'closes it and acts', 'keeps the cursor'];
-check('outsidePress names every kind of layer and question once, each with one of its three outcomes, read by one listener, actEnded and holdUnapprovedPress',
+check('outsidePress names every kind of layer and question once, each with one of its three outcomes, read by one listener and actEnded',
   allLayerKinds.every((n) => outsideEntries.filter(([k]) => k === n).length === 1) && outsideEntries.length === allLayerKinds.length && outsideEntries.every(([, v]) => outsideValues.includes(v))
-  && (gateText.match(/outsidePress\[/g) || []).length === 3 && /^ {2}const does = outsidePress\[t\.name\];$/m.test(gateText)
-  && /^ {2}if \(outside && outsidePress\[top\.name\] !== 'closes it and acts'\) return;$/m.test(gateText),
+  && (gateText.match(/outsidePress\[/g) || []).length === 2 && /^ {2}const does = outsidePress\[t\.name\];$/m.test(gateText),
   { missing: allLayerKinds.filter((n) => !outsideEntries.some(([k]) => k === n)), extra: outsideEntries.filter(([n, v]) => !allLayerKinds.includes(n) || !outsideValues.includes(v)) });
-check('the gate checks the ground of every press, drop and key in a layer at its start, before any listener', /^ {2}if \(\(e\.type === 'pointerdown' \|\| e\.type === 'drop'\) && a\.admitted\) holdUnapprovedPress\(e, a\);\n {2}else if \(e\.type === 'keydown' && a\.admitted && a\.at === e\.timeStamp && !movesInLayer\(e\)\) holdUnapprovedLayerKey\(a\);$/m.test(gateText)
-  && /^function holdUnapprovedPress\(e, a\) \{\n {2}const inLayer = \[\.\.\.openLayers\(\)\]\.reverse\(\)\.find\(\(x\) => x\.el\?\.\(\)\?\.contains\(e\.target\)\);\n {2}if \(inLayer\) return holdUnapprovedLayerAct\(a, inLayer\);$/m.test(gateText), '');
 // declaredBy reads the act (its declaration, where it started, the
 // field it left), never where the keys ended.
 const declFn = block('page.js', /^function declaredBy\(a, place\) \{$/);
 rule('declaredBy reads the act, never keyboardAt', !declFn ? ['page.js: no declaredBy'] : scripts.get('page.js').slice(declFn[0], declFn[1] + 1).map((l, i) => [l, i + declFn[0] + 1]).filter(([l]) => /keyboardAt\(/.test(l)).map(([l, n]) => `page.js:${n}: ${l.trim()}`));
 
-// N5: a part's name reaches the banner only through nameOfPart, the one
+// N5: a part's name reaches his eyes only through nameOfPart, the one
 // function that finishes its name line against the record's map (page.js,
-// nameRecord): render calls it once for the part his keys are in and
-// draws its line and focus, and once for each ground part a held act in a
-// layer works on (heldAlso) and draws its line, the
-// banner draws render's name and nothing else, and the record keys the
-// focus line only together with its part's name line.
+// nameRecord): boxNow calls it once, for the place a box sends to, in the
+// one sentence the page says with a name in it (the send guard's), and
+// the record keys the focus line only together with its part's name line.
 const at = (re) => scripts.get('page.js').map((l, i) => [l.trim(), i + 1]).filter(([l]) => re.test(l));
 const nameFn = block('page.js', /^function nameOfPart\(target, e, focus, focusKey, okTeam = ''\) \{$/);
-const renderFn = block('page.js', /^function render\(base, now, causes, ok, also = \[\]\) \{$/);
-const drawFn = block('page.js', /^function drawBanner\(r\) \{$/);
+const boxNowFn = block('page.js', /^function boxNow\(field\) \{$/);
 const inside = (b, n) => !!b && n - 1 >= b[0] && n - 1 <= b[1];
 const calls = at(/(?<![\w.])nameOfPart\(/).filter(([l]) => !l.startsWith('function '));
 const shown = at(/nameRecord\.shown\(/);
 const pairShown = 'nameRecord.shown(text, key, `${text}\\n${focusText(f)}`, `${key}\\n${focusKey}`);';
-const renderBody = renderFn ? scripts.get('page.js').slice(renderFn[0], renderFn[1] + 1).map((l) => l.trim()) : [];
-check('a part\'s name reaches the banner only through nameOfPart: render calls it for the part his keys are in, drawing its line and its focus, and for each part a held layer act works on, and the banner draws render\'s lines only',
-  !!nameFn && calls.length === 2 && calls.every(([, n]) => inside(renderFn, n)) && calls.some(([l]) => /nameOfPart\(now\.parts\[p\], finishLayer\(n, base\?\.names\?\.\[p\]\), \{ pre: '' \}, '', okTeam\)\.line/.test(l))
-    && renderBody.includes('const nameNow = finished.line;') && renderBody.includes('const f = finished.focus;')
-    && renderBody.some((l) => l.startsWith('return {') && /\bname: nameLine\b/.test(l) && /\bfocus\b/.test(l))
-    && at(/held-name/).length === 1 && inside(drawFn, at(/held-name/)[0][1]) && at(/(?<![\w.])render\(heldBase, now/).length === 1,
-  { calls, held: at(/held-name/) });
+check('a part\'s name reaches his eyes only through nameOfPart: boxNow calls it for the place a box sends to, and nothing else does',
+  !!nameFn && calls.length === 1 && calls.every(([, n]) => inside(boxNowFn, n)) && (pageCode.match(/(?<![\w.])boxNow\(/g) || []).length === 2, { calls });
 // The backstop: before a line is shown, nameOfPart asks the record whose
 // it is, and whose its pair with the focus line is, and climbs while
 // either is another place's (another focus of the same target, not a
@@ -712,20 +655,6 @@ check('the record maps a shown line only in nameOfPart, and the focus line only 
     && asked.length === 1 && inside(nameFn, asked[0][1]) && asked[0][0] === 'const pairOwner = nameRecord.pairOwner(`${text}\\n${focusText(f)}`);', { shown, asked });
 
 
-// The generated check's starts (holdwalk/middle.mjs): his cursor in each
-// box while slk's keyboard column is the other (mixed, both ways) and its
-// own (agreed), at each size. A start taken out fails here.
-{
-  const walkText = fs.readFileSync(new URL('./holdwalk/middle.mjs', import.meta.url), 'utf8');
-  const startsBlock = /export const starts = \{\n([\s\S]*?)\n\};/.exec(walkText)?.[1] || '';
-  const startsNow = [...startsBlock.matchAll(/^\s*'([^']+)': \{/gm)].map((m) => m[1]);
-  const sizesLine = /export const sizes = \{(.*)\};/.exec(walkText)?.[1] || '';
-  const sizesNow = [...sizesLine.matchAll(/(?:^|\},)\s*(\w+): \{/g)].map((m) => m[1]);
-  const pinnedStarts = ['reply box, column channel', 'message box, column thread', 'reply box, column thread', 'message box, column channel'];
-  check('the generated check walks its pinned starts: each box with slk\'s keyboard column the other one (both ways) and its own', JSON.stringify(startsNow) === JSON.stringify(pinnedStarts), startsNow);
-  check('the generated check walks 1440 (hold-walk-middle-1440.mjs)', JSON.stringify(sizesNow) === JSON.stringify(['1440'])
-    && sizesNow.every((z) => fs.existsSync(new URL(`./hold-walk-middle-${z}.mjs`, import.meta.url))), sizesNow);
-}
 // A modifier alone has one test, modifierAlone (page.js), whose gate
 // stops its keydown and keyup before any listener: no other script names
 // a modifier key, so no handler keeps a list of its own that could miss
@@ -774,7 +703,7 @@ const overPage = {
   'allkeys.js: shade': ['all-keys'], 'forms.js: shade': ['form'], 'forward.js: shade': ['forward', 'forward-ask'], 'header.js: menu.el': ['commands'],
   'jump.js: shade': ['jump'], 'marks.js: shade': ['marks-list'], 'palette.js: shade': ['palette'], 'people.js: shade': ['profile', 'new-message'],
   'pinned.js: el': ['pinned-snooze', 'pinned-row', 'pinned-sessions', 'pinned-groups', 'pinned-group'], 'pinned.js: fieldEl': ['pinned-field'],
-  'pinnedtitle.js: box': ['pinned-rename'], 'presence.js: menu': ['presence'], 'session.js: menu': ['session-option'], 'shortcuts.js: shade': ['shortcuts'],
+  'pinnedtitle.js: box': ['pinned-rename'], 'presence.js: menu': ['presence'], 'session.js: menu': ['session-option'], 'settings.js: shade': ['settings', 'settings-remove'], 'shortcuts.js: shade': ['shortcuts'],
   'viewer.js: view': ['viewer'], 'workspaces.js: menu': ['workspaces'],
   'complete.js: pop': "no layer: a box's completion list is its field's own, open only while the box has the cursor, and closes as the cursor leaves the box or on a press outside it and the box",
   'page.js: toastStack': 'no layer: a toast takes no keys and goes by itself, or by its own close button',
@@ -1014,6 +943,8 @@ const scrollWriters = [
   ['session.js', 'if (talk.scrollTop !== at) slk.ownScroll(talk, (t) => { t.scrollTop = at; });', "the Claude Code panel's transcript: where it was, after the page shut a turn's fold and opened it again to measure it, before anything is drawn"],
   ['session.js', 'if (by) slk.ownScroll(talk, (t) => { t.scrollTop += by; });', "the Claude Code panel's transcript, scrolled above its end: by what a turn's fold above his view lost or gained, so the line at the view's top stays where it is"],
   ['session.js', 'slk.ownScroll(talk, (t) => { t.scrollTop -= above; });', "the Claude Code panel's transcript at its end: short of the end by the few pixels, within what still counts as its end, that make the line at its top edge whole (trimTop)"],
+  ['settings.js', 'if (el === all[0]) slk.ownScroll(body, (b) => { b.scrollTop = 0; });', "Settings: its own sheet, at its top with the cursor on its first row"],
+  ['settings.js', 'else if (el === all.at(-1)) slk.ownScroll(body, (b) => { b.scrollTop = b.scrollHeight; });', "Settings: its own sheet, at its true end with the cursor on its last row"],
 ];
 const keepCallers = [
   ['page.js', 'slk.keepScroll(s, s.scrollHeight);', 'keepPlace: a stream at its newest message stays at the bottom of all it shows, after the layers hung in it are placed'],
@@ -1206,7 +1137,7 @@ rule(`after his scroll a control new in view is his only when nothing asked for 
 // through the gate's decision, aimed included, and was admitted there:
 // every pointerdown that reaches it is recorded at that one place
 // (downJudged), admitted or not (refused by aimed, or stopped by the
-// wait, a hold or the paint guard), and the decision asks ownDown.
+// wait), and the decision asks ownDown.
 const decideAt = lineOf(pageRaw, /^  const ok = a\.admitted && !a\.refused && ownDown\(e\) && aimed\(e, a\);$/);
 rule('a click a pointer made acts only when its own pointerdown was admitted at the gate\'s decision (page.js, downJudged, ownDown), and every pointerdown there is recorded', [
   ...(decideAt < 0 ? ['page.js: the gate\'s decision is not a.admitted && !a.refused && ownDown(e) && aimed(e, a)'] : []),
@@ -1239,7 +1170,8 @@ rule('a click a pointer made acts only when its own pointerdown was admitted at 
     ["if (e.type === 'keydown' && e.repeat && act?.kind === 'press' && !act.released && !act.closed) {", 'a key'],
     ["if (e.type === 'keydown' && act?.kind === 'press' && act.overLayer && (!act.released || pressDown) && !act.closed) {", 'a key'],
     ["if (e.type === 'keyup' && droppedKey && e.code === droppedKey) {", 'a key'],
-    ['if (k.closed && !k.refused && !spaceActed(k) && !holding && (spaceOff(k.aim) || owesHold(k))) {', 'a Space\'s keyup'],
+    ["if ((e.type === 'keydown' && typedOn(e)) || (e.type === 'keyup' && droppedTyped.delete(e.code))) {", 'a key typed on after his box closed'],
+    ['if (k.closed && !k.refused && !spaceActed(k) && spaceOff(k.aim)) {', 'a Space\'s keyup'],
     ['if (!moved) return;', 'a mouse move'],
     ["if (cutPress && (release || e.type === 'mousedown')) {", 'a pointerdown clears cutPress above it'],
     ['if (!kind) return;', 'kindStarted gives a pointerdown press'],
@@ -1349,13 +1281,13 @@ rule('a tap\'s click on the element at its point, its pointerdown put on a contr
 // it makes is the press itself (restOf: { ...mid }), with the press's own
 // fields (closesAtClick, outsideOf, overLayer, pointerId, pressNo).
 {
-  const at = lineOf(pageRaw, /^function restOf\(mid, \{ was, changed, counterMoved \}\) \{$/);
+  const at = lineOf(pageRaw, /^function restOf\(mid\) \{$/);
   const end = pageRaw.findIndex((l, i) => i > at && l === '}');
   const body = at < 0 ? [] : pageRaw.slice(at + 1, end);
-  rule("slk's data during his press makes the press's own rest: restOf's act is { ...mid } and holds only for heldFor", [
-    ...(at < 0 ? ['page.js: no restOf(mid, { was, changed, counterMoved })'] : []),
+  rule("slk's data during his press makes the press's own rest: restOf's act is { ...mid }, admitted unless the page waits for his own request", [
+    ...(at < 0 ? ['page.js: no restOf(mid)'] : []),
     ...(body.some((l) => /^\s+act = lastAct = \{$/.test(l)) && body.some((l) => /^\s+\.\.\.mid, closed: false, judged: false, /.test(l)) ? [] : ['page.js: restOf does not make its act from { ...mid }']),
-    ...(body.some((l) => /admitted: !holding && !!c && !c\.waiting && !heldFor,/.test(l)) ? [] : ['page.js: restOf admits a rest with heldFor']),
+    ...(body.some((l) => /^\s+admitted: !!c && !c\.waiting,$/.test(l)) ? [] : ['page.js: restOf does not admit the rest by the wait alone']),
   ]);
 }
 // S7: a commit takes out of the page only what it changes (Chrome sends
@@ -1399,6 +1331,7 @@ rule('a tap\'s click on the element at its point, its pointerdown put on a contr
     ['agents.js', 'strip.replaceChildren();', "the agents strip emptied: herdr's agents, not slk's"],
     ['agents.js', 'strip.replaceChildren(box);', "the agents strip: herdr's agents, not slk's"],
     ['allkeys.js', /^list\.replaceChildren\(\.\.\.\[\.\.\.rows\(\)\]\.map\(/, LAYER],
+    ['settings.js', 'body.replaceChildren(...out);', LAYER],
     ['channel.js', "if (!chanHead.firstElementChild?.isEqualNode(html.firstElementChild)) chanHead.replaceChildren(html);", "the channel's header, drawn again only when slk changed it: it holds no messages or rows"],
     ['page.js', 'if (!head.firstElementChild?.isEqualNode(next)) head.replaceChildren(html);', "the thread's header, drawn again only when slk changed it: it holds no messages or rows"],
     ['page.js', 'container.replaceChildren(html);', 'a swap to another thread or conversation, or the first paint: none of the old messages stays'],
@@ -1552,32 +1485,28 @@ rule("a cut press's touch mousedown lands nothing, as its release and click (the
 // press's click or its own end, also after its pointerup.
 rule('a key during a press that began with a layer open is dropped until its click or its end, also after the pointerup (page.js, the gate: overLayer, released, pressDown)', lineOf(pageRaw, /^\s+if \(e\.type === 'keydown' && act\?\.kind === 'press' && act\.overLayer && \(!act\.released \|\| pressDown\) && !act\.closed\) \{$/) < 0 ? ['page.js: no such drop'] : []);
 // One result for a refused press: the words a refusal shows are raised
-// in refuse alone, which gives the hold instead when slk's place moved
-// since the press began, and a refused act holds nothing at its end.
+// in refuse alone, a toast.
 {
   const refuseAt = lineOf(pageRaw, /^function refuse\(a\) \{$/);
   const refuseEnd = refuseAt < 0 ? -1 : pageRaw.findIndex((l, i) => i > refuseAt && l === '}');
   const said = [...scripts].flatMap(([f, lines]) => lines.map((l, i) => [f, i, l]).filter(([, , l]) => /The page moved\./.test(l))).filter(([f, i]) => !(f === 'page.js' && i > refuseAt && i < refuseEnd)).map(([f, i, l]) => `${f}:${i + 1}: ${l.trim()}`);
   const body = refuseAt < 0 ? '' : pageRaw.slice(refuseAt, refuseEnd).join('\n');
-  rule('a refused press says so in one place, refuse (page.js), and says one thing: the hold when slk\'s own change since the act began moved his keys and they are not where he chose (owesHold), else the toast', [
+  rule('a refused press says so in one place, refuse (page.js), and says one thing, the toast', [
     ...said,
-    ...(/if \(owesHold\(a\)\) startHold\(causeNow\(choice\.chosen\(\)\)\);\n\s+else slk\.toast\(/.test(body) ? [] : ['page.js: refuse does not choose between the hold and the toast']),
-    ...(lineOf(pageRaw, /^const owesHold = \(a\) => a\.keysMovedAt !== keysMovedBySlk && !!choice\.chosen\(\) && !choice\.admits\(\);$/) < 0 ? ['page.js: owesHold does not ask whether slk\'s own change since the act began moved his keys, and admits'] : []),
-    ...(lineOf(pageRaw, /!holding && !a\.refused && choice\.chosen\(\) && !choice\.admits\(place\)/) < 0 ? ['page.js: judgeEnd may hold at the end of a refused act'] : []),
+    ...(/^  if \(!a\.refused\) slk\.toast\(a\.kind === 'key' \? 'The page moved\. Press again\.' : 'The page moved\. Click again\.'\);$/m.test(body) ? [] : ['page.js: refuse does not say the toast once']),
   ]);
   // Whether slk's own change moved his keys is counted in the commit path
   // alone: the place with its letters and the ground after the apply
   // against before it, before any writer takes the commit, so a writer
-  // that takes it notes the count with its move in it. owesHold and
-  // mayTake read the count; an act notes it at its start, and chosen
-  // when it is written; nothing else.
+  // that takes it notes the count with its move in it. mayTake reads
+  // the count; an act notes it at its start, and chosen when it is
+  // written; nothing else.
   {
     const COUNT = 'if (!samePlace(was, after) || JSON.stringify(groundOf(was)) !== JSON.stringify(groundOf(after))) keysMovedBySlk++;';
     const uses = [...scripts.keys()].map((f) => [f, raw(f)]).flatMap(([f, lines]) => lines.map((l, i) => [f, i, l]).filter(([, , l]) => /\bkeysMovedBySlk\b/.test(l))).map(([f, i, l]) => `${f}:${i + 1}: ${l.trim()}`);
     const allowed = [
       /^let keysMovedBySlk = 0;$/,
       (l) => l === COUNT,
-      /^const owesHold = \(a\) => a\.keysMovedAt !== keysMovedBySlk && /,
       /^const mayTake = \(place\) => !!chosen && sameCounter\(counter, chosen\.gen\) && chosen\.keysMovedAt === keysMovedBySlk && isApproved\(place\);$/,
       /, keysMovedAt: keysMovedBySlk \};$/,
       /^keysMovedAt: c\.place === chosen\?\.place \? chosen\.keysMovedAt : keysMovedBySlk,$/,
@@ -1589,7 +1518,7 @@ rule('a key during a press that began with a layer open is dropped until its cli
     const appliedAt = pageRaw.findIndex((l, i) => i > wt && l.trim() === 'choice.applied(seen);');
     const firstWriter = pageRaw.findIndex((l, i) => i > wt && /choice\.(terminalCommit|stayPut|moverCommit|ownCommit)\(/.test(l));
     const marks = [...scripts.keys()].map((f) => [f, raw(f)]).flatMap(([f, lines]) => lines.map((l, i) => [f, i, l]).filter(([, , l]) => /\.keysMovedAt\s*=(?!=)|keysMovedAt:/.test(l))).map(([f, i, l]) => `${f}:${i + 1}: ${l.trim()}`);
-    rule('slk\'s own change moving his keys is counted in one place, the commit path (watchTyping, after the apply and before the writers: the place with its letters and the ground against choice.look\'s before it); owesHold and mayTake read the count, and an act notes it at its start and chosen when written, alone (page.js)', [
+    rule('slk\'s own change moving his keys is counted in one place, the commit path (watchTyping, after the apply and before the writers: the place with its letters and the ground against choice.look\'s before it); mayTake reads the count, and an act notes it at its start and chosen when written, alone (page.js)', [
       ...strayUse,
       ...(counted.length === 1 && wt >= 0 && appliedAt > wt && countAt > appliedAt && countAt < firstWriter ? [] : [`page.js: keysMovedBySlk counted at ${JSON.stringify(counted)}, not between choice.applied and the first writer of watchTyping`]),
       ...(marks.length === 2 && marks.some((m) => /, keysMovedAt: keysMovedBySlk \};$/.test(m)) && marks.some((m) => /keysMovedAt: c\.place === chosen\?\.place/.test(m)) ? [] : marks),
@@ -1696,18 +1625,18 @@ const stillSleeps = {
   'still-bless.mjs:63': 'the twin under the pointer long still before his 1 px move and the script\'s move',
   'still-unseen.mjs:177': 'the mention long still before the picture\'s header moves it',
   // Owed to the still-time waits commit.
-  'choice.mjs:626': 'owed to the still-time waits commit',
+  'choice.mjs:510': 'owed to the still-time waits commit',
   'commit-keeps.mjs:342': 'owed to the still-time waits commit',
   'pointer.mjs:243': 'owed to the still-time waits commit',
   'pointer.mjs:323': 'owed to the still-time waits commit',
   'pointer.mjs:326': 'owed to the still-time waits commit',
   'pointer.mjs:503': 'owed to the still-time waits commit',
   'pointer.mjs:532': 'owed to the still-time waits commit: the still rule under test, to wait on the page\'s clock',
-  'pointer.mjs:740': 'owed to the still-time waits commit: the still rule under test, to wait on the page\'s clock',
-  'pointer.mjs:789': 'owed to the still-time waits commit',
-  'pointer.mjs:804': 'owed to the still-time waits commit',
-  'press-commit.mjs:140': 'owed to the still-time waits commit',
-  'press-commit.mjs:235': 'owed to the still-time waits commit',
+  'pointer.mjs:733': 'owed to the still-time waits commit: the still rule under test, to wait on the page\'s clock',
+  'pointer.mjs:782': 'owed to the still-time waits commit',
+  'pointer.mjs:797': 'owed to the still-time waits commit',
+  'press-commit.mjs:142': 'owed to the still-time waits commit',
+  'press-commit.mjs:237': 'owed to the still-time waits commit',
   'press-still.mjs:347': 'owed to the still-time waits commit',
   'press-still.mjs:573': 'owed to the still-time waits commit',
   'press-still.mjs:643': 'owed to the still-time waits commit',
@@ -1777,7 +1706,7 @@ const stillSleeps = {
 // ones each file has, all owed a wait for the thing itself: no file gains
 // one, and a file that loses one says so here.
 const sleepsAfterLoad = {
-  'apps.mjs': 1, 'choice.mjs': 1, 'cmdline.mjs': 1, 'containers.mjs': 2, 'draftpreview.mjs': 1, 'fold.mjs': 1, 'hold-notes.mjs': 1, 'holdwalk/gate.mjs': 1, 'home-lists.mjs': 2, 'inbox.mjs': 1,
+  'apps.mjs': 1, 'choice.mjs': 1, 'cmdline.mjs': 1, 'containers.mjs': 2, 'draftpreview.mjs': 1, 'fold.mjs': 1, 'home-lists.mjs': 2, 'inbox.mjs': 1,
   'listfilter.mjs': 1, 'listsort.mjs': 1, 'marks.mjs': 1, 'moves.mjs': 1, 'numbered-lists.mjs': 1, 'people.mjs': 1, 'pins.mjs': 1, 'placement/walk.mjs': 1,
   'presence.mjs': 1, 'searchhere.mjs': 1, 'still-shown.mjs': 1, 'threadkey.mjs': 1, 'toasts.mjs': 1, 'views.mjs': 1, 'zoom.mjs': 1,
 };
@@ -1845,73 +1774,18 @@ const rawLoads = {
   walk(here);
   rule('no check sleeps before a timed press (a key or a refusedPress with at): lib.mjs sends it once the page\'s clock is at its moment', hits);
 }
-// The quiet (page.js, quietUntil) starts at the first paint or a reload's
-// (paintFirst) and at the paint after slk's terminal moved the page
-// (stampPaint's quiet, which one call passes), and after no other answer
-// of slk's: the reader's key once that answer shows acts.
-{
-  const lines = scripts.get('page.js');
-  const fnOf = (i) => {
-    for (let j = i; j >= 0; j--) {
-      const m = lines[j].match(/^function (\w+)/);
-      if (m) return m[1];
-    }
-    return '';
-  };
-  const hits = [];
-  const writers = { stampPaint: 0, paintFirst: 0 };
-  lines.forEach((l, i) => {
-    const t = l.trim();
-    const at = `page.js:${i + 1}: ${t}`;
-    if (/\bquietUntil\s*=[^=]/.test(l) && !/^let quietUntil = 0;/.test(t)) {
-      const f = fnOf(i);
-      if (t === 'quietUntil = t + quietMs;' && (f === 'paintFirst' || (f === 'stampPaint' && lines[i - 1].trim() === 'if (quietDue) {'))) writers[f]++;
-      else hits.push(at);
-    }
-    if (/\bquietDue\s*=[^=]/.test(l) && !/^let quietDue = '';/.test(t) && !(fnOf(i) === 'stampPaint' && (t === 'if (quiet) quietDue = quiet;' || t === "quietDue = '';"))) hits.push(at);
-    if (/\bstampPaint\(/.test(l) && !/^function stampPaint\(/.test(t) && !/\bstampPaint\((?:'')?[,)]/.test(l) && !l.includes("stampPaint(terminalMoved ? 'terminal' : '', guard)")) hits.push(at);
-  });
-  for (const [f, n] of Object.entries(writers)) if (n !== 1) hits.push(`${f} sets quietUntil ${n} times, not once`);
-  rule("the quiet starts only at the first paint or a reload's (paintFirst) and at the paint after slk's terminal moved the page (stampPaint's quiet, passed by one call)", hits);
-}
-// A check waits for what the page shows through lib.mjs's b.seen, which
-// reads the page's own word (slk.seenPaint, then slk.shownUntil against
-// performance.now()), brings a page behind another tab to the front, and
-// sends nothing while a clock is still pending: every press b.cdp sends
-// that refusedPress did not name waits on it. Nor does a check wait out
-// the quiet with a sleep of its own: one of 380 to 1000 ms that its line
-// or the line above names the quiet. A sleep with no word near it is not
-// found.
+// Before a press it judges, lib.mjs brings a page behind another tab to
+// the front (b.seen) and waits out the still time on what the press
+// lands on (b.untilClickActs): every press b.cdp sends that refusedPress
+// did not name waits on both.
 {
   const lib = fs.readFileSync(path.join(here, 'lib.mjs'), 'utf8');
-  const seen = lib.match(/\n {2}b\.seen = async \(\{ inQuiet = false \} = \{\}\) => \{\n[\s\S]*?\n {2}\};\n/)?.[0] || '';
+  const seen = lib.match(/\n {2}b\.seen = async \(\) => \{\n[\s\S]*?\n {2}\};\n/)?.[0] || '';
   const libHits = [];
-  if (!seen) libHits.push('lib.mjs: no b.seen = async ({ inQuiet = false } = {}) => {…}');
-  for (const [what, re] of [
-    ['brings a hidden page to the front', /=== 'hidden'\) await b\.cdp\('Page\.bringToFront'/],
-    ["waits on slk.seenPaint()", /const paint = slk\.seenPaint\(\);/],
-    ['waits until performance.now() reaches slk.shownUntil()', /const left = slk\.shownUntil\(\) - performance\.now\(\);\n\s+if \(left <= 0\) return '';/],
-    ['throws, naming what is pending, when its bound runs out', /if \(pending\) throw new Error\(/],
-  ]) if (seen && !re.test(seen)) libHits.push(`lib.mjs: b.seen no longer ${what}`);
-  if (!/presses\.named\.set\(why[^\n]*\n\s+return rawCdp\(method, params\);\n\s+\}\n[^\n]*\n\s+await b\.seen\(\);\n\s+const still = await b\.untilClickActs\(\.\.\.points\);\n\s+if \(still\.left\) throw /.test(lib)) libHits.push('lib.mjs: b.cdp sends a press refusedPress did not name without b.seen first, or while the still time is pending');
-  rule('lib.mjs waits for what the page shows by the page\'s word (b.seen: slk.seenPaint, slk.shownUntil, performance.now()), on every press it judges, and sends nothing while a clock is pending', libHits);
-  const quietSleeps = [];
-  const walk = (dir) => {
-    for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, f.name);
-      if (f.isDirectory()) walk(p);
-      else if (f.name.endsWith('.mjs') && !/^zz[_-]/.test(f.name) && f.name !== 'lib.mjs' && f.name !== 'static.mjs') {
-        const lines = fs.readFileSync(p, 'utf8').split('\n');
-        lines.forEach((l, i) => {
-          if (/^\s*\/\//.test(l)) return;
-          const s = l.match(/\bsleep\((\d+)\)/);
-          if (s && +s[1] >= 380 && +s[1] <= 1000 && (/quiet/i.test(l) || /quiet/i.test(lines[i - 1] || ''))) quietSleeps.push(`${path.relative(here, p)}:${i + 1}: ${l.trim()}`);
-        });
-      }
-    }
-  };
-  walk(here);
-  rule('no check waits out the quiet with a sleep of its own: it waits with page.seen (lib.mjs)', quietSleeps);
+  if (!seen) libHits.push('lib.mjs: no b.seen = async () => {…}');
+  if (seen && !/=== 'hidden'\) await b\.cdp\('Page\.bringToFront'/.test(seen)) libHits.push('lib.mjs: b.seen no longer brings a hidden page to the front');
+  if (!/presses\.named\.set\(why[^\n]*\n\s+return rawCdp\(method, params\);\n\s+\}\n[^\n]*\n\s+await b\.seen\(\);\n\s+const still = await b\.untilClickActs\(\.\.\.points\);\n\s+if \(still\.left\) throw /.test(lib)) libHits.push('lib.mjs: b.cdp sends a press refusedPress did not name without b.seen first, or while the still time on what it lands on is running');
+  rule('lib.mjs sends every press it judges to a page in front (b.seen) and after the still time on what it lands on (b.untilClickActs)', libHits);
 }
 // No check changes the page's clock (performance.now, Date, a timer
 // function) but on the lines clockChanges lists, by file and line, each
@@ -1919,14 +1793,12 @@ const rawLoads = {
 // The page compares performance.now() with an event's timeStamp and an
 // element timing entry's times (the still rule, a paint's time against an
 // input's): a check that skews performance.now moves those by the same
-// skew (skewedWith), or every input looks older than the last paint and
-// is held, and a press waits on the wrong time. Frames and timers held,
+// skew (skewedWith), or a press waits on the wrong time. Frames and timers held,
 // and Date stood still, move no time the still rule reads. Frames held
 // alone do not hold the paint's stamp (element timing stamps the marker
 // without them): a check holds the paint through paint/held.mjs.
 const clockChanges = {
   'box-contract.mjs:1430': 'the page\'s frames come 400 ms late while a box\'s draw fails, as on a busy machine, and are given back once the row has waited',
-  'hold-gate-names.mjs:442':'Date stood still: forms of one title opened in one second',
   'paint/held.mjs:25': 'the page\'s paint held: its frames, with the stamp\'s marker hidden, for the checks that send an input before the paint',
   'paint/held.mjs:33': 'the paint given back: its frames run, the marker shown',
   'pointer.mjs:206': 'the held measures freed',
@@ -1938,10 +1810,10 @@ const clockChanges = {
   'read.mjs:61': 'an event\'s timeStamp skewed with it (skewedWith)',
   'read.mjs:62': 'an element timing entry\'s renderTime skewed with it (skewedWith)',
   'read.mjs:63': 'an element timing entry\'s presentationTime skewed with it (skewedWith), and absent while __noPresentation is set',
-  'read.mjs:143': 'the skew: the heartbeat\'s 15 seconds',
-  'read.mjs:147': 'the skew: a minute with no input',
-  'read.mjs:151': 'the skew: a minute more',
-  'read.mjs:181': 'the skew: a minute with no input, in each box',
+  'read.mjs:140': 'the skew: the heartbeat\'s 15 seconds',
+  'read.mjs:144': 'the skew: a minute with no input',
+  'read.mjs:148': 'the skew: a minute more',
+  'read.mjs:178': 'the skew: a minute with no input, in each box',
   'session-sent.mjs:288': 'the page\'s 30 s wait for slk\'s word on a sent message made 700 ms; its other timers run as asked',
   'session-stream.mjs:1208': 'Date set to the second slk drew the frame at, so the page\'s clock agrees with slk\'s and the turn\'s line counts on',
   'session-stream.mjs:1211': 'Date three seconds on',
@@ -1996,15 +1868,6 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
     ...(lineOf(h, /name === 'agent' \? \{ marked: !!shown\.agent \}/) >= 0 ? [] : ['header.js: :agent does not send the mark shown showed']),
   ]);
 }
-// The repeat rule (lib.mjs, holdRepeat) runs over two walks: the gate's
-// quick slice and the box walk. Each twin loads its walk with the rule on.
-{
-  const want = { 'hold-repeat-gate.mjs': 'hold-gate.mjs', 'hold-repeat-walk-box.mjs': 'hold-walk-box.mjs' };
-  const twins = fs.readdirSync(here).filter((f) => f.startsWith('hold-repeat-')).sort();
-  const loads = (tw, w) => fs.readFileSync(path.join(here, tw), 'utf8').includes(`process.env.PAGE_TEST_HOLD_REPEAT = '1';\nawait import('./${w}');`);
-  check("the repeat rule runs over the gate's quick slice and the box walk: each twin loads its walk with the rule on",
-    JSON.stringify(twins) === JSON.stringify(Object.keys(want).sort()) && twins.every((tw) => loads(tw, want[tw])), { twins });
-}
 // A builder runs the checks of the area he changed (tools/page-test.sh
 // --area NAME): every check is in an area, and every name an area lists
 // is a check.
@@ -2031,7 +1894,7 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   // The fixture's path is in two strings, so that this file's own text
   // does not name it and reach it that way.
   const asks = [
-    ['tools/pagetest/holdwalk/table.mjs', 'hold-repeat-walk-box', 'by await import'],
+    ['tools/pagetest/pointer/measures.mjs', 'pointer', 'by await import'],
     ['internal/gui/people.go', 'header', "by lib.mjs's listing of internal/gui"],
     ['tools/pagetest/fixture/workspaces/' + 'before.html', 'static', "by static's walk, placed by hand"],
   ];
@@ -2040,9 +1903,9 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
     return typeof got === 'string' ? [`${p}: ${got}`] : got.includes(n) ? [] : [`${p}: ${n} is not named (${how})`];
   }));
 }
-// The still clocks (page.js whenShown): a time a still rule, a hold or a
-// "has he seen it" rule reads is meant to be no earlier than the moment
-// the reader could first see the change. A frame's own time can be (the
+// The still clocks (page.js whenShown): a time a still rule reads is
+// meant to be no earlier than the moment the reader could first see the
+// change. A frame's own time can be (the
 // argument requestAnimationFrame gives, document.timeline, an
 // animation's currentTime), so no script under internal/gui/assets reads
 // one, and every stamp takes its time from whenShown, which gives the
@@ -2150,14 +2013,6 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   const tMoved = [...inWhenShown].filter((i) => /\bt\s*(?:[-+*/%]=|=(?![=>]))|\+\+t\b|\bt\+\+|--t\b|\bt--|\b(?:const|let|var)\s+t\b|\bt\s*=>|\(\s*t\s*\)\s*=>/.test(pageRaw[i]));
   rule("in a whenShown((t) => { … }) block, t stays whenShown's value: no line sets it again or names another t", tMoved.map((i) => `page.js:${i + 1}: ${pageRaw[i].trim()}`));
   const allowed = [
-    [/^let (heldPainted|paintAt|quietUntil) = 0;$/, false],
-    [/^let firstPaintAt = Infinity;$/, false],
-    [/^heldPainted = 0;$/, false],
-    [/^(if \(holding && heldText === text\) )?heldPainted = t;$/, true],
-    [/^(paintAt|firstPaintAt) = t;$/, true],
-    [/^quietUntil = t \+ quietMs;$/, true],
-    [/^for \(const m of marked\) m\.painted = t;$/, true],
-    [/^const m = \{ text: f\.value, painted: 0 \};$/, false],
     [/^scriptScrolled\.set\(doc \? document : el, shownStamp\(\)\);$/, false],
     [/^r\.moved = movedNow\(\);$/, false],
     [/^r = \{ box: boxOf\(c\), moved: \{ at: t \}, still: null, id: recordId\(c\) \};$/, false],
@@ -2166,19 +2021,19 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   // assignment, a compound one, ++ or --, or a destructuring target.
   const assign = String.raw`(?:[-+*/%&|^]|\*\*|<<|>>>?|&&|\|\||\?\?)?=(?!=)`;
   const writes = (n) => String.raw`(?<!\.)\b(?:${n})\s*${assign}|(?:\+\+|--)\s*(?:${n})\b|(?<!\.)\b(?:${n})\s*(?:\+\+|--)|\[[^\]]*(?<!\.)\b(?:${n})\b[^\]]*\]\s*=(?!=)|\{[^{}]*(?<!\.)\b(?:${n})\b[^{}]*\}\s*=(?!=)`;
-  const stampLine = new RegExp(String.raw`${writes('heldPainted|paintAt|firstPaintAt|quietUntil')}|\.(?:painted|moved)\s*${assign}|\.(?:painted|moved)\s*(?:\+\+|--)|(?:\+\+|--)\s*[\w.]*\.(?:painted|moved)\b|painted:\s|scriptScrolled\.set\(|\bmoved:\s`);
+  const stampLine = new RegExp(String.raw`\.moved\s*${assign}|\.moved\s*(?:\+\+|--)|(?:\+\+|--)\s*[\w.]*\.moved\b|scriptScrolled\.set\(|\bmoved:\s`);
   const stamps = pageRaw.flatMap((l, i) => {
     const s = l.trim();
-    if (!stampLine.test(s) || /^moved: '/.test(s) || /painted: lastSeen\.after/.test(s)) return [];
+    if (!stampLine.test(s) || /^moved: '/.test(s)) return [];
     // The measure's records take movedNow() or longAgo, nothing else.
-    if (/\bmoved:\s/.test(s) && !/\.moved\s*=|scriptScrolled|painted/.test(s) && !/^r = \{ box: boxOf/.test(s)) {
+    if (/\bmoved:\s/.test(s) && !/\.moved\s*=|scriptScrolled/.test(s) && !/^r = \{ box: boxOf/.test(s)) {
       const vals = [...s.matchAll(/\bmoved: ([^,}]+)/g)].map((m) => m[1].trim());
       return vals.every((v) => v === 'movedNow()' || v === 'longAgo') ? [] : [`page.js:${i + 1}: ${s}`];
     }
     const ok = allowed.some(([re, needsWS]) => re.test(s) && (!needsWS || inWhenShown.has(i)));
     return ok ? [] : [`page.js:${i + 1}: ${s}`];
   });
-  rule('every still clock takes its time from whenShown (heldPainted, paintAt, firstPaintAt, quietUntil, a draft\'s painted, a record\'s moved, scriptScrolled), the press\'s own time or a constant', stamps);
+  rule('every still clock takes its time from whenShown (a record\'s moved, scriptScrolled), the press\'s own time or a constant', stamps);
   // whenShown and markShown are each bound once, by their function
   // declarations, and named nowhere but in a call: no alias or second
   // binding stands between a stamp and its marker's time. A comment is
@@ -2255,8 +2110,7 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   // The limit of the rules above: they hold the writers, a stamp's .at,
   // the stamps' reads and the bindings by name; a value carried
   // through another name is beyond them, and the runtime cells hold there
-  // (still-clock for a record's moved, read's banner cells for
-  // heldPainted, still-shown's shownUntil cell for the hook).
+  // (still-clock for a record's moved).
 }
 // A record's moved is a stamp, { at }: a check that reads a record from
 // the page's records map reads its time as .moved.at, never .moved as a
@@ -2428,7 +2282,7 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 {
   const samples = [
     ['a.css', 'a { color: #e5534b }', 'red'], ['a.css', 'a { color: #2DA44E }', 'green'], ['a.css', 'a { color: #f00 }', 'red'],
-    ['a.css', 'a { background: rgba(46, 160, 67, .15) }', 'green'], ['a.css', 'a { color: hsl(0 70% 50%) }', 'red'],
+    ['a.css', 'a { background: rgba(46, 160, 67, .15) }', 'green'], ['a.css', 'a { color: hsl(0 70% 50%) }', 'red'], ['a.css', 'a { color: hsl(0 70 50) }', 'red'], ['a.css', 'a { color: hsl(120, 60, 40) }', 'green'], ['a.css', 'a { color: hsl(217 91 60) }', ''],
     ['a.css', 'a { color: oklch(62% 0.2 142) }', 'green'], ['a.css', 'a { border: 1px solid crimson }', 'red'],
     ['a.js', "el.style.color = '#3fb950';", 'green'], ['a.go', 'const bad = "#cf222e"', 'red'],
     ['a.css', 'a { color: #93bbf0 }', ''], ['a.css', 'a { color: #eab562 }', ''], ['a.css', 'a { color: #d97b57 }', ''],
@@ -2507,5 +2361,18 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
     [...scripts].flatMap(([f, lines]) => reads(lines).map((n) => `${f}:${n}: ${lines[n - 1].trim()}`)));
   check('the font rule fails on a canvas given cs.font, and passes one given slk.canvasFont(cs) and a read of the font\'s size',
     reads(['ruler.font = cs.font;', 'c.font = getComputedStyle(area).font;']).length === 2 && reads(['ruler.font = slk.canvasFont(cs);', 'const size = parseFloat(cs.fontSize);']).length === 0);
+}
+// The hold is gone from the page, and with it slk.holding, slk.holds,
+// slk.heldPainted, slk.seenPaint, slk.shownUntil, slk.holdMoved and
+// slk.chordDrops. lib.mjs still gives the page under test the first five
+// (noHold: the checks' setup steps ask them), so a script that read one
+// would throw in the app and pass every check: no script names one.
+{
+  const gone = /\bslk\.(?:holding|holds|heldPainted|seenPaint|shownUntil|holdMoved|chordDrops)\b/;
+  const names = (lines) => lines.flatMap((l, i) => (gone.test(l) ? [i + 1] : []));
+  rule('no script of the page names a name the hold had (slk.holding, slk.holds, slk.heldPainted, slk.seenPaint, slk.shownUntil, slk.holdMoved, slk.chordDrops): lib.mjs gives the page under test the first five, so no other check would see one read',
+    [...scripts].flatMap(([f, lines]) => names(lines).map((n) => `${f}:${n}: ${lines[n - 1].trim()}`)));
+  check('the rule fails on a script that asks slk.holding(), and passes one that asks slk.inAct()',
+    names(['if (slk.holding()) return;']).length === 1 && names(['if (slk.inAct()) return;', 'const holding = 1;']).length === 0);
 }
 done();

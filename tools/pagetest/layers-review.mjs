@@ -181,13 +181,13 @@ await page.click('#list .ws-pick');
 await until(() => isOpen('workspaces'));
 await js("document.getElementById('box').focus()");
 await js('sent.length = 0');
-// The cursor moved by no act of his, under an open layer: his first key
-// holds, naming the menu his keys are in (the cursor is always inside
-// the top layer), and nothing is typed or sent.
+// The cursor moved by no act of his, under an open layer: the page says
+// nothing of it, and his key is the menu's (the cursor is always inside
+// the top layer at his act): nothing is typed in the box.
 await page.key('2');
-const wsHeld = (await page.banner())?.text || '';
-check('with the workspace menu open and the cursor put in the box by no act of his, 2 holds, naming the menu, and nothing is typed or sent', /Workspaces menu/.test(wsHeld) && (await js("document.getElementById('box').value")) === '' && !(await js('sent.slice()')).length, { wsHeld, box: await js("document.getElementById('box').value"), sent: await js('sent.slice()') });
-await page.endHold();
+const wsKey = { notice: await js("document.body.innerText.match(/Keys held|slk moved|on its own|Go on/g) || []"), box: await js("document.getElementById('box').value"), sent: await js('sent.slice()'), open: await isOpen('workspaces'), cursor: await js("document.activeElement?.closest('.ws-menu') ? 'the menu' : document.activeElement?.id || document.activeElement?.tagName") };
+console.log('INFO the workspace menu, the cursor put in the box by no act of his, then 2: ' + JSON.stringify(wsKey));
+check('with the workspace menu open and the cursor put in the box by no act of his, the page says nothing of it, and at his 2 the cursor is in the menu, which stays open: nothing is typed in the box', !wsKey.notice.length && wsKey.box === '' && wsKey.cursor === 'the menu' && wsKey.open, wsKey);
 await js("document.getElementById('box').value = ''");
 await closeAll();
 

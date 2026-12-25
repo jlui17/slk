@@ -1,19 +1,9 @@
-// The hold walk (page.js, "The keys go where the reader left the
-// keyboard"), as a table: the ways the reader puts his keys somewhere
-// (rows), his last act there (lasts), and what slk changes next
-// (changes). Each cell resets the page, enters the row, does the last
-// act, makes the change, and then the reader types " jj fine" and
-// presses Enter. Where the change took away or covered what the row's
-// keys go to (its deps meet the change's affects), the first key is held,
-// the hold's banner and its key line show, and nothing is posted but a
-// draft of what was typed before; elsewhere nothing is held. The rows and changes are
-// read against the page's and the server's own registries (registry
-// below): a layer, a view or a cover added later fails the walk until it
-// has a row or a change here.
-//
-// The hold-walk-*.mjs checks each walk a slice: the box crossed with
-// every last act and every change (the places the gate found), the
-// other fields, and the keys places and layers, each with one last act.
+// What the checks of where his keys go share (page.js, "The keys go where
+// the reader left the keyboard"): the page on layers/setup.mjs's stub
+// with reset, caughtUp and reload; what the page says of a move of slk's
+// (said: nothing) and his next key (nextKey); and a table of the ways
+// the reader puts his keys somewhere (rows), his last act there (lasts)
+// and what slk changes next (changes), which moved-keys-act.mjs walks.
 //
 // deps and affects name what a place hangs on:
 //   chan    the conversation's column showing, uncovered
@@ -25,10 +15,6 @@
 //   view    the view or cover over that column: every keys place hangs
 //           on it (page.js keyboardAt: a key goes to a column, under the
 //           view over the conversation, under the top layer)
-//
-// The four views are one mechanism to the hold (slk.overColumn): each
-// is walked from the boxes and from a message in the channel, and the
-// other rows take one of them (alike).
 import fs from 'node:fs';
 import path from 'node:path';
 import { check, sleep, here } from '../lib.mjs';
@@ -160,7 +146,63 @@ async function reset({ thread = true, w = 1440 } = {}) {
 // channel's place; the t3 look keeps the channel column and its box on
 // screen there and hides the thread, so no move of his keys is due. The
 // code that moves his keys with the window is the same in both looks.
-export const slkLook = (on) => js(on ? "(document.cookie = 'slk.page.look=slk; path=/', 0)" : "(document.cookie = 'slk.page.look=; path=/; max-age=0', 0)");
+// ---------- What the page says of slk's move, and his next key ----------
+
+// said is every word on the page that tells him slk moved or that a key
+// or a send of his was not taken.
+export const said = () => js(`(() => {
+  const text = document.body.innerText.replace(/\\s+/g, ' ');
+  return [...text.matchAll(/Keys held[^.]*\\.?|slk moved[^.]*\\.?|[^.]*on its own\\.?|The page moved\\.[^.]*\\.?|Go on|Not sent: [^.]*\\.?/g)].map((m) => m[0].trim());
+})()`);
+// where is what his next key goes to, as the page shows it.
+export const where = () => js(`(() => {
+  const a = document.activeElement;
+  const f = a && a.matches('input, textarea, [contenteditable]') && a.getClientRects().length ? a : null;
+  const m = slk.selected?.()?.el || document.getElementById(slk.selected?.()?.id || '');
+  const all = m ? [...m.closest('.msgs')?.querySelectorAll('.msg') || []] : [];
+  return {
+    field: f ? f.id || f.className || f.tagName : '', value: f ? f.value ?? f.textContent : '',
+    layers: slk.layers.filter((l) => l.open()).map((l) => l.name),
+    selected: slk.selected?.()?.id || '', last: !!m && all[all.length - 1] === m, only: all.length < 2,
+  };
+})()`);
+// nextKey presses his next key and says whether it did what that key
+// does where the keyboard is. probe 'jump' is for a view, whose own
+// selection the page's selected message does not show.
+export async function nextKey(probe = '') {
+  const at = await where();
+  if (at.field) {
+    await page.key('z');
+    const now = await where();
+    return { key: 'z', at, now, acted: now.field === at.field && now.value.length === at.value.length + 1 && now.value.includes('z') };
+  }
+  if (at.layers.length) {
+    await page.key('Escape');
+    await sleep(150);
+    const now = await where();
+    return { key: 'Esc', at, now, acted: now.layers.length === at.layers.length - 1 };
+  }
+  if (probe === 'jump' || !at.selected || at.only) {
+    await page.key('p', { ctrl: true });
+    const acted = await until(() => isOpen('jump'), 1500);
+    const now = await where();
+    await page.key('Escape');
+    await until(async () => !(await isOpen('jump')), 1500);
+    return { key: 'Ctrl+P', at, now, acted };
+  }
+  const key = at.last ? 'k' : 'j';
+  await page.key(key);
+  await sleep(150);
+  const now = await where();
+  return { key, at, now, acted: !!now.selected && now.selected !== at.selected };
+}
+
+// The look is a setting slk keeps (lib.mjs, the stub's settings), which
+// it writes on the page's root as it serves it.
+export const slkLook = (on) => {
+  if (on) s.settings['page.look'] = 'slk';
+  else delete s.settings['page.look'];
+};
 
 export const reload = () => page.reload();
 
@@ -228,6 +270,10 @@ const layerDeps = {
   shortcuts: { deps: ['thread', 'about'], about: `m-${P}` },
   'view-question': { deps: ['chan', 'conv'], view: 'drafts' },
   'apphome-confirm': { deps: ['chan', 'conv'], view: 'apphome' },
+  // Settings is about no message and no conversation: it is opened with
+  // the keys in the thread's column, as All keys is.
+  settings: { deps: ['thread'] },
+  'settings-remove': { deps: ['thread'] },
 };
 const fieldLayers = new Set(fieldRows.map((r) => r.layer).filter(Boolean));
 // The forward picker's question, asked under its message once the reader
@@ -294,214 +340,6 @@ export const moves = (row, change) => !!change.counter || change.affects.some((a
 // the one the row already shows.
 const applies = (row, change) => !(row.start && change.start && row.start.thread !== change.start.thread)
   && (!change.about || !!row.about) && !(change.view && change.view === row.view);
-
-// ---------- A cell ----------
-
-const results = [];
-// cell walks one: row, its last act, the change; then " jj fine" and
-// Enter. Returns whether the cell held. onHeld runs while the first key
-// is held (the shots of the hold's banner).
-export const cell = (...a) => aiming(() => cellOf(...a));
-async function cellOf(row, [lastName, last], change, { onHeld } = {}) {
-  if (!applies(row, change)) return null;
-  const name = `${row.name}, ${lastName}, then ${change.name}`;
-  const start = { thread: change.start?.thread ?? row.start?.thread ?? true, w: change.start?.w ?? 1440 };
-  await reset(start);
-  await row.enter();
-  // A click within 400 ms of the reset's redraw under the pointer is
-  // refused (page.js, the click after the page moved): the reader clicks
-  // again.
-  if (row.kind === 'field' && !(await until(inField, 600))) {
-    await sleep(450);
-    await row.enter();
-  }
-  // A way in that has slk show something (a view) moved the keys before
-  // the reader acted there: he ends that hold first.
-  await page.endHold();
-  await sleep(80);
-  const fieldIn = await inField();
-  if (row.kind === 'field' && !fieldIn) return check(`${name}: the row puts the cursor in its field`, false, await js("document.activeElement?.outerHTML?.slice(0, 120) || ''"));
-  if (row.kind === 'keys' && row.layer && !(await isOpen(row.layer))) return check(`${name}: the row opens its layer`, false, await js("({ top: slk.top()?.name || '', focus: document.activeElement?.outerHTML?.slice(0, 80) || '' })"));
-  // The ground under a layer: the column his keys were in when he opened it.
-  const ground = row.ground || (row.layer ? await js("slk.list?.active() ? 'list' : slk.col?.closest('#col-main') ? 'thread' : 'channel'") : '');
-  await last();
-  await sleep(80);
-  const split = await splitBox();
-  if (split) check(`${name}: when his cursor is in a ground box, slk's keyboard is in that box's column`, false, split);
-  const n0 = s.posts.length;
-  const h0 = await js('slk.holds()');
-  await change.run(row);
-  await caughtUp();
-  await sleep(150);
-  // A layer the change closed under the keys moved them too (a question
-  // whose message the relayout took off screen). Under a layer that
-  // stays open, the width moved only the ground, where he put his keys
-  // (W7): his next key in the layer is not held.
-  const open = row.layer && (await isOpen(row.layer));
-  const want = (moves(row, change) && !(change.width && open)) || (row.layer && row.kind === 'keys' && !open);
-  await page.key(' ');
-  await sleep(50);
-  const shown = await line();
-  const said = await banner();
-  // Held is the first key's: a hold the keys after it start (slk refusing
-  // what Enter asked, which moves the keys) is not the change's.
-  const held = (await js('slk.holds()')) > h0;
-  if (onHeld && await holding()) await onHeld(shown);
-  await typeKeys('jj fine');
-  await page.key('Enter');
-  await sleep(250);
-  const posts = s.posts.slice(n0).filter((p) => !housekeeping.has(p.type));
-  const sent = posts.map((p) => `${p.type} ${p.channel || ''}/${p.thread || ''} ${JSON.stringify(p.text ?? p.emoji ?? p.action ?? p.query ?? '')}`);
-  results.push({ row: row.name, last: lastName, change: change.name, want, held });
-  if (want) {
-    const lineOK = shown.length === 1 && shown[0] === 'Esc Go on' && /^Keys held · (slk |The message|The page's size)/.test(said);
-    check(`${name}: the first key is held, the hold's banner and key line show, and nothing is posted`, held && lineOK && !sent.length, { held, line: shown, banner: said, sent });
-    // A place in the workspace slk switched to is named with that
-    // workspace, always: #launches alone is also a channel of the
-    // workspace he was in.
-    if (change.name === 'slk switches the workspace' && said.includes('#launches')) {
-      const ws = await js("slk.workspaceName?.('T2') || ''");
-      check(`${name}: the hold names #launches with the workspace slk switched to`, !!ws && said.includes(`${ws} › #launches`), { ws, banner: said });
-    }
-  } else {
-    // A field keeps its place when the conversation changes behind it:
-    // what it sends goes where it went, never to the new conversation.
-    const moved = change.affects.includes('conv') ? posts.filter((p) => p.channel === 'C2' || p.team === 'T2') : [];
-    check(`${name}: nothing is held${change.affects.includes('conv') ? ', and nothing goes to the new conversation' : ''}`, !held && !moved.length, { held, line: shown, sent });
-  }
-  await page.endHold();
-  // He closes the layer with his key. Where slk changed or closed the
-  // ground he had put his keys in under it, a second hold says what was
-  // under it changed while it was open (and names the conversation when
-  // the thread closed), before anything is written; elsewhere nothing
-  // holds.
-  if (row.layer && (await isOpen(row.layer))) {
-    const h1 = await js('slk.holds()');
-    const n1 = s.posts.length;
-    await page.key('Escape');
-    await caughtUp();
-    await sleep(150);
-    if (!(await isOpen(row.layer))) {
-      // His keys came back to another ground column than the one he put
-      // them in (a thread slk opened took the header's button), but for
-      // the width's move, which is his.
-      const at = JSON.parse(await js('slk.keyboardAt()'))[1].part;
-      const off = ['list', 'thread', 'channel'].includes(at) && at !== ground && !change.width;
-      // The command line and the list of actions act on every ground
-      // part, the list of marks on the part it was opened from: ending
-      // the first hold, whose banner named what is under it now, approved
-      // them (page.js, startHold's actsOnParts), so its close holds again
-      // only when his keys come back to another column than he put them
-      // in.
-      const seenUnder = ['command-line', 'marks-list', 'palette'].includes(row.layer) && held;
-      const under = off || (!seenUnder && ((ground === 'thread' && change.affects.includes('thread')) || (ground === 'channel' && change.affects.some((a) => ['conv', 'view', 'cover'].includes(a)))));
-      const b = await page.banner();
-      const again = (await js('slk.holds()')) > h1;
-      const named = !(ground === 'thread' && change.name === 'slk closes the thread') || b?.part === 'channel';
-      // An app's form closes only by slk: his Esc asks slk to close it
-      // (form-close), which acts on the form, not on the ground under it.
-      const wrote = s.posts.slice(n1).filter((p) => !housekeeping.has(p.type) && !(row.layer === 'form' && p.type === 'form-close')).map((p) => p.type);
-      if (again && change.name === 'slk switches the workspace' && (b?.text || '').includes('#launches')) {
-        const ws = await js("slk.workspaceName?.('T2') || ''");
-        check(`${name}: closing the ${row.layer}, the hold names #launches with the workspace slk switched to`, !!ws && b.text.includes(`${ws} › #launches`), { ws, banner: b?.text || '' });
-      }
-      check(`${name}: closing the ${row.layer} ${under ? 'holds again, saying what was under it changed' : 'holds nothing'}`, under ? again && b?.cause === 'under' && /^Keys held · What was under the (?!layer with no name)[^\n]+ changed while it was open\.\n/.test(b.text) && named && !wrote.length : !again, { ground, again, banner: b?.text || '', wrote });
-      await page.endHold();
-    }
-  }
-  return held;
-}
-
-// ---------- The reader's own switch ----------
-
-// A switch that answers the reader's own request (a click on a
-// conversation in the list, a workspace from the workspaces menu) is
-// his: the request is one slk marks as moving the keys, so the keys wait
-// for slk's answer (page.js, chosen), and the next key acts where it
-// leaves them. Keys pressed while slk answers do nothing (the key line
-// says "Opening…"), and the key after it lands acts there.
-export const ownSwitches = [
-  { name: 'a click on another conversation in the list', ask: () => page.click('#list .lrow[data-id="C2"]'), type: 'open-conversation', to: { conv: 'C2' } },
-  { name: 'another workspace from the workspaces menu', ask: async () => { await page.click('#list .ws-pick'); await page.click('.wsrow[data-team="T2"]'); }, type: 'switch-workspace', to: { team: 'T2', conv: 'C2' } },
-];
-export const ownSwitchCell = (...a) => aiming(() => ownSwitchCellOf(...a));
-async function ownSwitchCellOf(way, wentOn) {
-  const name = `${way.name}, slk switching as it answers${wentOn ? ', the reader pressing keys before it lands' : ''}`;
-  await reset({ thread: true, w: 1440 });
-  let answered = false;
-  let answer = null;
-  state.answer = (b) => {
-    if (b.type !== way.type) return false;
-    // slk answers in a later update, once the check lets it (after the
-    // keys he presses meanwhile): until then the request is pending.
-    const o = [b.id, 'pending'];
-    state.outcomes.push(o);
-    answer = () => {
-      // slk closes the thread on every switch of the conversation
-      // (reduceChannelSelected calls CloseThread).
-      Object.assign(state, way.to, { view: '', thread: false });
-      o[1] = 'done';
-      s.push('channel-head', 'channel', 'channel-box', 'head', 'thread', 'box', 'outcomes');
-      answered = true;
-    };
-    return true;
-  };
-  const h0 = await js('slk.holds()');
-  const asked = s.posts.length;
-  await way.ask();
-  await until(() => s.posts.slice(asked).some((p) => p.type === way.type)); // the request reached slk
-  const n1 = s.posts.length;
-  let waited = null;
-  if (wentOn) {
-    await page.key('k');
-    await page.key('Enter');
-    await sleep(200);
-    waited = { line: await line(), answered, sent: s.posts.slice(n1).filter((p) => !housekeeping.has(p.type)).map((p) => p.type) };
-  }
-  answer();
-  await until(() => answered, 3000);
-  await caughtUp();
-  await sleep(150);
-  const n0 = s.posts.length;
-  await page.key('j');
-  await sleep(100);
-  const held = (await js('slk.holds()')) > h0;
-  const shown = await line();
-  state.answer = null;
-  const sent = s.posts.slice(n0).filter((p) => !housekeeping.has(p.type)).map((p) => p.type);
-  if (wentOn) check(`${name}: the keys pressed before it lands do nothing and the line says "Opening…"; the key after it lands is not held`, !held && waited.answered === false && waited.line[0] === 'Opening…' && !waited.sent.length, { held, waited, line: shown, sent });
-  else check(`${name}: nothing is held`, !held, { held, line: shown, sent });
-  await page.endHold();
-}
-
-// ---------- Registry ----------
-
-// registry fails on what the page or the server has that the table does
-// not walk: a layer with no row, a view part with no change and no
-// fixture, a file that opens a cover with no row in it.
-export async function registry() {
-  const pageLayers = await js('slk.layers.map((l) => l.name)');
-  const walked = new Set([...fieldRows, ...layerRows].map((r) => r.layer).filter(Boolean));
-  const notWalked = pageLayers.filter((n) => !walked.has(n));
-  check('every layer of the page has a row in the hold walk', !notWalked.length, { notWalked });
-  const noDeps = layerRows.filter((r) => !r.deps).map((r) => r.layer);
-  check('every layer row says what it hangs on', !noDeps.length, { noDeps });
-  const noFixture = viewParts.filter((v) => !partNames.includes(v));
-  check("every view slk shows has a change in the hold walk, drawn by the walk's stub", viewParts.length >= 4 && !noFixture.length, { viewParts, noFixture });
-  const assets = path.resolve(here, '../../internal/gui/assets');
-  const coverFiles = fs.readdirSync(assets).filter((f) => f.endsWith('.js') && /slk\.cover\((?!null)/.test(fs.readFileSync(path.join(assets, f), 'utf8')));
-  const rowCovers = new Set([...fieldRows, ...keysRows].map((r) => r.cover).filter(Boolean).concat(['views.js']));
-  const unwalked = coverFiles.filter((f) => !rowCovers.has(f));
-  check('every file that opens a cover has a row in the hold walk (views.js: the view changes)', coverFiles.length >= 3 && !unwalked.length, { coverFiles, unwalked });
-}
-
-// summary prints the table walked: cells, held and not, by change.
-export function summary(label) {
-  const by = {};
-  for (const r of results) (by[r.change] ||= { held: 0, free: 0 })[r.held ? 'held' : 'free']++;
-  console.log(`${label}: ${results.length} cells`, JSON.stringify(by));
-  check(`(listed for reading) the walk's aim misses: ${aimMisses.length}`, true, aimMisses);
-}
 
 for (const r of fieldRows) r.kind = 'field';
 for (const r of [...keysRows, ...layerRows]) r.kind = 'keys';

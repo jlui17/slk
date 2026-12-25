@@ -19,21 +19,16 @@
 // (nothing moves). "control": the same double click with no change. The
 // rule (page.js, aimed and refuse): the second press of a multi-click
 // acts only on the control and in the message the first one hit, else it
-// is refused once ("The page moved. Click again."), with no hold, as
-// slk's place did not move. Where slk's change during the second press
-// also changed what his keys do (T4 takes the workspace menu's number
-// key 2), the hold alone, as the same change with no press of his down
-// holds (page.js, owesHold at the refusal); the list row, whose rows
-// have no number keys, is its twin: one toast, no hold. On the
-// workspace row nothing is sent beyond the first click's switch. The
-// same T4 landing between the clicks says "Click again." once with no
-// hold, as the list row does: T4 lands while his keys wait for slk's
-// answer to the first click's switch, and no hold comes inside that wait.
-// Then slk answers that switch, failed, refused as it took it, or with an
-// HTTP 400: the answer holds, with the words T4 landing with no press of
-// his holds with, and his next 2 sends nothing. Done: slk shows T2, his
-// own switch, and his 2 does not switch to T4. The refusal does not give the changed menu back as his place
-// (choice.mayTake: slk moved his keys since he chose).
+// is refused once ("The page moved. Click again."), and that is all the
+// page says: on the workspace row too, where slk's change during the
+// second press also changed what the menu's number keys do (T4 takes
+// key 2). On the workspace row nothing is sent beyond the first click's
+// switch. With T4 landing between the clicks, slk then answers that
+// switch: failed, refused as it took it, or with an HTTP 400, the page
+// says nothing of slk moving, and his next 2 does what key 2 does in the
+// menu as it is shown (T4 is its second row). Done: slk shows T2, his
+// own switch, the menu is closed, nothing is said, and his 2 is the
+// page's key for the second workspace as it is shown (T4).
 // What the first click did is his (a link's
 // first click opened its tab and put his keys on the link, even when
 // that tab hid the page before the click's end was judged). Each cell
@@ -73,6 +68,9 @@ const env = (k, d) => (process.env[k] ? process.env[k].split('|') : d);
 const W = 1440, H = 900;
 const QUIET = ['look', 'seen', 'read', 'typing', 'draft', 'older', 'message-more', 'emoji-list'];
 const MOVED = 'The page moved. Click again.';
+// NOTICE is every word of a notice of slk moving that the page shows
+// (none: the page has no such notice).
+const NOTICE = "document.body.innerText.match(/Keys held|slk moved|on its own|Go on/g) || []";
 const REPS = +(process.env.DC_REPS || 2);
 
 const btn = (i, action, label) => `<button type="button" class="btn press" data-index="${i}" data-block="b9" data-action="${action}" data-drawn="aa11bb22cc33dd44">${label}</button>`;
@@ -157,7 +155,7 @@ const targets = {
   'its Block Kit button': { q: '#col-chan [id="c-990.0"] button.press', ...inChannel },
   'its replies line (open-thread, a mover)': { q: '#col-chan [id="c-990.0"] .replies', ...inChannel },
   'a list row (C3: open-conversation, a mover), C9 landing above it': { q: '#list .lrow[data-id="C3"]', change: () => { state.list = LIST_WITH_C9; s.push('list', { by: '' }); }, landed: '#list .lrow[data-id="C9"]', other: /C9/ },
-  'a row of the workspace menu (T2: switch-workspace, a mover), T4 landing above it': { q: '.ws-menu .wsrow[data-team="T2"]', owed: 'Keys held · slk moved on its own.', open: async () => { state.slow = new Set(['switch-workspace']); await page.click('#list .ws-pick'); await until(() => js("!!document.querySelector('.ws-menu:not([hidden]) .wsrow')")); }, change: () => { state.parts.workspaces = wsWithT4; s.push('workspaces', { by: '' }); }, landed: '.ws-menu .wsrow[data-team="T4"]', other: /T4/ },
+  'a row of the workspace menu (T2: switch-workspace, a mover), T4 landing above it': { q: '.ws-menu .wsrow[data-team="T2"]', numbered: true, open: async () => { state.slow = new Set(['switch-workspace']); await page.click('#list .ws-pick'); await until(() => js("!!document.querySelector('.ws-menu:not([hidden]) .wsrow')")); }, change: () => { state.parts.workspaces = wsWithT4; s.push('workspaces', { by: '' }); }, landed: '.ws-menu .wsrow[data-team="T4"]', other: /T4/ },
   "a Threads view row (open-thread, a mover), a new thread landing above it": { q: `.vin .vrow[data-key="${VKEY}"] .body p`, open: async () => { await showView('threads'); }, change: () => { state.threadsView = THREADS_WITH_NEW; s.push('view-threads', { by: '' }); }, landed: '.vin .vrow[data-key$="1796299999.000100"]', other: /1796299999/ },
   "a Jump to result (C3: jump, a mover), C9 landing above it": { q: '.jump-shade .jump-row[data-id="C3"]', open: async () => { state.slow = new Set(['jump']); await page.key('p', { ctrl: true }); await until(() => js(`!!document.querySelector('.jump-shade .jump-row[data-id="C3"]')`)); }, change: () => { state.jumpRows = JUMP_WITH_C9; state.parts.jump = () => '<i data-team="T1" data-gen="2" data-wait="300"></i>'; s.push('jump', { by: '' }); }, landed: '.jump-shade .jump-row[data-id="C9"]', other: /C9/ },
 };
@@ -263,9 +261,7 @@ async function one(tn, c, rep) {
     await sleep(900);
     r.selAfter = await js("document.querySelector('#col-chan article.msg.sel')?.id || ''");
     r.toasts = await js('window.__toasts');
-    r.held = await js('slk.holding()');
-    r.cause = r.held ? await js("document.getElementById('held')?.dataset?.cause || ''") : '';
-    r.banner = r.held ? String((await page.banner())?.text || '').replace(/\n+/g, ' / ').slice(0, 200) : '';
+    r.notice = await js(NOTICE);
     // What a request names, without its own random id (a uuid can hold
     // 991) and without slk's place counter, whose process id is random too.
     const named = (p) => JSON.stringify({ ...p, id: '', place: '' });
@@ -285,7 +281,7 @@ async function one(tn, c, rep) {
     // The workspace row, T4 landing between the clicks: slk's answer to
     // the first click's switch (the case's ending, else failed), then his
     // key 2.
-    if (t.owed && c.between && !c.unmoved) {
+    if (t.numbered && c.between && !c.unmoved) {
       const sw = s.posts.slice(n0).find((p) => p.type === 'switch-workspace');
       const i = sw ? state.outcomes.findIndex(([id]) => id === sw.id) : -1;
       r.ending = c.ending || 'failed';
@@ -307,8 +303,7 @@ async function one(tn, c, rep) {
       }
       await sleep(500);
       r.menu = await js("!document.querySelector('.ws-menu')?.hidden");
-      r.heldAtAnswer = await js('slk.holding()');
-      r.bannerAtAnswer = r.heldAtAnswer ? String((await page.banner())?.text || '').replace(/\n+/g, ' / ').slice(0, 200) : '';
+      r.noticeAtAnswer = await js(NOTICE);
       const n2 = s.posts.length;
       await page.key('2');
       await sleep(450);
@@ -324,10 +319,10 @@ async function one(tn, c, rep) {
   return r;
 }
 const rows = [];
-for (let rep = 0; rep < REPS; rep++) for (const tn of TARGETS) for (const c of CASES) if (!c.ending || targets[tn].owed) rows.push(await one(tn, c, rep));
+for (let rep = 0; rep < REPS; rep++) for (const tn of TARGETS) for (const c of CASES) if (!c.ending || targets[tn].numbered) rows.push(await one(tn, c, rep));
 
 const ran = rows.filter((r) => !r.error);
-const line = (r) => [r.target, r.case, `rep ${r.rep}`, `second press on ${r.secondOn}`, `sel ${r.selBefore || '-'} -> ${r.selAfter || '-'}`, `sent ${JSON.stringify(r.sent)}`, `tabs ${JSON.stringify(r.newTabs)}`, `held ${r.held}${r.held ? ' (' + r.cause + ': ' + r.banner + ')' : ''}`, JSON.stringify(r.toasts), r.events];
+const line = (r) => [r.target, r.case, `rep ${r.rep}`, `second press on ${r.secondOn}`, `sel ${r.selBefore || '-'} -> ${r.selAfter || '-'}`, `sent ${JSON.stringify(r.sent)}`, `tabs ${JSON.stringify(r.newTabs)}`, `notice ${JSON.stringify(r.notice)}`, JSON.stringify(r.toasts), r.events];
 check(`(listed for reading) every double click (${rows.length}, ${ran.length} ran)`, true, rows.map((r) => (r.error ? [r.target, r.case, `rep ${r.rep}`, 'ERROR ' + r.error] : line(r))));
 const off = ran.filter((r) => !r.inTime);
 check('every double click had the change land at its moment', !off.length, off.map(line));
@@ -336,25 +331,20 @@ const onOther = (r) => r.onOther.length > 0 || r.newTabs.some((u) => /below|late
 const ctl = ran.filter((r) => r.case.startsWith('control'));
 const ctlOf = (tn) => ctl.filter((r) => r.target === tn);
 check('(listed for reading) the control double clicks: what a double click does on each target', true, ctl.map(line));
-const ctlBad = ctl.filter((r) => onOther(r) || r.toasts.includes(MOVED) || r.held || !(r.target === 'its text' ? r.selAfter === 'c-990.0' : r.target === 'its link' ? r.newTabs.length >= 1 : r.sent.length >= 1));
-check('with no change the double click acts on what he pressed, is not refused and holds nothing', !ctlBad.length, ctlBad.map(line));
+const ctlBad = ctl.filter((r) => onOther(r) || r.toasts.includes(MOVED) || r.notice.length || !(r.target === 'its text' ? r.selAfter === 'c-990.0' : r.target === 'its link' ? r.newTabs.length >= 1 : r.sent.length >= 1));
+check('with no change the double click acts on what he pressed, is not refused, and the page says nothing', !ctlBad.length, ctlBad.map(line));
 const moved = ran.filter((r) => (r.case.startsWith('between') || r.case.startsWith('second')) && r.inTime);
 const beyondControl = (r) => r.sent.length > Math.min(...ctlOf(r.target).map((x) => x.sent.length), 9) || r.newTabs.length > Math.min(...ctlOf(r.target).map((x) => x.newTabs.length), 9);
-const owes = (r) => targets[r.target].owed && r.case.startsWith('second');
-const movedBad = moved.filter((r) => onOther(r) || beyondControl(r) || (targets[r.target].owed && r.sent.length > 1) || (owes(r)
-  ? !(r.held && r.banner.startsWith(targets[r.target].owed) && !r.toasts.length)
-  : !(r.toasts.filter((x) => x === MOVED).length === 1 && !r.held)));
-check(`c-991 moved under his second press: refused once ("${MOVED}") with no hold, or, where slk's change during that press also changed what his keys do (the workspace menu's number keys), the hold alone; nothing sent, opened or selected on another message, and no more than the control did (${moved.length} double clicks)`, (moved.length || !TARGETS.length) && !movedBad.length, movedBad.map(line));
-// The hold is the failed answer's, in its words, as with no press inside
-// the wait: his keys are not where he chose (T4 took key 2), so slk's
-// reason holds them (page.js, watchTyping: a request refused or failed).
-const FAILED = 'Keys held · slk did not take your request: Slack did not do it (invented).';
-const wsBetween = moved.filter((r) => targets[r.target].owed && r.case.startsWith('between'));
-// Refused as slk took it, and an HTTP 400, hold as failed does, each in
-// its own words; done shows T2, his own switch, and holds nothing.
-const wsLine = (r) => [...line(r), `ended ${r.ending}: menu open ${r.menu}, held ${r.heldAtAnswer} (${r.bannerAtAnswer}), key 2 sent ${JSON.stringify(r.sentBy2)}`];
-const wsBad = wsBetween.filter((r) => (r.ending === 'done' ? r.sentBy2.some((x) => /T4/.test(x)) : !(r.heldAtAnswer && !r.sentBy2.length && (r.ending !== 'failed' || r.bannerAtAnswer.startsWith(FAILED)))));
-check(`the workspace row, T4 landing between the clicks: slk's answer to the first click's switch, failed, refused as slk took it or an HTTP 400, holds (failed: "${FAILED}"), as T4 moved his keys inside the wait that switch kept open, and his next 2 sends nothing; done, his 2 does not switch to T4 (${wsBetween.length})`, !wsBad.length, wsBad.map(wsLine));
+const movedBad = moved.filter((r) => onOther(r) || beyondControl(r) || (targets[r.target].numbered && r.sent.length > 1) || !(r.toasts.filter((x) => x === MOVED).length === 1 && !r.notice.length));
+check(`c-991 moved under his second press: refused once ("${MOVED}"), and the page says nothing else of it, on the workspace menu's row too; nothing sent, opened or selected on another message, and no more than the control did (${moved.length} double clicks)`, (moved.length || !TARGETS.length) && !movedBad.length, movedBad.map(line));
+const wsBetween = moved.filter((r) => targets[r.target].numbered && r.case.startsWith('between'));
+// The first click's switch failed, was refused as slk took it, or got an
+// HTTP 400: the page says nothing of slk moving, the menu is as it is
+// shown (T4 its second row), and his 2 does what key 2 does there. Done
+// shows T2, his own switch.
+const wsLine = (r) => [...line(r), `ended ${r.ending}: menu open ${r.menu}, notice ${JSON.stringify(r.noticeAtAnswer)}, key 2 sent ${JSON.stringify(r.sentBy2)}`];
+const wsBad = wsBetween.filter((r) => !(!r.noticeAtAnswer.length && r.menu === (r.ending !== 'done') && JSON.stringify(r.sentBy2) === JSON.stringify(['switch-workspace to T4'])));
+check(`the workspace row, T4 landing between the clicks: slk's answer to the first click's switch, failed, refused as slk took it or an HTTP 400, leaves the menu open with nothing said of slk moving, and his next 2 switches to T4, the menu's second row as it is shown; done, the menu is closed on his own switch with nothing said, and his next 2 is the page's key for the second workspace as it is shown, T4 (${wsBetween.length})`, !wsBad.length, wsBad.map(wsLine));
 check('(listed for reading) the workspace row, T4 landing between the clicks: each ending of the first click\'s switch, what the page shows and what his 2 sends', true, wsBetween.map(wsLine));
 const unm = ran.filter((r) => r.case.startsWith('unmoved') && r.inTime);
 // A Block Kit button's press waits for slk's answer (his keys wait with
@@ -364,8 +354,8 @@ const unm = ran.filter((r) => r.case.startsWith('unmoved') && r.inTime);
 // often than a control did, and opens and selects what they do.
 const did = (r) => JSON.stringify([[...new Set(r.sent.map((x) => x.split(' ')[0]))], r.newTabs.length, r.selAfter]);
 const sends = (r) => r.sent.length >= Math.min(1, ...ctlOf(r.target).map((x) => x.sent.length)) && r.sent.length <= Math.max(0, ...ctlOf(r.target).map((x) => x.sent.length));
-const unmBad = unm.filter((r) => r.top0 !== r.top1 ? false : onOther(r) || r.toasts.includes(MOVED) || r.held || !sends(r) || !ctlOf(r.target).some((x) => did(x) === did(r)));
-check(`nothing moved (a neighbour's reaction count changed between the clicks): the double click does what a control did, is not refused and holds nothing (${unm.length})`, !unmBad.length, unmBad.map(line));
+const unmBad = unm.filter((r) => r.top0 !== r.top1 ? false : onOther(r) || r.toasts.includes(MOVED) || r.notice.length || !sends(r) || !ctlOf(r.target).some((x) => did(x) === did(r)));
+check(`nothing moved (a neighbour's reaction count changed between the clicks): the double click does what a control did, is not refused, and the page says nothing (${unm.length})`, !unmBad.length, unmBad.map(line));
 check(`no cell errors (${rows.filter((r) => r.error).length} of ${rows.length})`, !rows.some((r) => r.error), rows.filter((r) => r.error).map((r) => [r.target, r.case, r.error]));
 
 // ---------- a double click on a question's first answer ----------

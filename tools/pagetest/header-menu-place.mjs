@@ -5,14 +5,13 @@
 // thread changes, the thread closes, the channel changes, a view over the
 // channel, or none; by a commit of slk's (by no one) or by his own press
 // that asks slk for it (the commit by his request). With slk's change
-// replacing the menu's place, the change holds first and the banner
-// names a part; after he ends the hold, the menu is closed, or open with
-// its column showing its own place, and his Enter on its first row sends
-// for that place. His press on what would change the place (a replies
-// line, the thread's ✕, a conversation or a view in the list) is outside
-// the menu: it closes the menu, sends nothing and holds nothing, so no
-// act of his changes the place under the open menu. With nothing changed
-// nothing holds and Enter sends for the menu's place. Before header.js
+// replacing the menu's place, the page says nothing of slk moving, and
+// the menu is closed, or open with its column showing its own place, and
+// his Enter on its first row sends for that place. His press on what
+// would change the place (a replies line, the thread's ✕, a conversation
+// or a view in the list) is outside the menu: it closes the menu and
+// sends nothing, so no act of his changes the place under the open menu.
+// With nothing changed Enter sends for the menu's place. Before header.js
 // kept the menu's place, slk sending the commands for another thread or
 // conversation left the menu open, and it acted on the new one; a view
 // over the channel left its menu open over the view. Invented content,
@@ -53,7 +52,8 @@ const list = fs.readFileSync(fixture('merged', 'nothread', 'list.html'), 'utf8')
   .replace(/<[a-z]+ [^>]*class="lrow/, (m) => `<button type="button" class="lrow lview" tabindex="-1" data-id="@drafts" data-view="drafts"><span class="nm">Drafts</span></button>${m}`);
 const placeOf = (col) => js(`(() => { const r = document.getElementById('${col}').firstElementChild; return r?.dataset.thread && document.getElementById('${col}').getClientRects().length ? slk.place(r) : ''; })()`);
 const menuOpen = () => js("!!slk.layers.find((l) => l.name === 'commands')?.open()");
-const held = () => js('slk.holding()');
+// said is what the page says of slk moving: nothing, in every cell.
+const said = () => js("document.body.innerText.match(/Keys held|on its own/g) || []");
 const rows = [];
 for (const m of MENUS) {
   for (const [cn, ch] of Object.entries(CHANGES)) {
@@ -81,9 +81,7 @@ for (const m of MENUS) {
         answering = null;
         r.sent = s.posts.slice(n0).map((p) => p.type).filter((t) => !['look', 'draft', 'seen', 'read', 'typing', 'older'].includes(t));
         r.replaced = (await placeOf(m.col)) !== r.place;
-        r.changeHeld = await held();
-        r.banner = ((await page.banner())?.text || '').replace(/\n/g, ' / ').slice(0, 200);
-        for (let i = 0; i < 3 && (await held()); i++) await page.endHold();
+        r.said = await said();
         r.openAfter = await menuOpen();
         r.placeAfter = await placeOf(m.col);
         if (r.openAfter) {
@@ -94,29 +92,26 @@ for (const m of MENUS) {
           const p = s.posts.slice(n1).find((x) => ['command', 'star'].includes(x.type));
           r.actedOn = p ? `${p.team} ${p.channel}/${p.thread || ''}` : '';
         }
-        r.heldAtEnd = await held();
       } catch (e) {
         r.error = String(e).slice(0, 200);
       }
       console.log('INFO', JSON.stringify(r));
       rows.push(r);
-      for (let i = 0; i < 3 && (await held()); i++) await page.endHold();
       await page.key('Escape');
     }
   }
 }
 // ok is the rule for one cell.
 const ok = (r) => {
-  if (r.error || !r.opened || !r.place) return false;
+  if (r.error || !r.opened || !r.place || r.said.length) return false;
   if (r.openAfter && (r.placeAfter !== r.place || r.actedOn !== r.place)) return false;
-  if (r.by === 'nothing') return !r.changeHeld && r.openAfter && !r.heldAtEnd;
-  if (r.by === "slk's commit" && r.replaced && !(r.changeHeld && r.banner)) return false;
-  if (r.by === 'his press') return !r.sent.length && !r.openAfter && !r.changeHeld && !r.heldAtEnd;
+  if (r.by === 'nothing') return r.openAfter;
+  if (r.by === 'his press') return !r.sent.length && !r.openAfter;
   return true;
 };
 for (const m of MENUS) {
   const rs = rows.filter((r) => r.menu === m.name);
-  check(`${m.name}: with its place replaced by slk's commit, the change holds first and its banner names a part; after the hold the menu is closed or open on its own place, and Enter on it sends for that place; his press that would change the place closes the menu and sends and holds nothing; with nothing changed nothing holds (${rs.length} cells)`,
+  check(`${m.name}: with its place replaced by slk's commit, the page says nothing of slk moving, and the menu is closed or open on its own place, and Enter on it sends for that place; his press that would change the place closes the menu and sends nothing; with nothing changed the menu stays and Enter sends for its place (${rs.length} cells)`,
     rs.length === 9 && rs.every(ok), rs.filter((r) => !ok(r)));
 }
 done();

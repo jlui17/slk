@@ -225,9 +225,10 @@ export async function walk(sizes) {
     { name: 'confirm', variant: 'card', open: (id) => clickIn(id, 'button.press[data-confirm-title]'), items: 'button', step: 'Tab', kb: 'focus', back: 'button.btn.press.main' },
     { name: 'load-images', variant: 'held', open: () => page.key('I'), items: 'button', step: 'Tab', kb: 'focus' },
   ];
-  // Questions the page asks about a view's row, not a message: they name
-  // no message (views.js, views-apphome.js ask with none).
-  const notForAMessage = ['view-question', 'apphome-confirm'];
+  // Questions the page asks about a view's row or a theme's file, not a
+  // message: they name no message (views.js, views-apphome.js and
+  // settings.js ask with none).
+  const notForAMessage = ['view-question', 'apphome-confirm', 'settings-remove'];
   const forAMessage = await js("slk.layers.filter((l) => typeof l.target === 'function').map((l) => l.name)");
   const walked = new Set([...LAYERS.map((L) => L.layer || L.name), ...notForAMessage]);
   check('every layer the page registers for a message is walked here', forAMessage.length > 10 && forAMessage.every((n) => walked.has(n)), forAMessage.filter((n) => !walked.has(n)));

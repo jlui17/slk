@@ -99,9 +99,9 @@ state.open = true;
 s.push('head', 'thread', 'box');
 await page.size(760, 900);
 await sleep(300);
-// slk opened the thread over the channel the keys were in: the next key
-// is held until Esc (page.js, the keys go where the reader left them).
-check('at 760 slk\'s thread over the channel holds the next key until Esc', await page.endHold());
+// slk opened the thread over the channel the keys were in: the page says
+// nothing of it, and his next key, t, acts (the row below).
+check('at 760 slk\'s thread over the channel says nothing of slk moving', !(await page.js("/Keys held|on its own/.test(document.body.innerText)")));
 await page.key('t');
 z = await L();
 check('at 760 t hides the list and shows the thread alone, right of the pinned sidebar in the t3 look', z.zoom && !z.list && !z.chan && z.main === z.room && z.box && z.where === '#kiosk-app', z);

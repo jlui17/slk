@@ -95,8 +95,8 @@ const kindStarted = (e) => (e.type === 'change' ? (e.target?.tagName === 'SELECT
 // judged, for the next act and slk's data, its end is judged first if it
 // is still due: they come after its end, whenever the task for it would
 // have run. Anything else that ends it (its backstop, a mover outside it,
-// a refused click, the end of a hold) writes no landing and starts no
-// hold: the next act is judged against what came after.
+// a refused click) writes no landing: the next act is judged against
+// what came after.
 function closeAct(a = act, { judged = false } = {}) {
   if (!a || a !== act || a.closed) return;
   if (endDue === a) {
@@ -211,6 +211,86 @@ function pressEndsUnclicked(e) {
   }, e.pointerType === 'touch' ? actBackstop : 0);
 }
 const finishClick = () => slk.toast('Finish the click first.');
+// ---------- Keys typed on after his box closed ----------
+//
+// He types in a text field, and something that is not his own act takes
+// the cursor out of every text field (slk's commit disabled, hid or
+// removed the field, or moved the cursor; the page did): the letters he
+// goes on typing would be page keys where the keyboard then is (e settles
+// a thread, f unpins it and stops its session, y allows what a session
+// asks). So from there a typing key (typingKey: one character, Space,
+// Enter, Backspace, with no Ctrl, Meta or Alt) does nothing for up to
+// typedOnMs after the field lost the cursor, while he has not paused:
+// while less than typedPauseMs passed since the field lost it, or since
+// his key before this one. The key dropped says so in a toast that goes
+// by itself, and says it again when the words are no longer on the key
+// line. Nothing is held and there is nothing to end: the first key after
+// such a pause acts, every key acts once typedOnMs passed, whatever his
+// rhythm, and so does, at once, any key that is no typing (Esc, an arrow,
+// a chord) and any press.
+// wasTyping: his last key typed into a text field, and he has not left
+// the field himself. He leaves it by an act of his that began with the
+// cursor in a field and ended with it in none (actEnded: Esc, a send
+// that closes it), by Enter, Esc or Tab in the field (what closes it
+// after them is his own doing), by a press anywhere, and by a move of his
+// own that slk commits (slk.watchTyping, hisMove). A field the page draws
+// again with the cursor put back in it (a form's next gen) he never
+// left: only a cursor in no text field counts. It is set only by typing
+// in a field: a key pressed anywhere else acts at once, whatever slk
+// moved (tools/pagetest/box-closed-while-typing.mjs).
+let wasTyping = false;
+// When the cursor left that field for no field (noteFieldLost); null
+// while a text field has it.
+let lostAt = null;
+let lastKeyAt = -Infinity; // his last keydown (no modifier alone)
+const typedPauseMs = 1000;
+const typedOnMs = 3000;
+const typedOnWords = 'The box closed while you were typing. Those keys did nothing.';
+const droppedTyped = new Set(); // the codes of the keys dropped, until their keyup
+const typingKey = (e) => !e.ctrlKey && !e.metaKey && !e.altKey && ([...e.key].length === 1 || e.key === 'Enter' || e.key === 'Backspace');
+// cursorInField: the cursor is in a text field that takes text.
+const cursorInField = () => {
+  const a = document.activeElement;
+  return !!inField(a) && !a.disabled;
+};
+// leftField: he left the field himself, or the dropping is over.
+function leftField() {
+  wasTyping = false;
+  lostAt = null;
+}
+// noteFieldLost stamps the moment the field he was typing in lost the
+// cursor: after every change of the page (the observer under
+// giveFocusBack) and after a commit's apply (slk.watchTyping).
+function noteFieldLost() {
+  if (!wasTyping) return;
+  if (cursorInField()) lostAt = null;
+  else if (lostAt === null) lostAt = performance.now();
+}
+// typedOn says whether keydown e is dropped as one typed on after his
+// field lost the cursor, and keeps wasTyping for the key it lets by.
+function typedOn(e) {
+  const before = lastKeyAt;
+  lastKeyAt = e.timeStamp;
+  const field = cursorInField();
+  if (wasTyping && !field) {
+    // No change of the page was seen taking the cursor (a script moved
+    // it): it left since his key before this one.
+    if (lostAt === null) lostAt = before;
+    const since = e.timeStamp - lostAt;
+    if (typingKey(e) && since < typedOnMs && (since < typedPauseMs || e.timeStamp - before < typedPauseMs)) {
+      if (!slk.saying(typedOnWords)) slk.toast(typedOnWords);
+      droppedTyped.add(e.code);
+      return true;
+    }
+    leftField();
+    return false;
+  }
+  lostAt = null;
+  if (!field) return false;
+  if ((typingKey(e) && (e.key !== 'Enter' || e.shiftKey)) || e.isComposing || e.key === 'Process') wasTyping = true;
+  else if (['Enter', 'Escape', 'Tab'].includes(e.key)) wasTyping = false;
+  return false;
+}
 function gate(e) {
   if (!trusted(e)) return;
   if (modifierAlone(e)) {
@@ -220,6 +300,14 @@ function gate(e) {
   // Before the press changes the act, as the events still to come would
   // have seen it.
   if (e.type === 'pointerdown') scrollsSeen(e.timeStamp);
+  // A key typed on after his box closed does nothing, and its keyup goes
+  // with it; a press ends that at once.
+  if (e.type === 'pointerdown') leftField();
+  if ((e.type === 'keydown' && typedOn(e)) || (e.type === 'keyup' && droppedTyped.delete(e.code))) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
   if (otherPointers.has(e.pointerId)) {
     if (e.type === 'pointerdown' && !pressDown) otherPointers.delete(e.pointerId);
     else {
@@ -303,22 +391,19 @@ function gate(e) {
   }
   // A Space whose act slk's commit ended (watchTyping) is still his press
   // until its keyup, and judged there as in its act (aimed): its control
-  // drawn again or changed since the keydown, or his keys moved by slk's
-  // data under it (owesHold: the control put back with the cursor off it
-  // gets no click at all), it is refused, its click with it. One whose
-  // keydown acted already (a question's answer or its dismissal, which
-  // take their own button out) has no click left (spaceActed), whatever it
-  // sent, and the hold its act owes comes at its keyup all the same.
+  // drawn again or changed since the keydown, it is refused, its click
+  // with it. One whose keydown acted already (a question's answer or its
+  // dismissal, which take their own button out) has no click left
+  // (spaceActed), whatever it sent.
   if (e.type === 'keyup' && spaceDue && e.code === 'Space') {
     const k = spaceDue;
     spaceDue = null;
-    if (k.closed && !k.refused && !spaceActed(k) && !holding && (spaceOff(k.aim) || owesHold(k))) {
+    if (k.closed && !k.refused && !spaceActed(k) && spaceOff(k.aim)) {
       refuse(k);
       e.preventDefault();
       e.stopImmediatePropagation();
       return;
     }
-    raiseOwedHold(k);
   }
   if (e.type === 'mouseover' || e.type === 'mousemove') {
     // A mouse event at the pointer's last place is no move of the
@@ -333,7 +418,7 @@ function gate(e) {
   // act, above) ended
   // the press's landing (keyEndsPress): its release and its click land
   // nothing more. A press that goes on is the open act again at its
-  // release, unless a hold came since.
+  // release.
   const release = releaseTypes.has(e.type) && (e.detail > 0 || e.type.endsWith('up'));
   if (e.type === 'pointerdown') {
     cutPress = false;
@@ -342,8 +427,7 @@ function gate(e) {
   } else if (pressGoesOn && release) {
     const p = pressGoesOn;
     pressGoesOn = null;
-    if (holding) cutPress = true;
-    else if (act !== p) {
+    if (act !== p) {
       closeAct(act, { judged: true });
       act = p;
       p.closed = false;
@@ -375,7 +459,7 @@ function gate(e) {
     // closed a layer lands nothing, as at once. Else what slk changed
     // after the backstop judged the press's end is slk's own: the click
     // is admitted again where his keys are now, as an act it starts would
-    // be (a move of slk's holds).
+    // be.
     if (again.aim && !again.landsNothing && !again.drags && offAim(e, again.aim)) refuse(again);
     else if (again.admitted && !admit(e, 'press')) again.admitted = false;
   }
@@ -414,11 +498,10 @@ function gate(e) {
     // A press his keys' wait stops (his own request not answered yet) is
     // a press all the same: aimed judges its pointerdown, so on what came
     // under a resting pointer inside the still time it is refused once.
-    if (!a.admitted && e.type === 'pointerdown' && !holding && choice.chosen()?.waiting) {
+    if (!a.admitted && e.type === 'pointerdown' && choice.chosen()?.waiting) {
       a.waited = true;
       aimed(e, a);
     }
-    a.picked = a.admitted ? pickedSpare : '';
     if (a.admitted) {
       a.from = keyboardAt();
       a.cursorFrom = document.activeElement;
@@ -433,10 +516,10 @@ function gate(e) {
       // he pressed in. Empty ground outside them both.
       a.pressedIn = e.type === 'pointerdown' && !inField(e.target) && !e.target.isContentEditable && ['thread', 'channel'].includes(columnOf(e.target)) ? columnOf(e.target) : '';
       a.pressedOn = e.type === 'pointerdown' ? e.target : null;
-      // His press outside the layer on top (not on the key line, its keys,
-      // nor the banner): when it closes that layer it does nothing else.
+      // His press outside the layer on top (not on the key line or its
+      // keys): when it closes that layer it does nothing else.
       const top = e.type === 'pointerdown' ? slk.top() : null;
-      a.outsideOf = top && !top.el?.()?.contains(e.target) && !e.target.closest?.('#keyline, #held') ? top : null;
+      a.outsideOf = top && !top.el?.()?.contains(e.target) && !e.target.closest?.('#keyline') ? top : null;
       a.emptyGround = e.type === 'pointerdown' && !a.pressedIn && !slk.acting(e.target) && !e.target.closest?.('article.msg, input, textarea, select, label, summary') && !e.target.isContentEditable;
       a.picker = pickerAt(document.activeElement);
       a.row = a.picker ? rowName(a.picker) : '';
@@ -444,7 +527,7 @@ function gate(e) {
     // Every act of the reader's is his doing, from its first event (a
     // key and each of its repeats, a press, a paste, a drop, a
     // composition, a click made from the keyboard), even one the gate
-    // stops (a hold, a moved page): what slk answers late to a request
+    // stops (a moved page): what slk answers late to a request
     // before it does not act (slk.late), and a terminal key from before
     // it is not proven later (choice, W3). One the gate stops while the
     // keys wait for his own request is not: it waits with them
@@ -452,8 +535,6 @@ function gate(e) {
     if (kind !== 'hover' && (a.admitted || !choice.chosen()?.waiting)) markActed(e);
   }
   actOfEvent.set(e, a);
-  if ((e.type === 'pointerdown' || e.type === 'drop') && a.admitted) holdUnapprovedPress(e, a);
-  else if (e.type === 'keydown' && a.admitted && a.at === e.timeStamp && !movesInLayer(e)) holdUnapprovedLayerKey(a);
   // A multi-click's next press holds the button down again: the act ends
   // at its release (the end its last release had due was judged above).
   if (a.kind === 'press' && e.type === 'pointerdown' && a.released) {
@@ -491,7 +572,7 @@ function gate(e) {
   e.preventDefault();
   e.stopImmediatePropagation();
   // A select's refused change puts its value back (a change cannot be
-  // cancelled), under the hold the gate started.
+  // cancelled).
   if (e.type === 'change' && selectWas.has(e.target)) e.target.value = selectWas.get(e.target);
   // A refused click, or a key's keyup refused, ends its act: the next
   // press is a new one.
@@ -516,13 +597,13 @@ function backstopPress(a) {
 // and mouseup before it (they have no pointer; no pointerdown came since,
 // so they are the tap's), with no act since but a hover (the touch's own
 // mouse moves come before its click; his real mouse moving since the
-// press began is an act of his, and the click is then one of its own)
-// and no hold. The act's end is judged again at the click, and its
+// press began is an act of his, and the click is then one of its own).
+// The act's end is judged again at the click, and its
 // backstop runs again from there.
 let mouseMovedAt = -Infinity; // when his real mouse last moved (not a touch's own mouse events), after the gate's own listeners
 function pressClickAgain(e) {
   const a = lastAct;
-  if (a?.kind !== 'press' || !a.closed || !a.released || a.unpressed || a.clicked || a.pointerId == null || a.pressNo !== pressCount || holding) return null;
+  if (a?.kind !== 'press' || !a.closed || !a.released || a.unpressed || a.clicked || a.pointerId == null || a.pressNo !== pressCount) return null;
   if (act !== a && (act?.kind !== 'hover' || mouseMovedAt > a.at)) return null;
   const ok = ['click', 'auxclick', 'contextmenu'].includes(e.type) ? e.pointerId === a.pointerId : (e.type === 'mousedown' || e.type === 'mouseup') && pressType === 'touch';
   if (!ok) return null;
@@ -540,6 +621,10 @@ function actEnded(e) {
   if (scrollKeyScrolls(e)) readerScrolls = e.timeStamp + 1000;
   const a = actOfEvent.get(e) || (focusTypes.has(e.type) && e.target !== window ? act : null);
   if (!a || a !== act || a.closed || !a.admitted || e.type === 'keyup') return;
+  // His act began with the cursor in a field and took it out of every
+  // field: he left it (wasTyping). A mouse that moves after the field
+  // lost the cursor is no leaving.
+  if (wasTyping && inField(a.cursorFrom) && !cursorInField()) leftField();
   const p = a.picker;
   if (p && p === pickerAt(document.activeElement)) {
     if (e.type === 'input') p.byText = true;
@@ -683,29 +768,23 @@ function keyEndsPress(e, p) {
   endPress(p, 'key');
 }
 // judgeEnd judges act a at its end: where the keys are now is where the
-// reader chose (chosen), and his act left them in a part slk changed
+// reader chose (chosen). Where his act left them in a part slk changed
 // without him, or in the ground where they were not (a layer of his
-// closed over something that changed while it was open): the page holds
-// now. The one caller of choice.actEnds (tools/pagetest/static.mjs). When
-// the window changed size or zoom after the act's end event, it judges
-// nothing: the next act is judged against what that changed. A move of
-// the pointer puts his keys in no part: one that ends with them in
-// another part than it began in (the window's height closed the question
-// they were in, as the move's own redraw found before the page heard of
-// the size) judges nothing either.
+// closed over something that changed while it was open), they are there
+// all the same: the choice follows them (choice.follows), and the act's
+// end is written from there. The one caller of choice.actEnds
+// (tools/pagetest/static.mjs). When the window changed size or zoom after
+// the act's end event, it judges nothing: the next act is judged against
+// what that changed. A move of the pointer puts his keys in no part: one
+// that ends with them in another part than it began in (the window's
+// height closed the question they were in, as the move's own redraw
+// found before the page heard of the size) judges nothing either.
 function judgeEnd(a) {
   a.judged = true;
   if (a !== act || a.closed || !a.admitted || a.endWindow !== windowNow()) return;
   const place = keyboardAt();
   if (a.kind === 'hover' && place.focus.part !== a.from.focus.part) return;
-  if (!choice.actEnds(a, place) && !holding && !a.refused && choice.chosen() && !choice.admits(place)) {
-    // A press that only closed a layer holds nothing: his next act, from
-    // where his keys are now, is judged as any other.
-    if (a.landsNothing) return;
-    a.admitted = false;
-    const under = !choice.groundOk(place) && !groundPart(a.from.focus.part);
-    startHold(under ? { kind: widthMovedTo(place) ? 'resize' : 'under', under: true, layer: layerNoun(a.from.focus.part) } : { kind: partWhy.get(place.focus.part) || 'moved', arrival: place.focus.part });
-  }
+  if (!choice.actEnds(a, place) && !a.refused && choice.follows(place)) choice.actEnds(a, place);
 }
 
 // Every listener the page adds for an act's event or a focus event is
@@ -840,7 +919,7 @@ const slk = {
   // label, rank, open(), el() or drawsNothing, mode, target(), close(),
   // inPlace, repeats }: a menu, a picker, a panel over the page, the image
   // viewer, and each kind of question (slk.ask registers those). label names
-  // it in a sentence ("the emoji picker"), for the hold's note. Keys go to
+  // it in a sentence ("the emoji picker"). Keys go to
   // the open layer of the highest rank (top) and to nothing under it: its
   // own keydown listener begins with `if (slk.top() !== layer) return`, and
   // no key of the page's own, nor any other layer's, runs while it is open.
@@ -974,32 +1053,24 @@ const slk = {
     // Whether it may move slk's place: a commit of the request that moves
     // it is his only then (choice, W2 and W6).
     // by is the act of his that sent it (one sent on the live ticket of
-    // his last act is that act's), whose declaration its commit is held to
-    // (paintGuardOf).
+    // his last act is that act's).
     const by = slk.inAct() || (since && !since.acted()) ? act : null;
-    // Any request but a move or an open (onlyMoves) by a key the paint
-    // guard spared in a part whose target slk picked (admit), before the
-    // page painted where it took him, holds.
-    // A send, a reply or an edit of the text of a field (field: the box it
-    // reads, wherever the cursor is, its Send or Save too) whose saved
-    // draft he had not seen yet (unseenDrafts) holds, showing the draft's
-    // start.
-    const draft = by && by === act && ['send', 'reply', 'edit'].includes(action.type) ? unseenDraft(field, act) : '';
-    if (draft) {
-      const edit = editsAMessage(field);
-      startHold({ kind: 'beyond', draft, edit });
-      return Promise.resolve({ status: 0, text: `You had not seen ${edit ? "the message's text" : 'the saved draft'} in the box, so nothing was sent.` });
-    }
-    if (by && by === act && act.picked && !onlyMoves.has(action.type)) {
-      startHold({ kind: 'beyond', picked: act.picked });
-      return Promise.resolve({ status: 0, text: 'You had not seen where your request took you, so nothing was sent.' });
+    // The one send guard (retargeted): the first send or reply from a box
+    // (field: the box it reads, wherever the cursor is, its Send too)
+    // whose thread or conversation slk changed with no press of his is not
+    // sent, once. The box says so in its own note and keeps its text; the
+    // Claude Code panel's box, whose words go to the session of the
+    // thread shown, says so where it says every refusal (session.js).
+    if (sendTypes.has(action.type) && field && retargeted.has(field)) {
+      retargeted.delete(field);
+      const to = boxNow(field);
+      return Promise.resolve({ status: 0, text: `Not sent: this box now ${{ reply: 'replies', send: 'sends' }[action.type] || 'writes'} to ${to}. ${act?.kind === 'key' ? 'Press Enter again to send.' : 'Click Send again.'}` });
     }
     const { team, channel, thread, message, mentioned } = action;
     const view = action.view || (action.type === 'jump' && channel === threadsViewID ? 'threads' : '');
     const slash = slashText.test(action.text || '');
     const named = { type: action.type, team, channel, thread, message, mentioned, view, slash };
     sentRequests.set(action.id, { moves: moving, type: action.type, from: slk.inAct() && act?.from ? columnOfPart(act.from.focus.part) : '', by, named });
-    if (by) for (const p of Object.keys(rowOf(named))) newestFor.set(p, action.id);
     if (sentRequests.size > 256) sentRequests.delete(sentRequests.keys().next().value);
     // A request slk marks as moving the keys, sent by the reader's act:
     // the keys wait for slk's answer to it (chosen).
@@ -1019,8 +1090,7 @@ const slk = {
     // (slkMoved, internal/ui). One posted with no act behind it (a read, a save, a look)
     // is about what the page shows, not where he chose: it names the
     // counter of the last commit the page applied (the one being applied,
-    // from inside its apply), so a hold does not stop the page reading or
-    // saving.
+    // from inside its apply).
     const place = (slk.inAct() || since ? choice.chosen()?.gen : lastSeen?.after || choice.chosen()?.gen) || null;
     const res = (async () => {
       try {
@@ -1041,8 +1111,8 @@ const slk = {
     if (moving) {
       res.then((r) => {
         const c = choice.chosen();
-        if (r?.status === 202 || c?.waiting !== action.id || holding) return;
-        refusedHere(r?.text || 'slk did not answer.');
+        if (r?.status === 202 || c?.waiting !== action.id) return;
+        refusedHere();
       });
     }
     return res;
@@ -1061,14 +1131,15 @@ const slk = {
   // slk stopped and no slk came back, or the same slk never took it from
   // its queue. It is followed on all the same.
   unnamedWait: 30000,
-  // track has settle(state, reason, copied, lost, blocks) hear where the
-  // action id stands each time the outcomes part says so, until it is
-  // done, refused or failed; copied is what a copy gave the page to copy
-  // (copy.js); lost says slk will never name it again (settleLost): it
+  // track has settle(state, reason, copied, lost, blocks, made) hear
+  // where the action id stands each time the outcomes part says so, until
+  // it is done, refused or failed; copied is what a copy gave the page to
+  // copy (copy.js); lost says slk will never name it again (settleLost): it
   // is failed for want of an answer, and may have gone through; blocks
   // says slk's outcome marks the failure as one that comes again
   // (Outcome.Blocks, actions.go: Slack takes no edit of the message any
-  // more), so its sender turns the action off.
+  // more), so its sender turns the action off; made is what the action
+  // made (settings.js: the theme added).
   tracked: new Map(),
   track(id, settle) {
     this.tracked.set(id, settle);
@@ -1095,17 +1166,19 @@ const slk = {
   },
 
   // keyline draws the keys that work now, as many as fit whole: the
-  // hints at the line's end, the least used, go first. The line's first
-  // hint never goes. Nor does an Esc that ends the line and closes
-  // something open over the page: an open layer's, and a mode's that says
-  // keepsEsc (a message box's, on its buttons); the hints before it give
-  // way, from the end. Any other mode's line drops from the end, its Esc
-  // too (the Claude Code panel's, the typing line's). While a hint says
-  // it stays (the keys of a message that was not sent, whose buttons
-  // name no key: box.js), those are the hints that never go, in place of
-  // the first: every other gives way to them, and in a line too narrow
-  // even for them alone (.tight) All keys gives them its room
-  // (page.css).
+  // hints at the line's end, the least used, go first, after any hint
+  // that says it goes before them (dropFirst: Settings' Move, which
+  // stands first in the line as every part's does, and which its panel
+  // shows anyway). The line's first hint never goes otherwise. Nor does
+  // an Esc that ends the line and closes something open over the page: an
+  // open layer's, and a mode's that says keepsEsc (a message box's, on
+  // its buttons); the hints before it give way, from the end. Any other
+  // mode's line drops from the end, its Esc too (the Claude Code panel's,
+  // the typing line's). While a hint says it stays (the keys of a message
+  // that was not sent, whose buttons name no key: box.js), those are the
+  // hints that never go, in place of the first: every other gives way to
+  // them, and in a line too narrow even for them alone (.tight) All keys
+  // gives them its room (page.css).
   keyline() {
     // The line's own width, which a toast takes its share of (toasts.css):
     // the side lists beside it make it narrower than the window.
@@ -1115,7 +1188,6 @@ const slk = {
     // offers only where no layer is open is gone then (palette.css).
     line.classList.toggle('over-layer', !!slk.top());
     line.classList.remove('tight');
-    if (holding) return heldLine();
     if (opening && choice.chosen()?.waiting) return openingLine();
     const mode = currentMode();
     const now = saidOnce(currentHints());
@@ -1131,7 +1203,9 @@ const slk = {
       line.classList.toggle('no-offer', noOffer);
       const els = now.map(hintElement);
       hints.replaceChildren(...els);
-      for (let i = now.length - 1 - kept; i >= 0 && over(); i--) if (some ? !now[i].stays : i > 0) els[i].remove();
+      // A hint that goes first leaves the hint after it as the line's first.
+      for (let i = 0; i < now.length - kept && hints.childElementCount > 1 + kept && over(); i++) if (now[i].dropFirst && !now[i].stays) els[i].remove();
+      for (let i = now.length - 1 - kept; i >= 0 && over(); i--) if (some ? !now[i].stays : els[i] !== hints.firstElementChild) els[i].remove();
       if (!over()) break;
     }
     line.classList.toggle('tight', some && over());
@@ -1172,9 +1246,8 @@ function newID() {
 // element, or a name), or null. Enter takes the first result for the
 // text: the row follows each answer, and is no part of the keys' place.
 // Once the reader moves the row himself (a key, the pointer over a row),
-// the row is part of the place (keyboardAt), so an answer that moves it
-// or takes it away holds the keys; typing again gives the choice back to
-// the text (actEnded).
+// the row is part of the place (keyboardAt); typing again gives the
+// choice back to the text (actEnded).
 // slk.results.fields lists every such field, for tools/pagetest/results.mjs.
 const pickers = []; // every results field: { el, field, row, byText }
 slk.results = (el, text = () => el.value, { field = () => el, row = () => null } = {}) => {
@@ -1316,10 +1389,9 @@ const clickStill = 400; // ms: a control must have been where it is this long fo
 // once at load: there a stamp would never come, and every rule that
 // waits for one would refuse the reader for good. Until
 // its entry comes a stamp is pending, as for a page behind another tab.
-// Every time a still rule, a hold or a "has he seen it" rule reads comes
-// from here (shownStamp below, quietUntil, paintAt, heldPainted,
-// firstPaintAt, a draft's painted); until it comes, each rule takes the
-// change as just made.
+// Every time a still rule or a "has he seen it" rule reads comes from
+// here (shownStamp below); until it comes, each rule takes the change as
+// just made.
 const shownSlack = 17; // ms
 const shownByElement = PerformanceObserver.supportedEntryTypes?.includes('element');
 const shownMarks = new Map(); // a marker's elementtiming name -> { el, fns, in, n }, until its entry comes
@@ -1490,7 +1562,6 @@ const pressGone = () => {
   pressEnds();
   pressUpAt = -Infinity;
   droppedKey = '';
-  raiseOwedHold(spaceDue);
   spaceDue = null;
   // A press a key let go on (a button's): its release and click land
   // nothing.
@@ -1609,7 +1680,7 @@ const ownMoved = new WeakMap(); // a scroller -> [dx, dy] the page scrolled it i
 let readerScrolls = -Infinity; // until when a scroll is the reader's (his wheel, a key, a drag)
 let hisScroll = false; // he scrolled since the last measure
 let changedSince = false; // something asked for a measure since the last (measureSoon)
-let layerBoxes = new Map(); // each open layer, and the hold banner or completion list shown, at the last measure -> { box, of }
+let layerBoxes = new Map(); // each open layer, and the completion list shown, at the last measure -> { box, of }
 let measures = 0;
 let measureMs = 0;
 // For tools/pagetest: how many measures, and the time they took.
@@ -1779,7 +1850,7 @@ function measure(t) {
   }
   // A layer that closed uncovered what lay under its box: that came into
   // sight now, for any pointer. The message it was opened for stays, as a
-  // press on its text. The hold banner, the completion list, the notice
+  // press on its text. The completion list, the notice
   // that slk stopped and the one that it was updated (stream.js) and the
   // toasts (toasts.js, pinned.js), drawn over the page and taking no room,
   // are no layers: they uncover what they covered the same way when they
@@ -1792,8 +1863,8 @@ function measure(t) {
   }
   // (Neither is looked for in the whole page, which on a long stream is a
   // walk of every node at each measure.)
-  for (const c of [document.getElementById('held'), ...document.body.children]) {
-    if (c && !c.hidden && (c.id === 'held' || c.id === 'stream-down' || c.id === 'page-updated' || c.classList.contains('complete'))) shown.set(c, { box: boxOf(c), of: null });
+  for (const c of document.body.children) {
+    if (!c.hidden && (c.id === 'stream-down' || c.id === 'page-updated' || c.classList.contains('complete'))) shown.set(c, { box: boxOf(c), of: null });
   }
   for (const c of toastStack.children) {
     const box = boxOf(c);
@@ -2483,15 +2554,9 @@ const spaceClicks = (el) => !!el?.matches?.('button, summary, input:is([type="ch
 const spaceActed = (a) => a.sent.length > 0 || !!a.aim?.down?.defaultPrevented;
 // refuse stops the rest of a's events: the click does nothing. The next
 // press is a new act, even one this near. It is the one place a refused
-// press says so, and it says one thing: when slk's data came since the
-// press began and his keys are no longer where he chose (owesHold), the
-// hold with its cause; else the toast. Its end then holds nothing
-// (judgeEnd).
+// press says so, and it says one thing, the toast.
 function refuse(a) {
-  if (!a.refused) {
-    if (owesHold(a)) startHold(causeNow(choice.chosen()));
-    else slk.toast(a.kind === 'key' ? 'The page moved. Press again.' : 'The page moved. Click again.');
-  }
+  if (!a.refused) slk.toast(a.kind === 'key' ? 'The page moved. Press again.' : 'The page moved. Click again.');
   a.refused = true;
   // It closes no layer, and with one open the cursor is in the top one:
   // its mousedown may have put it in a box under it.
@@ -2500,26 +2565,10 @@ function refuse(a) {
   if (a.kind !== 'key' || keptAim(a.aim)) choice.givenBack();
   return false;
 }
-// owesHold says whether act a owes the hold at its end: slk's own change,
-// applied while a was in flight, moved his keys (keysMovedBySlk counts
-// the applies after which his keys' place or their ground is not what
-// it was, watchTyping; a notes the count when it began), and his keys
-// are not where he chose
-// (choice.admits). The hold that change owed, which holdIfMoved leaves
-// to the act's end, whether or not it moved slk's place counter (his
-// selected message taken out moves none). What his own act does to his
-// keys, before or after slk's change, owes nothing.
-const owesHold = (a) => a.keysMovedAt !== keysMovedBySlk && !!choice.chosen() && !choice.admits();
-// raiseOwedHold starts the hold a Space's closed act owes (holdIfMoved
-// left it to the keyup) where its keyup refuses nothing: its keydown
-// acted already (spaceActed), or the window's blur ended it (pressGone).
-const raiseOwedHold = (k) => {
-  if (k?.closed && !k.refused && !holding && owesHold(k)) startHold(causeNow(choice.chosen()));
-};
 // keptAim says whether a refused key's control was drawn again by slk
 // (it left the page; W8 givenBack takes where the page gave the cursor
 // back). A control the page changed in place under his key, the same
-// element with another identity, is no give-back: his next key holds.
+// element with another identity, is no give-back.
 const keptAim = (aim) => !aim?.el || !aim.el.isConnected || slk.identity(aim.el) === aim.id;
 
 // ---------- The keys go where the reader chose ----------
@@ -2537,7 +2586,11 @@ const keptAim = (aim) => !aim?.el || !aim.el.isConnected || slk.identity(aim.el)
 // approved and the counter of the last commit applied live in one closure
 // (choice), whose writers are the only code that writes them
 // (tools/pagetest/static.mjs; docs/fork.md, "The reader's choice names
-// slk's place counter", "A hold approves one part"):
+// slk's place counter"). What he approved (approved, keysIn, and the
+// tables landings, groundMoves, namesPlace and layerActs that feed them)
+// is still written by each writer, and decides nothing he sees: W4
+// approves every part the page shows at his next act. It goes in a
+// change of its own.
 //
 //   W1 actEnds        his act the gate let act ends: where it left the keys;
 //                     a part his act itself made or changed (a layer, a
@@ -2546,8 +2599,10 @@ const keptAim = (aim) => !aim?.el || !aim.el.isConnected || slk.identity(aim.el)
 //                     one whose answer the page lands his keys on
 //   W3 terminalCommit a commit of a key in slk's terminal, proven later
 //                     than his last act in the page
-//   W4 holdEnds       he ends the hold: the place and counter its banner
-//                     named, and the one part his keys are in is approved
+//   W4 follows        slk moved, or the browser took the cursor from
+//                     where his act left it: his keys are where they are
+//                     now, at slk's counter now, and every part the page
+//                     shows is approved
 //   W5 stayPut        his request refused or failed, or he gave up waiting:
 //                     where his act left the keys, the counter unchanged
 //   W6 ownCommit      a commit by a request of his last act that is no
@@ -2567,41 +2622,33 @@ const keptAim = (aim) => !aim?.el || !aim.el.isConnected || slk.identity(aim.el)
 // chosen's, and the gate would have let an input act. A commit by no
 // one, and a snapshot, write nothing.
 //
-// The gate (admit) lets an act act only when the counter of the last
-// commit applied is chosen's, the keys are where he chose (samePlace),
-// and the part they are in shows the target he approved for it. An act
-// of his that leaves his keys in a part whose target he has not approved
-// holds at once. While held, an act does nothing but end the hold, with
-// a fresh Esc at least heldGrace ms after the banner painted, or a press
-// on its Go on, and only while the place, the counter and the banner's
-// text are still so; while chosen waits for R, it does nothing, and the
-// key line says "Opening…" (Esc stops waiting); an input older than the
-// first paint after a commit that changed the counter or the place, or
-// within quietMs of the first paint, a reload's, or a terminal move's
-// paint, starts the hold. While held, everything but the banner and the
-// key line is inert and the cursor is on the banner, so typing, a paste
-// or a drop has nowhere to go. What was typed stays in its field for its
-// old target (the box keeps it as that target's draft).
+// The gate (admit) lets every act of his act where his keys are, once
+// the page has painted, with two exceptions: before the first paint the
+// page shows nothing he could have chosen, and while chosen waits for R
+// (his own request that moves the keys) an act does nothing and the key
+// line says "Opening…" (Esc stops waiting). When slk moved since he chose
+// (it opened a thread, switched, closed a layer, or the page loaded
+// again), nothing is said and nothing is held: his choice follows his
+// keys to where they are (W4), and the key acts there. The part with the
+// keyboard shows where that is. One thing is kept back, a send from a box
+// slk gave another thread or conversation (retargeted).
 //
-//   slk.writesTo(field, target)  target() names what field writes to now
-//       (a box: its thread or conversation), so a field the page draws
-//       again is the same place, and one that writes elsewhere is not.
+//   slk.writesTo(field, target, { sends })  target() names what field
+//       writes to now (a box: its thread or conversation), so a field the
+//       page draws again is the same place, and one that writes elsewhere
+//       is not. sends: its send is one the send guard keeps back (the
+//       boxes, the Claude Code panel's box).
 const writesTo = new WeakMap(); // field -> () => what it writes to now
-slk.writesTo = (field, target) => writesTo.set(field, target);
-let holding = false;
-let heldPair = null; // { place, gen }: where ending the hold leaves him, and slk's counter, as the painted banner names them
-let heldCauses = []; // why the keys are held: [{ kind, reason }] (holdCause), in the order they came
-let heldBase = null; // the place the banner compares with (holdBase)
-let heldText = ''; // the banner's text as painted
-let heldPainted = 0; // when the banner was last on screen (whenShown, an event's timeStamp clock); 0 before
-let heldFrom = null; // where the cursor was when the hold began
-let heldLayer = ''; // the layer his keys were in when the hold began, or '' (startHold): what a width change can close in the hold
-let heldAlso = []; // the parts ending the hold approves beside the one the keys are in (a layer's origin)
-let inerted = []; // what the hold made inert
+const sendFields = new Set(); // the fields whose send the one send guard keeps back
+slk.writesTo = (field, target, { sends = false } = {}) => {
+  writesTo.set(field, target);
+  if (sends) sendFields.add(field);
+};
 let opening = false; // the key line says "Opening…": an act came while chosen waits
-const heldGrace = 400; // ms: an Esc or a press sooner than this after the banner painted was not aimed at it
-const quietMs = 400; // ms: no input acts this long after the first paint, a reload's, or a terminal move's
-// The page's answer to a stale counter, as slk says it (slkMoved, internal/ui).
+
+// slk's answer to a request that names a counter it has moved from, as
+// slk says it (slkMoved, internal/ui): an upload so refused sent nothing
+// and offers Retry (files.js).
 const movedReason = 'slk moved; nothing was sent.';
 
 // slk's place counter as the wire carries it, in a commit's before and
@@ -2610,10 +2657,8 @@ const movedReason = 'slk moved; nothing was sent.';
 const counterOf = (c) => (c && typeof c.process === 'string' && Number.isFinite(c.n) ? { process: c.process, n: c.n } : null);
 const sameCounter = (a, b) => !!a && !!b && a.process === b.process && a.n === b.n;
 // The tab keeps the reader's choice whole (the counter, the place with its
-// parts, focus and names, and what he approved), and a hold that stands:
-// a reload compares with them.
+// parts, focus and names, and what he approved).
 const keptGenKey = 'slk.place';
-const keptHoldKey = 'slk.hold';
 
 // changedParts lists the parts whose target differs between the places a
 // and b, a part either has (a layer opened or closed included).
@@ -2657,7 +2702,7 @@ slk.lands = (decl) => {
 // body: one from a field leaves the cursor there) and his Tab off the page's last
 // control (the browser's own bar has the cursor) name the keyboard's
 // column, where his keys go; else the cursor in a field or on a control of the ground names
-// its column (what it writes to is approved, or the gate holds). His Tab
+// its column. His Tab
 // onto a control outside every column (the pinned sidebar's, before the
 // search field) names the keyboard's column too: his next key is still
 // that column's. A cursor
@@ -2719,6 +2764,8 @@ const landings = {
   'read-session-options': 'stays', 'continue-session': 'stays',
   'rename-thread': 'stays', 'auto-rename-thread': 'stays', // a pinned thread's title (pinnedtitle.js)
   'set-thread-group': 'stays', 'new-thread-group': 'stays', 'edit-thread-group': 'stays', 'ungroup-threads': 'stays',
+  // Settings (settings.js): a setting and a theme file name no place.
+  'set-setting': 'stays', 'reset-setting': 'stays', 'add-theme': 'stays', 'remove-theme': 'stays',
   'place-thread': 'stays', 'place-thread-group': 'stays', // a row or a group dragged to a place (pinneddrag.js)
 };
 
@@ -2815,37 +2862,6 @@ const namedLanding = (sent, place) => (sent.named.slash || !namesPlace[sent.type
   .filter(([p, rule]) => place.parts[p] && (rule === 'slk picks' || (rule === 'named' && meets(rule, place.parts[p], '', p, sent.named))))
   .map(([p]) => p));
 
-// After his own request's answer where slk picked a part's target, a key
-// the paint guard spared may post only a type that moves or opens
-// (onlyMoves) before the page painted where it took him: every other
-// type holds (slk.post), with no default. writes is every other type slk
-// takes from the page: what writes to Slack or to what slk keeps for him
-// (a message, a reaction, a mark, read state, his status, a draft, a
-// join), and what may (a command, a line of the command line, a form's
-// close, which tells its app). tools/pagetest/static.mjs fails on a type
-// on neither list or on both, on a type on onlyMoves whose handler in slk
-// settles a write, joins or answers Pending, and on a type whose handler
-// settles that is not on writes.
-const onlyMoves = new Set([
-  'open-thread', 'close-thread', 'older', 'newest', 'complete-list', 'open-conversation', 'jump-list', 'emoji-list', 'begin-edit', 'open-link',
-  'message-more', 'forward-list', 'open-view', 'threads-open', 'threads-more', 'activity-open', 'activity-unread-only', 'drafts-open', 'inbox-open',
-  'inbox-fetch', 'hidden-list', 'walk-unread', 'walk-mentions', 'walk-history', 'open-slack-link', 'toggle-activity', 'jump-to-mark', 'back-jump',
-  'marks-list', 'profile', 'people-list', 'presence-open', 'status-emoji-list', 'pins-list', 'pins-open', 'search-step', 'form-open-in-slack',
-  'apphome-tab', 'draft-preview', 'open-pinned-thread', 'preview-thread',
-]);
-const writes = new Set([
-  'send', 'reply', 'edit', 'react', 'delete', 'press', 'forward', 'remove-preview', 'mark-unread', 'shortcut-run', 'hide-author', 'unhide-author',
-  'set-mark', 'set-channel-mark', 'delete-mark', 'activity-read', 'drafts-delete', 'inbox-done', 'star', 'set-status', 'presence', 'form-submit',
-  'form-close', 'apphome-press', 'open-mentioned-channel', 'jump', 'open-search-result', 'attach', 'detach', 'draft', 'look', 'load-images', 'copy',
-  'open-link-in', 'copy-profile', 'show-pane', 'shortcut-list', 'search-here', 'dm-order', 'switch-workspace', 'open-direct-message', 'command',
-  'command-line', 'pin-thread', 'unpin-thread', 'settle-thread', 'unsettle-thread', 'snooze-thread', 'wake-thread', 'undo-thread-move',
-  'start-session', 'send-to-session', 'answer-session', 'interrupt-session', 'stop-session', 'set-session-option',
-  'read-session-options', 'continue-session',
-  'rename-thread', 'auto-rename-thread',
-  'set-thread-group', 'new-thread-group', 'edit-thread-group', 'ungroup-threads',
-  'place-thread', 'place-thread-group',
-]);
-
 // onAMessage is the types that act on one message: slk refuses each when
 // the message it names is not in its pane (pageMessage in internal/ui).
 // post refuses one that names no message the page shows there
@@ -2881,13 +2897,13 @@ const choice = (() => {
   let approved = Object.freeze({});
   // closedOver is the choice W2 wrote when his request closed a layer and
   // left his keys in a ground focus that is not the one he put them in:
-  // what was under the layer changed while it was open (causeNow).
+  // what was under the layer changed while it was open.
   let closedOver = null;
   // closedLayer is the layer that request closed, which the cause names.
   let closedLayer = '';
   // widthMoved: his window's width last moved his keys to the ground
   // part to (W7), with keysIn as it was then (ground); it stands until
-  // keysIn is written again (causeNow).
+  // keysIn is written again.
   let widthMoved = null;
   const keep = () => {
     try {
@@ -3120,14 +3136,12 @@ const choice = (() => {
     },
     // W3: a commit of a key in slk's terminal, with the counter before it
     // his choice's, the gate admitting just before it, and the key proven
-    // later than his last act in the page: t0 - age is when slk had
-    // handled it at the latest (age is truncated to whole ms: 1), less
-    // a second for a busy slk to read it. What it changed is approved.
+    // later than his last act in the page (keyLaterThanAct). What it
+    // changed is approved.
     terminalCommit(seen) {
       const { commit } = seen;
-      if (commit.by !== 'terminal' || typeof commit.age !== 'number' || !chosen) return false;
+      if (!chosen || !keyLaterThanAct(commit, seen.t0)) return false;
       if (!sameCounter(seen.before, chosen.gen) || !seen.admitted) return false;
-      if (!(seen.t0 - commit.age - 1 - 1000 > actedAt)) return false;
       const place = keyboardAt();
       approve(changedParts(seen.was, place), place);
       // He looked at the terminal, which showed him the ground, under
@@ -3138,27 +3152,26 @@ const choice = (() => {
       write({ place, gen: seen.after, sent: [], at: actedAt });
       return true;
     },
-    // W4: he ends the hold, with the banner painted heldGrace ms or more
-    // before his Esc or Go on (e), and the counter and the place the
-    // banner named still so: the keys are there, at that counter, and the
-    // part they are in is approved. No other part is.
-    holdEnds(pair, e) {
-      if (!heldPainted || e.timeStamp < heldPainted + heldGrace) return false;
-      if (!sameCounter(counter, pair.gen) || !samePlace(pair.place, keyboardAt(holdTarget()))) return false;
-      approve([pair.place.focus.part, ...(pair.also || [])], pair.place);
-      // A banner that names a ground part named the whole ground focus.
-      land(pair.place, columnOfPart(pair.place.focus.part));
-      // One that names the ground a held act in a layer works on (also)
-      // told him what is under the layer now: closing it lands where the
-      // cursor goes back to, as that ground is now (groundBack).
-      if (pair.also?.some(groundPart) && columnOfPart(groundBack().focus.part) === columnOfPart(approved.keysIn?.part || '')) landUnder(true);
-      write({ place: pair.place, gen: pair.gen, sent: [], at: actedAt });
+    // W4: slk moved since he chose, or the browser took the cursor from
+    // where his act left it (a field his own press hid): his keys are
+    // where they are now (place), at the counter of the last commit
+    // applied, and every part the page shows is approved. Nothing is said
+    // and nothing is held: the gate asks for it at his next act, and the
+    // end of an act for where that act left his keys.
+    follows(at) {
+      if (!chosen) return false;
+      const place = at || keyboardAt();
+      approve(Object.keys({ ...approved, ...place.parts }).filter((p) => p !== 'keysIn'), place);
+      if (groundPart(place.focus.part)) land(place, columnOfPart(place.focus.part));
+      else landUnder(true);
+      write({ place, gen: counter, sent: [], at: actedAt });
       return true;
     },
     // W5: his request was refused or failed, or slk settled it where W2
     // could not take it, or he gave up waiting for it: the keys stay where
     // his act left them, at his choice's counter, and the request is no
-    // longer his. A counter that moved meanwhile holds at his next input.
+    // longer his. A counter that moved meanwhile is followed at his next
+    // input (W4).
     stayPut() {
       if (!chosen) return false;
       write({ place: chosen.place, gen: chosen.gen, sent: [], at: actedAt });
@@ -3200,10 +3213,10 @@ const choice = (() => {
     // slk unmoved since he chose (mayTake) and his keys still in the
     // layer they were in, they are where they are now. A layer the width
     // closed (a menu or picker whose message it hid), or no layer, leaves
-    // chosen as it was: his next key holds, for the page's size.
+    // chosen as it was: his next key follows where they are (W4).
     // W8: his press refused where slk drew what he pressed again, slk
     // unmoved since he chose (mayTake; inside his own request's wait slk
-    // may have moved his keys with no hold yet): the keys are where the
+    // may have moved his keys): the keys are where the
     // page gave the cursor back, in a place he approved. What his last
     // act sent and waits for stays his: the refused press sent nothing.
     givenBack() {
@@ -3297,18 +3310,7 @@ function groundBack() {
   // layer's element stays on the page (the emoji picker's search field).
   return el?.isConnected && columnOf(el) && !slk.layers.some((x) => x.el?.()?.contains(el)) ? keyboardAt(el, { under: true }) : groundUnder();
 }
-// A hold in force keeps chosen; the ground still lands under it.
-slk.windowMoved = () => {
-  if (!holding) return choice.windowMoves();
-  // The layer his keys were in when the hold began, closed by the width
-  // while it stands, is named when that hold ends (endHold). One closed
-  // before the hold began is the hold's own business: its banner says so.
-  if (heldLayer && !keyboardAt().parts[heldLayer]) closedInHold = layerNoun(heldLayer);
-  return choice.landUnder();
-};
-// closedInHold names the layer of his the width closed while the hold
-// stood, or ''.
-let closedInHold = '';
+slk.windowMoved = () => choice.windowMoves();
 // partsNow is each part the page shows and its target: the list (no
 // target of its own), the channel column's conversation or slk's view, a
 // cover of the page's own, the thread column's thread, and each open
@@ -3415,17 +3417,16 @@ function shownIn(id) {
   return root?.dataset.thread ? `${root.dataset.team || ''} ${root.dataset.thread}` : '';
 }
 
-// ---------- What the banner calls things ----------
+// ---------- What the page calls things ----------
 
-// The banner names each part and what the keys act on by what the reader
+// The page names each part and what the keys act on by what the reader
 // reads on the page: a conversation by its name, a thread by its
 // conversation, its first message's author and time, and its first
 // words; a layer by its kind and what it is about. namesOf takes them
 // for a place when it is taken (a place he chose keeps the names it had);
 // none is part of the place's identity.
 //
-// layerKinds names each kind of layer with a noun that reads after "Your
-// keys are now in the", "a new" and "a different": the table is total
+// layerKinds names each kind of layer with a noun: the table is total
 // (tools/pagetest/static.mjs), and a layer with no entry is named as
 // such.
 const layerKinds = {
@@ -3434,12 +3435,9 @@ const layerKinds = {
   'pinned-snooze': 'snooze menu', 'pinned-row': 'thread menu', 'pinned-sessions': 'sessions list', 'pinned-groups': 'thread group menu', 'pinned-group': 'group menu',
   'new-message': 'New message picker', presence: 'presence menu', profile: 'profile card', react: 'emoji picker', shortcuts: 'shortcuts menu',
   viewer: 'image viewer', workspaces: 'workspaces menu', 'pinned-field': 'group name field', 'session-option': 'Claude Code option menu',
-  'pinned-rename': 'title field', palette: 'list of actions',
+  'pinned-rename': 'title field', palette: 'list of actions', settings: 'Settings panel',
 };
 slk.layerKinds = layerKinds;
-// layerNoun is the noun of the layer of a place's part ('layer form'),
-// for the cause that names what was under it.
-const layerNoun = (part) => (part?.startsWith('layer ') ? kindOfLayer(part.slice(6)) : '');
 const kindOfLayer = (name) => (slk.ask?.kinds?.has(name) ? 'question' : layerKinds[name] || `layer with no name (${name})`);
 // plain is untrusted text as a line: no newlines, no direction controls.
 const plain = (s) => (s || '').replace(/[\u0000-\u001f\u007f-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -3665,14 +3663,13 @@ slk.names = {
   has: nameRecord.has,
 };
 // keptNameKeys is what the record never lets go of: the targets he
-// approved, his choice's and the banner's base's.
+// approved and his choice's.
 function keptNameKeys() {
   const keys = new Set();
   const add = (p, t) => t && keys.add(p === 'layer form' ? formKeyOf(t) : stemOf(t));
   const ok = choice.approved();
   for (const [p, t] of Object.entries(ok)) add(p === 'keysIn' ? t?.part : p, p === 'keysIn' ? t?.target : t);
   for (const [p, t] of Object.entries(choice.chosen()?.place.parts || {})) add(p, t);
-  for (const [p, t] of Object.entries(heldBase?.parts || {})) add(p, t);
   return keys;
 }
 // nameKeyOf is the record's key for a part's target, e its names: a form
@@ -3962,8 +3959,8 @@ function focusName(p, a = document.activeElement) {
   if (f.at.startsWith('list ')) return { pre: 'on the row', quote: cutWords(plain(spaced(document.querySelector('#list .kb')))) };
   const top = slk.top();
   let s = selectedEl(top, f.col, a);
-  // A control of a layer that a is not in (the banner has the cursor
-  // while the hold stands) is the one in the layer its key names.
+  // A control of a layer that a is not in is the one in the layer its
+  // key names.
   if (!s?.el && top && f.at) {
     const el = [...(top.el?.()?.querySelectorAll(controlSel) || [])].find((x) => slk.identity(x) === f.at);
     if (el) s = { el };
@@ -4001,294 +3998,16 @@ function rowText(f) {
   return r && typeof r !== 'string' ? spaced(r) : f.row;
 }
 
-// ---------- The banner ----------
-
-// render is what the banner says, from the place it compares with (base:
-// the reader's choice, the kept place after a reload, where his keys were
-// before his key in slk's terminal), the place now, why the keys are held
-// (causes) and what he approved (approvedParts): a pure function of
-// those. Each line is
-// data the page draws and the tests read (data attributes), never text
-// to match.
-//
-//   cause     one sentence from causeWords; "More than one thing moved
-//             slk." for more than one
-//   head      "Your keys are now in a different thread:", "a new form:",
-//             "the thread:", "Your keys are where they were:" (the part's
-//             target and the focus are the base's), or "Your keys are
-//             in:" with no base
-//   name      the part, by its real name, bold; quoted words beside it
-//   focus     what the next key acts on in it, when that is more than
-//             the part
-//   others    the other parts he has not approved, and that the page
-//             stops again there
-const causeWords = {
-  terminal: 'You moved slk in the terminal.',
-  late: 'Your earlier request finished after you stopped waiting.',
-  refused: 'slk did not take your request: ',
-  stale: `slk did not take your request: ${movedReason}`,
-  form: 'The app changed this form.',
-  reload: 'The page loaded again.',
-  restart: 'The page loaded again, and slk had restarted.',
-  slkRestarted: 'slk restarted.',
-  resize: "The page's size changed.",
-  layer: 'slk changed what your keys are in.',
-  scrolled: 'Your scroll closed what was open for a message.',
-  gone: 'The message your keys were on is gone.',
-  under: 'What was under it changed while it was open.',
-  opening: 'slk moved while the page was opening.',
-  justOpened: 'The page has just opened.',
-  moved: 'slk moved on its own.',
-  unshown: "The page had not shown slk's answer to your request yet.",
-};
-// A commit of his own request that changed more than his act declared
-// says what it changed besides, and what a part that missed the target
-// his request named shows now (causeWords' 'beyond').
-// shownAs(p) is what part p shows now, as the banner names it (render's).
-// A key spared where slk picked the target that would have written there
-// says where his request took him (picked); a saved draft his request's
-// answer put in his field, its first words, or the message's own text
-// in a box that edits it (edit).
-const beyondWords = ({ parts = [], missed = [], arrival, draft = '', edit = false, picked = '' }, now, shownAs) => [
-  picked ? `Your request took you to ${shownAs(picked)}.` : '',
-  parts.length || (!missed.length && !draft && !picked) ? `Your request also changed ${(parts.length ? parts : [arrival]).map((p) => partWord(p, now)).join(' and ')}.` : '',
-  ...missed.map((p) => (now.parts[p] ? `${partWord(p, now).replace(/^t/, 'T')} shows ${shownAs(p)} now, not what your request named.` : `${partWord(p, now).replace(/^t/, 'T')} closed, not what your request named.`)),
-  draft ? `The box holds ${edit ? "the message's text" : 'a saved draft'}: “${draftStart(draft)}”.` : '',
-].filter(Boolean).join(' ');
-// draftStart is a draft's first words, as the banner shows them.
-const draftStart = (t) => {
-  const one = t.replace(/\s+/g, ' ').trim();
-  return one.length > 40 ? `${one.slice(0, 40).replace(/\s\S*$/, '')}…` : one;
-};
-const partWord = (part, now) => (part === 'cover' || now.parts[part]?.startsWith('view ') ? 'the view' : part.startsWith('layer ') ? `the ${now.names[part]?.kind || 'layer'}` : `the ${part}`);
 // stemOf is a layer's target without its content (slk.reading's words).
 const stemOf = (t) => t.replace(/ \[.*$/s, '');
-// finishLayer is a layer's name as the banner says it, but a form's
-// (nameOfPart): the message it is for, through the ladder, against the
-// base's (b) and the messages that read like it.
-function finishLayer(e, b) {
-  const out = { ...e };
-  if (e.of) out.of = messageName(e.of, ladder(e.of, [...(e.ofAlike || []), b?.of]));
-  return out;
-}
-// finishFocus is what the keys act on, as the banner says it: a message
-// through the ladder, and a row in a message that reads like another
-// with its message.
-function finishFocus(f, b) {
-  const out = { ...f };
-  if (f.msg) {
-    const on = ladder(f.msg, [...(f.alike || []), b?.msg]);
-    out.bold = messageName(f.msg, on);
-    out.quote = f.noQuote ? '' : quoteOf(f.msg, on);
-  }
-  const twin = b?.host && b.quote === f.quote && b.host.key !== f.host?.key;
-  if (f.host && (f.hostAlike?.length || twin)) out.post = `in ${messageName(f.host, ladder(f.host, [...f.hostAlike, twin ? b.host : null]))}`;
-  return out;
-}
-function render(base, now, causes, ok, also = []) {
-  // The workspace he approved: a place in another is named with its own.
-  const okTeam = teamOf(ok?.channel || base?.parts?.channel || '');
-  // shownAs is what part p shows now, by its name line.
-  const shownAs = (p) => {
-    const n = now.names[p];
-    const line = n ? nameOfPart(now.parts[p], finishLayer(n, base?.names?.[p]), { pre: '' }, '', okTeam).line : null;
-    return line ? textOfLine(line) : 'another';
-  };
-  const approvedParts = also.length ? { ...ok, ...Object.fromEntries(also.map((p) => [p, now.parts[p] || ''])) } : ok;
-  const kinds = [...new Set(causes.map((c) => c.kind))];
-  const cause = kinds.length > 1
-    ? { kind: 'several', text: 'More than one thing moved slk.' }
-    : { kind: kinds[0], text: kinds[0] === 'refused' ? `${causeWords.refused}${plain(causes[0].reason) || 'slk did not do it.'}` : kinds[0] === 'under' && causes[0].layer ? `What was under the ${causes[0].layer} changed while it was open.` : kinds[0] === 'resize' && causes[0].closed ? `The page's size changed and closed the ${causes[0].closed}.` : kinds[0] === 'layer' && causes[0].layer ? `slk changed the ${causes[0].layer} your keys are in.` : kinds[0] === 'beyond' ? beyondWords(causes[0], now, shownAs) : causeWords[kinds[0]] || causeWords.moved };
-  const part = now.focus.part;
-  const target = now.parts[part] || '';
-  const name = now.names[part] || { kind: 'page', bold: 'the page' };
-  let head;
-  if (!target) head = { kind: 'gone', text: `The ${part.startsWith('layer ') ? 'layer' : part} your keys were in is closed, so they act on nothing there.` };
-  else if (!base) head = { kind: 'none', text: 'Your keys are in:' };
-  else if (!(base.parts[part] || '')) head = { kind: 'new', text: `Your keys are now in a new ${name.kind}:` };
-  // A layer of the same id drawn with other content (an app's form at
-  // another step, or with other words) is the same one, changed.
-  else if (base.parts[part] !== target && part.startsWith('layer ') && stemOf(base.parts[part]) === stemOf(target)) head = { kind: 'changed', text: `Your keys are still in the ${name.kind}, which the app changed:` };
-  else if (base.parts[part] !== target) head = { kind: 'different', text: `Your keys are now in a different ${name.kind}:` };
-  // A layer that took his next key with the cursor outside it (an app's
-  // form slk opened over his box) has his keys still when ending the hold
-  // puts the cursor in its field (holdTarget).
-  // In a layer, the column under it (col) is no place of his keys: the
-  // banner's under lines say what happened to it.
-  else if (JSON.stringify(base.focus) === JSON.stringify(now.focus) || (part.startsWith('layer ') && base.focus.part === part && JSON.stringify({ ...base.focus, col: '' }) === JSON.stringify({ ...now.focus, col: '' })) || (part.startsWith('layer ') && base.focus.part === part && base.focus.field === undefined && now.focus.field !== undefined)) head = { kind: 'same', text: 'Your keys are where they were:' };
-  else head = { kind: 'now', text: `Your keys are now in ${partWord(part, now)}:` };
-  // The name line and the focus line, finished together (nameOfPart).
-  const f0 = finishFocus(now.names.focus || { pre: '' }, base?.names?.focus);
-  const finished = head.kind === 'gone' ? { line: null, focus: f0 } : nameOfPart(target, finishLayer(name, base?.names?.[part]), f0, focusKeyOf(now.focus), okTeam);
-  const nameNow = finished.line;
-  const nameLine = nameNow && { bold: nameNow.bold, quote: nameNow.none ? '' : nameNow.quote || '', of: nameNow.of || '', from: nameNow.from || '', since: nameNow.since || '', none: !!nameNow.none };
-  const f = finished.focus;
-  const focus = f.pre || f.bold ? f : null;
-  const others = Object.keys(now.parts).filter((p) => p !== part && p !== 'list' && now.parts[p] && (approvedParts[p] || '') !== now.parts[p]);
-  const changed = others.filter((p) => !base || (base.parts[p] || '') !== now.parts[p]);
-  const unchecked = others.filter((p) => !changed.includes(p));
-  // A ground part the base had that is closed now: nothing to approve,
-  // and he is told.
-  const closedParts = Object.keys(base?.parts || {}).filter((p) => p !== part && p !== 'list' && !p.startsWith('layer ') && base.parts[p] && !now.parts[p]);
-  const list = (ps) => ps.map((p) => partWord(p, now)).join(' and ');
-  // Under a layer that closed, the ground part he had put his keys in
-  // closing is said as his, not as one more thing.
-  const mine = cause.kind === 'under' ? closedParts.filter((p) => p === base?.focus?.part) : [];
-  // The ground a held act of his in a layer works on (heldAlso), each part
-  // that changed since he approved it, as it is now: its own line says it,
-  // a closed one too.
-  const under = also.filter((p) => (ok[p] || '') !== (now.parts[p] || ''));
-  const alsoClosed = closedParts.filter((p) => !mine.includes(p) && !under.includes(p));
-  const said = [alsoClosed.length ? `${list(alsoClosed)} closed` : '', changed.length ? `${list(changed)} changed` : ''].filter(Boolean).join(' and ');
-  const cap = (t) => `${t.charAt(0).toUpperCase()}${t.slice(1)}`;
-  const othersText = [
-    mine.length ? `${cap(list(mine))} you were in closed.` : '',
-    said ? `${cap(said)} too.` : '',
-    unchecked.length ? `You have not looked at ${list(unchecked)} since slk restarted.` : '',
-    others.length ? `The page stops again when your keys go ${others.length > 1 ? 'to one of them' : 'there'}.` : '',
-  ].filter(Boolean).join(' ');
-  const alsoText = under.map((p) => {
-    if (!now.parts[p]) return `${cap(partWord(p, base || now))} under it closed.`;
-    return `${cap(partWord(p, now))} under it is now ${shownAs(p)}.`;
-  }).join(' ');
-  const text = [`Keys held · ${cause.text}`, head.text, nameLine ? textOfLine(nameLine) : '', focusText(focus), alsoText, othersText].filter(Boolean).join('\n');
-  return { cause, head, part, target, name: nameLine, focus, others, closed: closedParts, under, othersText, alsoText, text };
-}
 
-// The banner: its own element over the bottom of the reading area, drawn
-// whole (it wraps, and nothing of it is cut or kept in a title), above
-// every layer, and taking no room from the reading area, so nothing moves
-// under the pointer.
-const banner = document.createElement('section');
-banner.id = 'held';
-banner.className = 'hold-banner';
-banner.hidden = true;
-banner.tabIndex = -1;
-banner.setAttribute('role', 'alert');
-document.getElementById('frame').append(banner);
-// drawBanner draws r, the banner's render, in its element.
-function drawBanner(r) {
-  const el = (tag, cls, ...kids) => {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    e.append(...kids.filter((k) => k !== '' && k != null));
-    return e;
-  };
-  const quote = (s) => (s ? el('q', 'held-quote', s) : '');
-  const mark = el('span', 'held-mark');
-  mark.innerHTML = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3v10M10.5 3v10"/></svg>';
-  mark.append('Keys held');
-  const lines = [
-    el('p', 'held-cause', mark, el('span', 'held-why', ` · ${r.cause.text}`)),
-    el('p', 'held-head', r.head.text),
-  ];
-  if (r.name) {
-    lines.push(el('p', 'held-name', el('span', 'held-here', el('b', '', r.name.bold)),
-      r.name.of ? ` for ${r.name.of}` : '', r.name.from ? ` from ${r.name.from}` : '', r.name.since ? ` (${r.name.since})` : '', r.name.none ? ' (a message with no text)' : '', r.name.quote ? ' ' : '', quote(r.name.quote)));
-  }
-  if (r.focus) lines.push(el('p', 'held-focus', r.focus.pre, r.focus.bold ? ' ' : '', r.focus.bold ? el('b', '', r.focus.bold) : '', r.focus.quote ? ' ' : '', quote(r.focus.quote), r.focus.post ? ` ${r.focus.post}` : ''));
-  if (r.alsoText) lines.push(el('p', 'held-also', r.alsoText));
-  if (r.othersText) lines.push(el('p', 'held-others', r.othersText));
-  banner.replaceChildren(...lines);
-  Object.assign(banner.dataset, { cause: r.cause.kind, head: r.head.kind, part: r.part, target: r.target, others: r.others.join(','), under: r.under.join(','), text: r.text });
-  banner.hidden = false;
-  placeBanner();
-}
+// ---------- The gate ----------
 
-// The page paints what it applied a frame or two after; an input stamped
-// before that paint was aimed at what the page showed before.
-let paintGen = 0; // the stamps asked for
-let paintDue = false; // a paint after a change of the counter or the place has not come yet
-let paintAt = 0; // when the last such paint was on screen (whenShown, an event's timeStamp clock)
-// paintSpares is the parts his keys may act in before that paint (a
-// commit of his own request that moved only what his act declared), or
-// null; paintPicked, those of them whose target slk picked; paintBeyond,
-// what such a commit changed that his act did not declare (parts), that
-// missed its target (missed), and a saved draft it put under his keys
-// (draft).
-let paintSpares = null;
-let paintPicked = new Set();
-let paintBeyond = { parts: [], missed: [], draft: '', edit: false };
-// paintOwn: every change the page owes a paint for is his own request's
-// answer as his act declared it (paintGuardOf's spares).
-let paintOwn = false;
-let quietUntil = 0; // no input acts before this
-let quietWhy = ''; // why: 'justOpened' (a first paint or a reload) or 'terminal' (a move in slk's terminal)
-let terminalFrom = null; // where the keys were before slk's terminal last moved them (W3)
-let quietDue = ''; // the quiet the coming paint starts
-let firstPaintAt = Infinity; // when chosen was first set
-let reloadedFrom = null; // what the tab kept, after a reload: { gen, place, approved }
-// partWhy is, for each part slk changed without the reader, why
-// (holdCause's kinds): a hold at his keys' arrival there says it.
-const partWhy = new Map();
-// paintCause is why the paint guard holds an input before the page
-// painted slk's answer: what his own request's answer changed beyond his
-// act, missed or put under his keys (a saved draft), or that it was his
-// answer not shown yet, or slk on its own.
-const paintCause = () => (paintBeyond.parts.length || paintBeyond.missed.length || paintBeyond.draft ? { kind: 'beyond', ...paintBeyond } : { kind: paintOwn ? 'unshown' : 'moved' });
-// stampPaint records the first paint after an apply that changed the
-// counter or the place; with quiet, no input acts for quietMs after it.
-// guard (paintGuardOf) spares his keys in the parts his own request
-// declared, or names what it moved beyond them. A paint still owed keeps
-// what its guard held: the parts both spare stay spared.
-function stampPaint(quiet = '', guard = {}) {
-  const g = ++paintGen;
-  const spares = guard.spares || null;
-  paintSpares = spares && (!paintDue ? spares : paintSpares && new Set([...spares].filter((p) => paintSpares.has(p))));
-  const join = (k, more = []) => [...new Set([...(paintDue ? paintBeyond[k] : []), ...more])];
-  paintBeyond = { parts: join('parts', guard.beyond), missed: join('missed', guard.missed), draft: guard.draft || (paintDue ? paintBeyond.draft : ''), edit: guard.draft ? !!guard.edit : paintDue && paintBeyond.edit };
-  paintPicked = new Set([...(paintDue ? paintPicked : []), ...(guard.picked || [])]);
-  paintOwn = !!guard.spares && (!paintDue || paintOwn);
-  paintDue = true;
-  if (quiet) quietDue = quiet;
-  whenShown((t) => {
-    if (g !== paintGen) return;
-    paintDue = false;
-    paintAt = t;
-    if (quietDue) {
-      quietUntil = t + quietMs;
-      quietWhy = quietDue;
-      quietDue = '';
-    }
-  });
-}
-
-// unseenDrafts is, for each field whose text slk's answer set (a saved
-// draft, text he did not type there), that text and when it was on screen
-// (painted, from whenShown, an event's timeStamp clock; 0 until then). A send, a reply
-// or an edit from such a field by an act that began before that paint
-// holds (slk.post), whatever he typed after it: he had not seen the text
-// he would send. markUnseenDrafts marks the fields an apply changed,
-// fieldsWas their text before it.
-const unseenDrafts = new WeakMap();
-let draftsDue = 0; // marks not painted yet: a paint the page owes (slk.seenPaint)
-function markUnseenDrafts(fieldsWas) {
-  const marked = [];
-  for (const f of document.querySelectorAll('textarea')) {
-    if (!f.value || fieldsWas.get(f) === f.value) continue;
-    const m = { text: f.value, painted: 0 };
-    unseenDrafts.set(f, m);
-    marked.push(m);
-  }
-  if (!marked.length) return;
-  draftsDue++;
-  whenShown((t) => {
-    for (const m of marked) m.painted = t;
-    draftsDue--;
-  });
-}
-const unseenDraft = (f, a) => { const m = f && unseenDrafts.get(f); return m && (!m.painted || a.at < m.painted) ? m.text : ''; };
-
-// admit says whether the act e starts (of kind) may act, and does what
-// it does instead when it may not.
-// pickedSpare is the part whose target slk picked, when admit spared his
-// key there before the paint (the act's picked, slk.post).
-let pickedSpare = '';
+// admit says whether the act e starts (of kind) may act: any act once
+// the page has painted, but one that comes while his keys wait for his
+// own request. Where slk moved since he chose, the choice follows his
+// keys first (W4), and the act acts where they are.
 function admit(e, kind) {
-  if (holding) {
-    heldInput(e, kind);
-    return false;
-  }
   const c = choice.chosen();
   // Before the first paint the page shows nothing he could have chosen.
   if (!c) return false;
@@ -4300,91 +4019,8 @@ function admit(e, kind) {
     }
     return false;
   }
-  pickedSpare = '';
-  if (paintDue || e.timeStamp < paintAt) {
-    const part = keyboardAt().focus.part;
-    if (!(kind === 'key' && paintSpares?.has(part))) return notSeen(kind, paintCause());
-    if (paintPicked.has(part)) pickedSpare = part;
-  }
-  if (e.timeStamp < quietUntil) return notSeen(kind, { kind: quietWhy });
-  if (choice.admits()) return true;
-  // Text that came with no key (dictation, an IME's commit) took the
-  // cursor into its field itself: with nothing else moved since he chose,
-  // the field is his choice (actEnds lands it).
-  if (e.type === 'input' && choice.admitsText()) return true;
-  startHold(causeNow(c));
-  return false;
-}
-// notSeen holds for an input aimed at what the page showed before it
-// painted what changed, or too soon after: a move of the pointer only
-// does nothing.
-function notSeen(kind, cause) {
-  if (kind !== 'hover') startHold(cause);
-  return false;
-}
-// formMoved is the counter of the last commit that moved it and drew the
-// form: while the counter is still that, the app's form is what changed.
-let formMoved = null;
-// widthMovedTo: his window's width moved his keys to the part they are
-// in at place, and slk changed nothing of it since he approved it: a hold
-// there is for the page's size, not for what was under a layer.
-function widthMovedTo(place) {
-  return choice.widthMovedNow(place.focus.part) && (choice.approved()[place.focus.part] || '') === (place.parts[place.focus.part] || '');
-}
-// causeNow says why the keys are not where the reader chose (c): a
-// reload, slk moving while the page opened, his keys arriving in a part
-// slk changed without him (what changed it), the pane's size, his own
-// scroll closing a layer, the message his keys were on gone, the app's
-// form drawn again, or slk on its own.
-function causeNow(c, from = document.activeElement) {
-  const slkNow = choice.counter();
-  const now = keyboardAt(from);
-  if (reloadedFrom && actedAt < firstPaintAt && sameCounter(slkNow, reloadedFrom.painted)) return { kind: reloadedFrom.gen.process === slkNow?.process ? 'reload' : 'restart' };
-  if (slkNow && c.gen && !sameCounter(slkNow, c.gen) && actedAt < firstPaintAt && performance.now() < firstPaintAt + quietMs) return { kind: 'opening' };
-  if (slkNow && c.gen && slkNow.process !== c.gen.process) return { kind: 'slkRestarted' };
-  const width = widthMovedTo(now);
-  if (choice.closedOverNow() && !choice.groundOk(now)) return { kind: width ? 'resize' : 'under', under: true, layer: layerNoun(choice.closedLayerNow()) };
-  if (samePlace(c.place, now) && sameCounter(slkNow, c.gen)) {
-    const why = partWhy.get(now.focus.part);
-    return why === 'missed' ? { kind: 'beyond', missed: [now.focus.part] } : { kind: why || 'moved', arrival: now.focus.part };
-  }
-  if (sameCounter(slkNow, c.gen)) {
-    const was = c.place;
-    const same = JSON.stringify(was.parts) === JSON.stringify(now.parts);
-    if (same && JSON.stringify({ ...was.focus, shows: 0 }) === JSON.stringify({ ...now.focus, shows: 0 })) return width || !layerNoun(now.focus.part) ? { kind: 'resize' } : { kind: 'layer', layer: layerNoun(now.focus.part) };
-    const gone = changedParts(was, now);
-    if (gone.length && gone.every((p) => p.startsWith('layer ') && !now.parts[p]) && was.wheels !== wheels) return { kind: 'scrolled' };
-    if (same && was.focus.at?.startsWith('msg ') && !document.getElementById(was.focus.at.split(' ')[1])) return { kind: 'gone' };
-  }
-  // A layer his keys were in that the width closed (a question about a
-  // message the narrower page no longer shows) is named.
-  if (width && sameCounter(slkNow, c.gen)) return { kind: 'resize', closed: now.parts[c.place.focus.part] ? '' : layerNoun(c.place.focus.part) };
-  const changed = changedParts(c.place, now);
-  if (changed.every((p) => p === 'layer form') && c.place.parts['layer form'] && now.parts['layer form'] && sameCounter(formMoved, slkNow)) return { kind: 'form' };
-  // His own request moved more than his act declared (paintGuardOf).
-  const beyond = changed.filter((p) => partWhy.get(p) === 'beyond');
-  const missed = changed.filter((p) => partWhy.get(p) === 'missed');
-  if (beyond.length || missed.length) return { kind: 'beyond', parts: beyond, missed };
-  return { kind: 'moved' };
-}
-
-// heldInput ends the hold on a fresh Esc (no key repeat), or a press on
-// the line's Go on, heldGrace ms or more after the banner was on screen
-// (heldPainted), and only while the place, the counter and the banner's
-// text are still so (W4); any other input does nothing. A press is one
-// act with a next click at its place while that act is open, up to its
-// backstop after the release (takes): a double click begun inside
-// heldGrace is the one press that began too early, and its second click
-// ends nothing; a press after the act closed is a new one. A banner
-// whose text changed since it painted is drawn again, and his Esc, aimed
-// at the old one, ends nothing.
-function heldInput(e, kind) {
-  const esc = e.type === 'keydown' && e.key === 'Escape' && !e.repeat;
-  const goOn = kind === 'press' && !!e.target.closest?.('#keyline .held-go');
-  if (!(esc || goOn)) return;
-  markActed(e);
-  if (drawHold()) return;
-  if (choice.holdEnds(heldPair, e)) endHold();
+  if (!choice.admits() && !(e.type === 'input' && choice.admitsText())) choice.follows();
+  return true;
 }
 
 // giveUpWait stops waiting for slk's answer, on the reader's Esc: an act
@@ -4396,225 +4032,16 @@ function giveUpWait(e) {
   if (givenUp.size > 64) givenUp.delete(givenUp.values().next().value);
   choice.stayPut();
   opening = false;
-  // A move nobody asked for while he waited shows its hold now, not at
-  // his next key.
-  if (!choice.admits()) startHold(causeNow(choice.chosen()));
   slk.keyline();
 }
 
 // refusedHere takes slk's answer to the request the keys wait for that
 // was no 202 (reason: its text, or that slk did not answer): the keys
-// stay where his act left them (W5). In place nothing holds: its sender
-// says the reason, as every sender does for an answer that is no 202,
-// and his next key acts. Where slk's place moved meanwhile, the banner
-// says the reason as its cause. (A refusal in the outcomes part goes the
-// same way in watchTyping.)
-function refusedHere(reason) {
+// stay where his act left them (W5), and its sender says the reason, as
+// every sender does for an answer that is no 202. (A refusal in the
+// outcomes part goes the same way in watchTyping.)
+function refusedHere() {
   choice.stayPut();
-  if (holding) return addCause({ kind: 'refused', reason });
-  if (!choice.admits()) startHold({ kind: 'refused', reason });
-}
-
-// startHold holds the keys, saying why (cause): everything but the banner
-// and the key line goes inert, and the cursor goes to the banner. from is
-// where the cursor goes back to when the hold ends, the cursor's element
-// by default. holds counts the holds.
-let holds = 0;
-function startHold(cause, from = null, also = []) {
-  if (holding) return addCause(cause);
-  holding = true;
-  holds++;
-  for (const drop of slk.chordDrops) drop();
-  heldCauses = [cause];
-  // With his keys in a layer, ending the hold approves the parts the
-  // layer is over too (actsOnParts), as the banner shows them now: no
-  // later act of his holds again for a change he already saw.
-  const keysIn = keyboardAt(from || document.activeElement).focus.part;
-  const inLayer = keysIn.startsWith('layer ') && slk.layers.find((l) => l.open() && layerPart(l) === keysIn);
-  heldAlso = [...new Set([...also, ...(inLayer ? actsOnParts(inLayer) : [])])];
-  heldLayer = inLayer ? layerPart(inLayer) : '';
-  heldBase = holdBase(cause);
-  heldPair = null;
-  heldText = '';
-  opening = false;
-  const a = from || document.activeElement;
-  heldFrom = a && a !== document.body && !a.closest('#hints') ? a : null; // the command line's field is in the key line, beside its hints
-  const frame = document.getElementById('frame');
-  for (const el of [...document.body.children, ...frame.children]) {
-    if (el === frame || el.id === 'keyline' || el === banner || el.inert) continue;
-    el.inert = true;
-    inerted.push(el);
-  }
-  keepHold();
-  drawHold();
-  requestAnimationFrame(holdFrame);
-}
-// addCause adds a cause to the hold that stands.
-function addCause(cause) {
-  if (!heldCauses.some((c) => c.kind === cause.kind && c.reason === cause.reason)) heldCauses = [...heldCauses, cause];
-  keepHold();
-  drawHold();
-}
-// keepHold keeps the hold that stands for the tab: a reload opens held.
-function keepHold() {
-  try {
-    if (holding) sessionStorage.setItem(keptHoldKey, JSON.stringify(heldCauses));
-    else sessionStorage.removeItem(keptHoldKey);
-  } catch {
-    // A page with no storage opens as a new one after a reload.
-  }
-}
-// holdBase is the place the banner compares with, for cause: after a
-// reload, the place the tab kept; after his key in slk's terminal, where
-// his keys were before it; after his keys arrived in a part he had not
-// approved, his choice with that part as he approved it; else his
-// choice. None before his first choice.
-function holdBase(cause) {
-  const c = choice.chosen();
-  if ((cause.kind === 'reload' || cause.kind === 'restart') && !cause.arrival && reloadedFrom) return reloadedFrom.place;
-  if (cause.kind === 'terminal' && !cause.arrival && terminalFrom) return terminalFrom;
-  if (!c) return null;
-  // A layer of his closed over a ground his keys are no longer in (what
-  // was under it changed, or his window's width moved them): the ground
-  // he put his keys in is what the banner compares with.
-  const k = choice.approved().keysIn;
-  const place = cause.under && k ? { ...c.place, parts: { ...c.place.parts, [k.part]: k.target }, focus: { part: k.part, ...JSON.parse(k.focus) }, sel: '', names: { ...c.place.names, [k.part]: named.get(k.target) } } : c.place;
-  // His choice's place can hold a part he has not approved (W2 and W4
-  // write the whole place): that part reads as what he approved for it.
-  // A part that closed since he chose stays as he had it, so the banner
-  // says it closed.
-  const ok = choice.approved();
-  const shows = partsNow();
-  const parts = { ...place.parts };
-  const names = { ...place.names };
-  for (const p of Object.keys(parts)) {
-    if ((cause.under && p === k?.part) || (ok[p] || '') === parts[p] || !shows[p]) continue;
-    parts[p] = ok[p] || '';
-    names[p] = named.get(parts[p]);
-  }
-  return { ...place, parts, names };
-}
-// holdTarget is where ending the hold puts the cursor: where it was when
-// the hold began if that is still there and shown (or drawn again in its
-// place: a field of the same id, as an app's form drawn again has), else
-// nowhere.
-// With a layer open, that is inside the top one (cursorToTop).
-function holdTarget() {
-  const el = heldFrom?.isConnected ? heldFrom : heldFrom?.id ? document.getElementById(heldFrom.id) : null;
-  const back = el?.getClientRects().length ? el : document.body;
-  const t = slk.top();
-  return (t && !t.el?.()?.contains(back) && placeIn(t)) || back;
-}
-// drawHold draws the banner again when its text would change (or none is
-// drawn yet): the place ending the hold would leave him in, at slk's
-// counter now, with its names now. heldGrace counts from the new paint.
-// It says whether it drew.
-function drawHold() {
-  if (!holding) return false;
-  const from = holdTarget();
-  const place = keyboardAt(from);
-  const now = { ...place, names: namesOf(place, from) };
-  const gen = choice.counter();
-  const ok = choice.approved();
-  const r = render(heldBase, now, heldCauses, ok, heldAlso);
-  if (heldPair && r.text === heldText && sameCounter(heldPair.gen, gen) && samePlace(heldPair.place, place)) return false;
-  heldPair = { place: now, gen, also: heldAlso };
-  heldText = r.text;
-  heldPainted = 0;
-  drawBanner(r);
-  if (document.activeElement !== banner) holdFocus(banner);
-  slk.keyline();
-  const text = r.text;
-  whenShown((t) => {
-    if (holding && heldText === text) heldPainted = t;
-  });
-  return true;
-}
-// placeBanner puts the banner over the bottom of the column his keys are
-// in (the thread's or the conversation's), the whole width of it; for a
-// layer or the list, over the first reading column that shows. Placement
-// only: the banner's text says where the keys are.
-function placeBanner() {
-  const shows = (el) => !!el && el.getBoundingClientRect().width > 0;
-  const chan = document.getElementById('col-chan');
-  const thread = document.getElementById('col-main');
-  const part = heldPair?.place.focus.part || '';
-  const col = part === 'thread' && shows(thread) ? thread : shows(chan) ? chan : thread;
-  const r = col.getBoundingClientRect();
-  const keyline = document.getElementById('keyline').getBoundingClientRect();
-  banner.style.setProperty('--held-left', `${Math.round(r.left + 8)}px`);
-  banner.style.setProperty('--held-width', `${Math.round(r.width - 16)}px`);
-  banner.style.setProperty('--held-bottom', `${Math.round(innerHeight - Math.min(r.bottom, keyline.top) + 8)}px`);
-}
-// holdFrame draws the banner again at each frame while the hold stands:
-// a layer that closes by itself, words or rows that arrive later, a
-// selection that moves, a resize.
-function holdFrame() {
-  if (!holding) return;
-  drawHold();
-  placeBanner();
-  requestAnimationFrame(holdFrame);
-}
-
-// endHold ends the hold, once he ended it (W4): the page is live again,
-// and the cursor goes back where it was when the hold began if that is
-// still there.
-function endHold() {
-  holding = false;
-  heldPair = null;
-  heldCauses = [];
-  heldAlso = [];
-  heldLayer = '';
-  heldBase = null;
-  heldText = '';
-  banner.hidden = true;
-  banner.replaceChildren();
-  for (const el of inerted) el.inert = false;
-  inerted = [];
-  keepHold();
-  const back = holdTarget();
-  heldFrom = null;
-  if (back !== document.body) holdFocus(back);
-  else banner.blur();
-  // The Esc or Go on that leaves the cursor in the top layer is his last
-  // act there (the gate stops it before lastIn's listener hears it, and
-  // outside an act mintToken has no token to give): if slk then closes
-  // the layer, it gives the cursor back (giveFocusBack). heldInput marked
-  // it, so the token has acted once he acts again.
-  const top = slk.top();
-  if (top?.el?.()?.contains(back)) {
-    const at = actedAt;
-    lastIn.set(top, { at, top, acted: () => actedAt > at, asked: false });
-  }
-  // Ending the hold is all the Esc or Go on does: what he types next is
-  // an act of its own, not more of the Esc's.
-  closeAct();
-  slk.keyline();
-  // The banner he ended did not say the width closed his layer: it holds
-  // again saying so, with his keys where it names.
-  if (closedInHold) {
-    const closed = closedInHold;
-    closedInHold = '';
-    startHold({ kind: 'resize', closed });
-  }
-}
-
-// holdFocus moves the cursor for the hold, which is no act of the
-// reader's: onto the banner, and back when it ends.
-function holdFocus(el) {
-  el.focus({ preventScroll: true });
-}
-
-// heldLine draws the key line while the hold stands: Esc Go on, only.
-// The banner says the rest.
-function heldLine() {
-  if (hints.firstElementChild?.classList.contains('held-go') && hints.childElementCount === 1) return;
-  const go = document.createElement('button');
-  go.type = 'button';
-  go.className = 'held-go';
-  go.tabIndex = -1;
-  go.append(slk.keyCap('Esc'), ' Go on');
-  hints.replaceChildren(go);
 }
 
 // openingLine draws the key line while the page waits for slk to answer
@@ -4632,57 +4059,20 @@ function openingLine() {
   hints.replaceChildren(text, hintElement({ keys: ['Esc'], label: 'Stop waiting' }));
 }
 
-// holdIfMoved starts the hold once slk's data is applied and the gate
-// would not let an input act, so the banner says so before his next key.
-// It only starts a hold. An act of his the gate let act before it ran is
-// judged at its own end (judgeEnd): its middle is no place to hold on.
-// The rest of a press slk's data cut in two (restOf) is held on against
-// where that press started.
-function holdIfMoved() {
-  // A Space in flight is judged at its keyup (gate): what slk changed
-  // under it, with slk's place where it was, is said there, once.
-  if (spaceDue && !spaceDue.refused && sameCounter(choice.counter(), spaceDue.gen)) return;
-  const c = choice.chosen();
-  const rest = act?.restOf && !act.closed && !act.judged ? act : null;
-  if (holding || !c || c.waiting || (!rest && act && act.admitted && !act.closed && !act.judged)) return;
-  // The rest of a press the data left alone acts; one it changed holds.
-  if (rest?.admitted) return;
-  const from = rest && pressedFrom(rest);
-  if (rest?.heldFor && rest.heldFor !== '*' && choice.admits(from ? keyboardAt(from) : undefined)) return startHold({ kind: partWhy.get(rest.heldFor) || 'moved', arrival: rest.heldFor });
-  if (choice.admits(from ? keyboardAt(from) : undefined)) return;
-  if (rest) rest.admitted = false;
-  // Before the page painted his own request's answer that moved more
-  // than his act declared, the banner says what his next key's hold
-  // would: what it moved, or the saved draft it put under his keys.
-  const guard = paintDue && !rest ? paintCause() : null;
-  startHold(guard?.kind === 'beyond' ? guard : causeNow(c, from || undefined), from);
-}
-// pressedFrom is the element his press a started from, while it still
-// shows: his box, or the body when his keys were on a selected message
-// (where they were, not the box his own mousedown then put the cursor
-// in); null when it is gone.
-const pressedFrom = (a) => (a.cursorFrom === document.body || (a.cursorFrom?.isConnected && a.cursorFrom.getClientRects().length) ? a.cursorFrom : null);
 // restOf opens the rest of his press mid, which slk's data came into
 // while its button was down, as an act of its own: the same press, with
 // all its pointerdown noted (what it is on and aims at, the layer its click
 // closes, its pointer), taking its events to its release and ending as it
-// would have. What his pointerdown did is his; the data is judged as
-// after an act of his: it holds the press only when it moved slk's place
-// (counterMoved) or changed a part the press is in (the part his keys are
-// in, the part he pressed): heldFor, said with its cause (holdIfMoved).
-// Data that changed neither (another person's message in another part)
-// leaves the press as with no data. Its end is judged from where the keys
-// were when the data came (from), so what the data changed is no act of
-// his.
-function restOf(mid, { was, changed, counterMoved }) {
+// would have. What his pointerdown did is his, and what the data changed
+// is no act of his: the press acts on what it pressed while that still
+// stands where it stood (aimed), whatever else slk changed.
+function restOf(mid) {
   const c = choice.chosen();
-  const parts = [was.focus.part, keyboardAt().focus.part, mid.pressedOn ? pressedPart(mid.pressedOn) : ''];
-  const heldFor = counterMoved ? '*' : changed.find((p) => parts.includes(p)) || '';
   act = lastAct = {
     ...mid, closed: false, judged: false, sent: [], backstop: 0, moving: '', movingType: '', movingSince: null,
-    admitted: !holding && !!c && !c.waiting && !heldFor,
-    waited: !holding && !!c?.waiting,
-    heldFor, restOf: mid, from: keyboardAt(),
+    admitted: !!c && !c.waiting,
+    waited: !!c?.waiting,
+    restOf: mid, from: keyboardAt(),
   };
 }
 
@@ -4694,14 +4084,10 @@ function restOf(mid, { was, changed, counterMoved }) {
 // request that moved nothing, W5 when his request settled where W2 could
 // not take it, W9 for the app's answer to his own press. Any other commit
 // by no one writes nothing, nor does a snapshot.
-// What it changed of the counter or the place is stamped with its paint.
 let settling = '';
 // sentRequests is, for each request the page sent (the last 256), whether
 // it was sent as a mover.
 const sentRequests = new Map();
-// newestFor is, for each part, his newest request whose row declares it:
-// only its answer may spare his keys (paintGuardOf).
-const newestFor = new Map();
 // refusing is the outcome of the request the keys wait for, refused or
 // failed in this apply.
 let refusing = null;
@@ -4721,14 +4107,86 @@ let lastSeen = null;
 // was before it (choice.look's was). These are what choice.admits asks
 // of the place he chose, by the same functions; admits itself asks the
 // ground of the place he approved (groundOk), which a before and an
-// after have none of. slk's place counter is not asked: a commit that
-// moves it holds at once (holdIfMoved), or at the answer his keys wait
-// for. Counted in watchTyping alone; owesHold and choice's mayTake read
-// it, and chosen notes it when written.
+// after have none of. slk's place counter is not asked. Counted in
+// watchTyping alone; choice's mayTake reads it, and chosen notes it when
+// written.
 let keysMovedBySlk = 0;
-// givenUp is the requests he stopped waiting for (the last 64): one that
-// moves slk later holds with its own line.
+// givenUp is the requests he stopped waiting for (the last 64).
 const givenUp = new Set();
+// ---------- The one send guard ----------
+//
+// retargeted is the boxes (sendFields: box.js's reply box and message
+// box, session.js's box in the Claude Code panel) that slk gave another
+// thread, conversation or session to write to with no press of his: a
+// commit that changed what the box writes to, made by no request of this
+// page that moves his keys and that he still waits for or saw answered (a
+// switch, an open: sentRequests' moves; one he stopped waiting for,
+// givenUp, is no longer his) and by no key in slk's terminal that he
+// pressed after his last act here (hisMove, noteRetargeted, from
+// watchTyping). The page is signed in as him and a send is a real Slack
+// message, and a prompt goes to a session that acts on it, so the first
+// send from such a box is not sent, once, whenever it comes and whatever
+// he typed there since (he may have typed straight through the change):
+// slk.post refuses it, and the box says where it would go, with its text
+// kept. Nothing shows before he sends. The mark goes when he puts the
+// cursor in the box himself after the change (he looked at it: tookBox),
+// when a commit of his own request changes what the box writes to, when
+// the box closes, and with its one refusal.
+const retargeted = new WeakSet();
+// A draft-preview draws his words as slk would and sends nothing: it is
+// never kept back. An answer to a session's question from the box is his
+// words to that session, as a prompt is.
+const sendTypes = new Set(['send', 'reply', 'send-to-session', 'answer-session']);
+// keyLaterThanAct says whether commit is of a key in slk's terminal proven
+// later than his last act in the page: t0 - age is when slk had handled
+// it at the latest (age is truncated to whole ms: 1), less a second for a
+// busy slk to read it. He had left the page for the terminal by then.
+const keyLaterThanAct = (commit, t0) => commit.by === 'terminal' && typeof commit.age === 'number' && t0 - commit.age - 1 - 1000 > actedAt;
+// boxTargets is what each box writes to now.
+const boxTargets = () => new Map([...sendFields].map((f) => [f, writesTo.get(f)?.() || '']));
+// hisMove says whether commit is a move of his own: a commit of a request
+// of this page's that moves his keys (slk may carry out in the answer to
+// another request of his, a reply say, a change someone else set up: that
+// move is not his) and that he did not stop waiting for (givenUp: he went
+// on, and it lands under what he does now), or of a key in slk's terminal
+// he pressed after his last act here.
+const hisMove = (commit, t0) => !commit.snapshot && ((!!sentRequests.get(commit.by || '')?.moves && !givenUp.has(commit.by)) || keyLaterThanAct(commit, t0));
+// noteRetargeted marks the boxes a commit gave another target than they
+// had (was, boxTargets before it), and clears the mark of one his own
+// commit (his: hisMove) changed or that closed. A box that wrote to
+// nothing before (the page has just loaded, its thread was closed) is
+// opened, not pointed elsewhere: nothing in it was typed for another
+// place.
+function noteRetargeted(was, his) {
+  for (const [f, before] of was) {
+    const now = writesTo.get(f)?.() || '';
+    if (now === before) continue;
+    if (his || !now) retargeted.delete(f);
+    else if (before) retargeted.add(f);
+  }
+}
+// tookBox says whether his open act put the cursor in the box f itself:
+// his press on the box, or his key (a keydown: aim.down) pressed with the
+// cursor in no field and no layer open (i from a message). A cursor the
+// page gives back to the box is neither, and he has not looked at it: a
+// layer of his closing over it, text that came with no key and went into
+// the box.
+const tookBox = (f) => slk.inAct() && (act.kind === 'press'
+  ? !!act.aim?.on && (f.closest('.box') || f).contains(act.aim.on)
+  : act.kind === 'key' && !!act.aim?.down && !!act.from && act.from.focus.field === undefined && !act.from.focus.part.startsWith('layer '));
+document.addEventListener('focusin', (e) => {
+  if (tookBox(e.target)) retargeted.delete(e.target);
+}, true);
+// boxNow is where the box field writes now, as the refusal names it: the
+// thread or the conversation by the name the page gives it (nameOfPart).
+function boxNow(field) {
+  const place = keyboardAt(field);
+  const part = place.focus.part;
+  const n = namesOf(place, field)[part];
+  const line = n && nameOfPart(place.parts[part], n, { pre: '' }, '', teamOf(place.parts.channel || '')).line;
+  return plain(line?.bold) || (part === 'thread' ? 'another thread' : 'another conversation');
+}
+
 slk.watchTyping = (apply, commit, t0 = performance.now()) => {
   // His press whose button is still down (its end event has not come).
   const mid = act?.kind === 'press' && act.admitted && !act.closed && !act.judged && !act.released ? act : null;
@@ -4745,21 +4203,23 @@ slk.watchTyping = (apply, commit, t0 = performance.now()) => {
   answeredPress = null;
   const seen = choice.look(commit, t0);
   const { was } = seen;
-  const wasCounter = choice.counter();
-  const wasHolding = holding;
   const c = choice.chosen();
   const by = commit.snapshot ? '' : commit.by || '';
-  const textWas = fieldText();
-  const fieldsWas = new Map([...document.querySelectorAll('textarea')].map((f) => [f, f.value]));
+  const boxesWas = boxTargets();
   lastSeen = seen;
   slkApplies(() => {
     apply();
     letGo();
   }, () => !!by && (by === 'terminal' || by === c?.waiting || !!c?.sent.includes(by)));
-  markUnseenDrafts(fieldsWas);
+  const his = hisMove(commit, t0);
+  noteRetargeted(boxesWas, his);
   // A layer the apply closed gives the cursor back now, inside the apply,
   // not in the observer's later microtask: it is part of slk's answer.
   giveFocusBack();
+  // His own move took the cursor out of the field he typed in: he left
+  // it (wasTyping). Any other commit that did took it from him.
+  if (his && wasTyping && !cursorInField()) leftField();
+  else noteFieldLost();
   answeredByQuestion = false;
   choice.applied(seen);
   // The app's answer to a press of his last act took the button his keys
@@ -4771,14 +4231,10 @@ slk.watchTyping = (apply, commit, t0 = performance.now()) => {
   // the count with this commit's move in it.
   const after = keyboardAt();
   if (!samePlace(was, after) || JSON.stringify(groundOf(was)) !== JSON.stringify(groundOf(after))) keysMovedBySlk++;
-  if (!commit.snapshot && 'form' in (commit.parts || {}) && !sameCounter(wasCounter, seen.after)) formMoved = seen.after;
-  let terminalMoved = false;
   const waited = c?.waiting || '';
   if (by && choice.terminalCommit(seen)) {
-    terminalMoved = true;
-    terminalFrom = was;
-  }
-  else if (refusing) choice.stayPut();
+    // his: he moved slk in its terminal
+  } else if (refusing) choice.stayPut();
   else if (by && choice.moverCommit(seen, !!waited && settling === waited)) {
     // his: the keys are where it left them
   } else if (by && choice.ownCommit(seen)) {
@@ -4792,106 +4248,11 @@ slk.watchTyping = (apply, commit, t0 = performance.now()) => {
   settling = '';
   if (!choice.chosen()?.waiting) opening = false;
   choice.closed(after);
-  const changed = changedParts(was, after);
-  const counterMoved = !sameCounter(wasCounter, seen.after);
-  const guard = terminalMoved ? {} : paintGuardOf(by, c, was, changed, textWas);
-  if (counterMoved || !samePlace(was, after) || terminalMoved) stampPaint(terminalMoved ? 'terminal' : '', guard);
-  // What changed a part without the reader is said when his keys arrive
-  // there: what his own request moved beyond his act's declaration, as
-  // that.
-  const why = terminalMoved ? 'terminal' : givenUp.has(by) ? 'late' : changed.length && changed.every((p) => p === 'layer form') && was.parts['layer form'] && after.parts['layer form'] ? 'form' : 'moved';
-  // The paint guard's verdict on a part is said even where the gate took
-  // the commit as his (his place, slk's counter where it was).
-  for (const p of changed) {
-    const own = guard.beyond?.includes(p) ? 'beyond' : guard.missed?.includes(p) ? 'missed' : '';
-    if (own || (choice.approved()[p] || '') !== (after.parts[p] || '')) partWhy.set(p, own || why);
-  }
-  // His request refused or failed: in place nothing holds, and its sender
-  // says slk's reason (one slk let go of unsaid is said here); where the
-  // keys can no longer act, the banner says the reason as its cause.
-  const now = choice.chosen();
-  if (r && now && !holding && !choice.admits()) {
-    startHold(r.reason === movedReason ? { kind: 'stale' } : { kind: 'refused', reason: r.reason || 'slk did not do it.' });
-  } else if (r?.unsaid && !holding) slk.toast(r.reason, 'failed');
-  if (!holding && givenUp.has(by) && now && !choice.admits()) startHold({ kind: 'late' });
-  if (wasHolding && holding && (counterMoved || changed.length)) addCause({ kind: why });
-  if (mid) restOf(mid, { was, changed, counterMoved });
-  if (holding) drawHold();
-  else setTimeout(holdIfMoved);
+  // His request refused or failed: its sender says slk's reason (one slk
+  // let go of unsaid is said here).
+  if (r?.unsaid) slk.toast(r.reason, 'failed');
+  if (mid) restOf(mid);
 };
-// paintGuardOf is the one place that decides what the paint guard holds
-// after a commit by by, which changed the parts changed of was (c is his
-// choice before it, textWas the text of the field his keys were in). A
-// commit of a request of his last act spares his keys in its landing
-// (spares) when every part it changed is declared, meets its rule
-// (declared) and was declared by no newer request of his (newestFor), and
-// the field his keys are in holds only text he typed there (empty after
-// his own send is his); picked names the parts whose target slk picked,
-// where a spared key may not write (slk.post). Else the guard stays:
-// beyond names the parts it changed undeclared, missed those that missed
-// their target, and draft the text the field holds that he did not type
-// there (a saved draft), which no row declares away. A commit by no
-// request, or by one not of his last act, guards every key ({}).
-function paintGuardOf(by, c, was, changed, textWas = null) {
-  const sent = by && (by === c?.waiting || !!c?.sent.includes(by)) ? sentRequests.get(by) : null;
-  // A commit by no request keeps the guard. Assumed, not tested: the gate
-  // holds the same key first with the same cause, since such a commit
-  // stamps only when it moved slk's counter or place, which fails
-  // admits' counter and place checks (a mutant that spares it passes
-  // tools/pagetest/hold-paint-own.mjs).
-  if (!sent?.by) return {};
-  const { landing, rules } = declared(sent, was);
-  const now = partsNow();
-  const beyond = changed.filter((p) => !rules[p]);
-  const missed = changed.filter((p) => rules[p] && (!meets(rules[p], now[p] || '', was.parts[p] || '', p, sent.named) || (newestFor.has(p) && newestFor.get(p) !== by)));
-  const text = fieldText();
-  const draft = text && text !== textWas ? text : '';
-  return beyond.length || missed.length || draft ? { beyond, missed, draft, edit: !!draft && editsAMessage() } : { spares: landing, picked: changed.filter((p) => rules[p] === 'slk picks') };
-}
-// editsAMessage says whether the field his keys are in is a box editing a
-// message (its text is the message's, not a draft).
-const editsAMessage = (el = document.activeElement) => !!keyboardAt(el).focus.target?.startsWith('edit ');
-// fieldText is the text of the field his keys are in, or null.
-const fieldText = (el = document.activeElement) => (el?.matches?.('input, textarea') ? el.value : null);
-// declared is what the act a request was sent by declared, with was the
-// place just before the request's commit: landing, the parts his keys
-// land in (the ground parts the act's declaration, slk.lands, and the
-// type's landing name, 'here' naming the column the act was in; the
-// layers the act opened; for 'returns', the ground part he put his keys
-// in under the layer); rules, each part the commit may change and its
-// rule: the type's groundMoves row; each layer the act opened, while it is
-// about the message it was opened for; the layer the act was in, closed;
-// for 'returns', the ground part his keys go back to, its target the
-// same.
-function declared(sent, was) {
-  const a = sent.by;
-  const type = landings[sent.type] || '';
-  const names = [...(a.lands || '').split('|'), ...type.split('|')].map((d) => (d === 'here' ? sent.from : d));
-  const landing = new Set(names.filter((d) => groundParts.includes(d)));
-  const rules = { ...rowOf(sent.named) };
-  if (a.lands === 'opens a layer') {
-    for (const p of Object.keys(was.parts)) {
-      if (!p.startsWith('layer ') || a.from?.parts[p]) continue;
-      landing.add(p);
-      rules[p] = 'about';
-    }
-  }
-  // A layer slk's answer opened about the message his request named (x's
-  // question; c, L, O or Alt+O listing several) is what he asked for. It
-  // is not where his keys land: a key typed before its paint never
-  // answers what he has not seen.
-  if (sent.named.message) {
-    for (const [p, t] of Object.entries(partsNow())) if (p.startsWith('layer ') && !was.parts[p] && !rules[p] && aboutNamed(t, sent.named)) rules[p] = 'about the message';
-  }
-  const inLayer = a.from?.focus.part.startsWith('layer ') ? a.from.focus.part : '';
-  if (inLayer && !rules[inLayer]) rules[inLayer] = 'closed';
-  if ([a.lands, type].includes('returns') && inLayer && choice.approved().keysIn) {
-    const k = choice.approved().keysIn.part;
-    landing.add(k);
-    rules[k] = 'same';
-  }
-  return { landing, rules };
-}
 // meets says whether part p, whose target was before and is now, meets
 // rule for the request that named named.
 function meets(rule, now, before, p, named) {
@@ -4954,38 +4315,9 @@ let answeredPress = null;
 slk.pressAnswered = (msg, id) => {
   answeredPress = { msg, id };
 };
-slk.holding = () => holding;
-// slk.holdMoved holds the keys as for a change slk made on its own: for a
-// script whose keys' place went away under them (session.js's panel).
-slk.holdMoved = () => startHold({ kind: 'moved' });
-// For tools/pagetest: a promise of the paint the page owes for what slk
-// last changed, or null when none is owed (a reader sees it before he
-// presses). It settles once the clock has reached its own whenShown
-// time, which is no earlier than the stamps it waits for. A stamp can
-// come before the clock reaches it (its entry came within shownSlack of
-// the presentation): until the clock reaches paintAt the paint is still
-// owed.
-const reachedBy = (t, r) => {
-  const reached = () => (performance.now() >= t ? r(null) : setTimeout(reached, t - performance.now()));
-  reached();
-};
-slk.seenPaint = () =>
-  paintDue || draftsDue
-    ? new Promise((r) => whenShown((t) => reachedBy(t, r)))
-    : performance.now() < paintAt
-      ? new Promise((r) => reachedBy(paintAt, r))
-      : null;
 // placeChosen is slk's place counter the reader's choice names, for a
 // request that is not a post (an upload's query).
 slk.placeChosen = () => choice.chosen()?.gen || null;
-slk.holds = () => holds;
-slk.heldPainted = () => heldPainted;
-// For tools/pagetest: until when admit holds an input for what the page
-// showed, on the events' clock: the later of paintAt (slk's last change
-// on screen) and quietUntil (the quiet after the first paint, a reload's
-// included, or after slk's terminal moved it). A paint still owed
-// (paintDue) is slk.seenPaint's.
-slk.shownUntil = () => Math.max(paintAt, quietUntil);
 slk.actedAt = () => actedAt;
 // For tools/pagetest: where the reader chose, the request it waits for,
 // and the counter it names.
@@ -5098,7 +4430,7 @@ addEventListener('click', (e) => {
 // The keyboard follows the cursor his act put in a field or on a control
 // of a column (at his act's end event, in actEnded; his Tab, at its focus
 // move): his keys act where the cursor is, the part keyboardAt places them
-// in and a banner names, and slk's keyboard column is never another
+// in, and slk's keyboard column is never another
 // column than his box's. A cursor a layer has, or one put in a box by
 // what is no act of his (slk's apply, a redraw), moves nothing.
 // letGoOutside, as his act moves slk's keyboard to the ground part c (the
@@ -5127,58 +4459,6 @@ function followCursor(el) {
 // columnShows says whether the page shows the column col (a .stream-in)
 // is in.
 const columnShows = (col) => !!col.closest('#col-chan, #col-main')?.getClientRects().length;
-// holdUnapprovedPress holds his press or his drop, before any listener of
-// the page runs, when the part it acts in (pressedPart) shows what he has not
-// approved, whatever it is on: a message, its author, a button of its
-// bar, a link, the title, a box, or an item of a layer opened on that
-// part. Nothing is posted or opened. In the ground his keys go to that
-// part's column and the banner names it and why it changed; in a layer
-// they stay there, and the banner says what was under it changed while
-// it was open. Ending the hold approves the part, so his next press
-// there acts.
-function holdUnapprovedPress(e, a) {
-  const inLayer = [...openLayers()].reverse().find((x) => x.el?.()?.contains(e.target));
-  if (inLayer) return holdUnapprovedLayerAct(a, inLayer);
-  // A press outside the top layer that only closes it (outsidePress)
-  // acts on no part: it needs no approval and never holds, whatever
-  // changed under the layer. One that closes it and acts is judged by the
-  // part its click lands in, below, as with no layer open.
-  const top = slk.top();
-  const outside = !!top && a.outsideOf === top;
-  if (outside && outsidePress[top.name] !== 'closes it and acts') return;
-  const parts = partsNow();
-  const partApproved = (q) => (choice.approved()[q] || '') === (parts[q] || '');
-  let p = pressedPart(e.target);
-  if (p === '*') p = Object.keys(parts).filter(groundPart).find((q) => !partApproved(q)) || '';
-  // A layer whose acts work on no ground part (layerActs) is judged only
-  // against itself while it is open: a hold he ended in it approved
-  // nothing under it. His press that closes it and takes his keys nowhere
-  // leaves them in the ground they go back to (groundBack): a press on
-  // the channel list's empty ground, or outside every column (the pinned
-  // sidebar, where the title field lives, the page's margin). That
-  // ground is the part judged here, before the layer goes. Judged at the
-  // press's end (judgeEnd), the hold came with the layer closed and named
-  // what was under it. A press on a row or a header of the list acts in
-  // the list and is judged by the list alone: a row's click replaces the
-  // conversation.
-  if (outside && !actsOnParts(top).length && (!p || (p === 'list' && a.emptyGround && partApproved(p)))) p = groundBack().focus.part;
-  if (!p || partApproved(p)) return;
-  // With a layer open his keys stay in it: the press the hold stops
-  // leaves nothing behind (the gate prevents its mousedown's focus step),
-  // so the banner's "Your keys are now in" the layer is where the cursor
-  // is when the hold ends; the banner names the part he pressed as it is
-  // now, and ending the hold approves it, as for an act in the layer.
-  // Else slk's keyboard goes to the column he pressed in, while his act
-  // may still move it (slk.may).
-  if (!top && p !== 'list') keysToColumn(columnOfPart(p));
-  a.admitted = false;
-  // Outside the layer the hold names the part he pressed and what changed
-  // in it, and the layer stays; ending the hold approves that part, so the
-  // next press closes the layer and acts.
-  if (outside) return startHold({ kind: partWhy.get(p) || 'moved' }, null, [p]);
-  if (top) return startHold({ kind: 'under', layer: layerNoun(layerPart(top)) }, null, [p]);
-  startHold({ kind: partWhy.get(p) || 'moved', arrival: p }, document.body);
-}
 // layerActs is, for each kind of layer, the ground parts its acts work
 // on: the parts slk's handler for what it posts reads (slk's channel,
 // thread or selection) or that its request names. 'its origin' is the
@@ -5235,6 +4515,7 @@ const layerActs = {
   'all-keys': 'no ground part', // posts nothing: it scrolls and closes
   viewer: 'no ground part', // posts nothing: d downloads the file it shows from the page's own server
   'pinned-rename': 'no ground part', // rename-thread: the row's thread and what is typed (pageRenameThread)
+  settings: 'no ground part', 'settings-remove': 'no ground part', // set-setting, reset-setting, add-theme, remove-theme: a setting's key or a theme file's name (pageSetSetting and the rest)
 };
 // actsOnParts is the ground parts an act in layer l works on (layerActs):
 // none, the channel, its origin, or every ground part when it works on
@@ -5247,8 +4528,8 @@ function actsOnParts(l) {
   return groundPart(o) ? [o] : Object.keys(partsNow()).filter(groundPart);
 }
 // outsidePress is, for each kind of layer and question, what his press
-// outside the top layer does (the key line, its keys and the banner are
-// not outside: a hint is its key). One of three, and never that the
+// outside the top layer does (the key line and its keys are not
+// outside: a hint is its key). One of three, and never that the
 // layer stays while the cursor leaves it:
 //   'closes it': the layer closes, and the press does nothing else.
 //   'closes it and acts': the layer closes, and the press acts where it
@@ -5262,11 +4543,12 @@ const outsidePress = {
   'pinned-snooze': 'closes it', 'pinned-row': 'closes it', 'pinned-sessions': 'closes it', 'pinned-groups': 'closes it', 'pinned-group': 'closes it',
   forward: 'closes it', jump: 'closes it', palette: 'closes it', 'new-message': 'closes it', profile: 'closes it', shortcuts: 'closes it',
   'all-keys': 'closes it', 'marks-wait': 'closes it', 'marks-list': 'closes it', viewer: 'closes it', 'pinned-field': 'closes it', 'session-option': 'closes it',
+  settings: 'closes it',
   delete: 'closes it and acts', 'load-images': 'closes it and acts', 'remove-preview': 'closes it and acts',
   hide: 'closes it and acts', join: 'closes it and acts', confirm: 'closes it and acts', 'forward-ask': 'closes it and acts',
   'view-question': 'closes it and acts', 'apphome-confirm': 'closes it and acts',
   'command-line': 'closes it and acts', 'list-filter': 'closes it and acts',
-  'pinned-rename': 'closes it and acts',
+  'pinned-rename': 'closes it and acts', 'settings-remove': 'closes it and acts',
   form: 'keeps the cursor',
 };
 // closeOf is how layer t closes as his Esc closes it: its key line's Esc,
@@ -5299,11 +4581,11 @@ function placeIn(t) {
 }
 // cursorToTop keeps the page's one rule for the cursor and the layers:
 // with a layer open, the cursor is inside the top one, at the end of
-// every act of his and when a hold ends (holdTarget).
+// every act of his.
 function cursorToTop() {
   const t = slk.top();
   // A layer his press closes at its click (closesAtClick) is going.
-  if (holding || !t || t.el?.()?.contains(document.activeElement) || act?.closesAtClick === t) return;
+  if (!t || t.el?.()?.contains(document.activeElement) || act?.closesAtClick === t) return;
   // The move is no landing of his act's: his keys landed where the act
   // put them, and the layer gives the cursor back there (actEnds).
   const lands = act?.lands;
@@ -5314,33 +4596,10 @@ function cursorToTop() {
   if (slk.cursor(placeIn(t), null, { scroll: false }) && act) act.lands = lands;
   if (had) focusFrom.set(t, from);
 }
-// holdUnapprovedLayerAct holds an act of his in layer l, at its start,
-// when a ground part l acts on changed since he approved it: nothing is
-// posted, his keys stay in the layer with what he typed, the banner names
-// each such part as it is now, and ending the hold approves them, so his
-// next act there acts.
-function holdUnapprovedLayerAct(a, l) {
-  const parts = partsNow();
-  const unapproved = actsOnParts(l).filter((p) => (choice.approved()[p] || '') !== (parts[p] || ''));
-  if (!unapproved.length) return;
-  a.admitted = false;
-  startHold({ kind: 'under', layer: layerNoun(layerPart(l)) }, null, unapproved);
-}
-// holdUnapprovedLayerKey is that check for his key in the layer his keys
-// are in.
-function holdUnapprovedLayerKey(a) {
-  const part = a.from?.focus.part || '';
-  const l = part.startsWith('layer ') && slk.layers.find((x) => x.open() && layerPart(x) === part);
-  if (l) holdUnapprovedLayerAct(a, l);
-}
-// movesInLayer: a key that only moves in the layer or edits its field,
-// and Esc, which closes it, act on no ground: they are not held there.
-const layerMoveKeys = new Set(['Escape', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
-const movesInLayer = (e) => layerMoveKeys.has(e.key) || (inField(document.activeElement) && !e.ctrlKey && !e.metaKey && !e.altKey && (e.key.length === 1 || e.key === 'Backspace' || e.key === 'Delete'));
 // pressedPart is the ground part a press on el acts in: for one in an
 // open layer, the part that layer was opened on (originOf); else the
 // list, the thread, or the channel (the cover, when one is drawn over
-// it); '' for what is in no part (the key line, the banner, the margin).
+// it); '' for what is in no part (the key line, the margin).
 function pressedPart(el, depth = 0) {
   const l = depth < 4 && [...openLayers()].reverse().find((x) => x.el?.()?.contains(el));
   if (l) return originOf(l, depth);
@@ -5437,6 +4696,15 @@ for (const [proto, name] of [[EventTarget.prototype, 'dispatchEvent'], [HTMLElem
     }
   };
 }
+// slk.process names the slk process whose commit the page last applied
+// (its place counter's process), '' before the first; while a commit is
+// being applied, that commit's (applyingProcess, set in pull). A request
+// one slk took gets no outcome from another: slk keeps them in memory.
+// settings.js settles its writes when this changes, as it draws its
+// marks in the commit that tells of the other slk, which is before
+// settleLost would settle them as failed.
+let applyingProcess = '';
+slk.process = () => applyingProcess || choice.counter()?.process || '';
 slk.inAct = () => {
   const e = window.event;
   if (!e) return false;
@@ -5689,8 +4957,7 @@ slk.redrawMarks = () => {
 // the layer: closed by the reader, or by slk after the reader's last
 // act there. Where it was is the element the cursor left to go into the
 // layer, or the cursor's place when the layer opened without taking it;
-// the cursor coming back into the layer from nowhere or from the hold's
-// banner (a hold that stood while it was open) keeps that. With nowhere
+// the cursor coming back into the layer from nowhere keeps that. With nowhere
 // to give it back to, a cursor left in what the layer drew (his press on
 // its row put it there) leaves it: it is nowhere, as after his key on the
 // same row, and his keys land as they do after that key.
@@ -5736,7 +5003,7 @@ for (const type of ['keydown', 'pointerdown']) {
 document.addEventListener('focusin', (e) => {
   for (const l of slk.layers) {
     const el = l.el?.();
-    if (el?.contains(e.target) && !el.contains(e.relatedTarget) && l.open() && e.relatedTarget && e.relatedTarget !== banner) focusFrom.set(l, e.relatedTarget);
+    if (el?.contains(e.target) && !el.contains(e.relatedTarget) && l.open() && e.relatedTarget) focusFrom.set(l, e.relatedTarget);
   }
 }, true);
 let focusQueued = false;
@@ -5745,8 +5012,7 @@ function giveFocusBack() {
   for (const l of slk.layers) {
     const open = l.open();
     if (open && !focusFrom.has(l)) {
-      // Under a hold the cursor is on its banner; where it was is heldFrom.
-      const a = document.activeElement === banner ? heldFrom : document.activeElement;
+      const a = document.activeElement;
       focusFrom.set(l, a && a !== document.body && !l.el?.()?.contains(a) ? a : null);
       originAt.set(l, originAtOpen(l, openerNow(l)));
     } else if (!open && focusFrom.has(l)) {
@@ -5767,7 +5033,10 @@ function giveFocusBack() {
 new MutationObserver(() => {
   if (focusQueued) return;
   focusQueued = true;
-  queueMicrotask(giveFocusBack);
+  queueMicrotask(() => {
+    giveFocusBack();
+    noteFieldLost();
+  });
 }).observe(document.documentElement, { subtree: true, childList: true, attributes: true });
 
 // ---------- Parts ----------
@@ -5785,7 +5054,7 @@ new MutationObserver(() => {
 // slk beside the number, the page asks when either differs from what it
 // applied, and its ask names the slk its number is of. The first paint
 // after slk's store is fed sets where the reader chose
-// (choice.firstPaint), and no input acts for quietMs after it.
+// (choice.firstPaint).
 let version = 0; // the last commit applied
 let versionProcess = ''; // the slk that made it (its process), '' before the first
 let told = 0; // the last commit the event stream named
@@ -5811,6 +5080,7 @@ async function pull() {
           ? [...slk.parts].filter(([name, part]) => part.seen !== undefined && !(name in (c.parts || {}))).map(([name]) => [name, ''])
           : [];
         slk.watchTyping(() => {
+          applyingProcess = c.place?.process || '';
           // Where the cursor is before any part changes, for the marks to
           // put it back (slk.keep, slk.marksOn).
           keptCursor ??= slk.keep();
@@ -5834,6 +5104,7 @@ async function pull() {
           // and its box would come back with words.
           settleLost(c.place?.process || '');
         }, snapshot ? { ...c, by: '', snapshot: true } : c, t0);
+        applyingProcess = '';
         version = c.version;
         versionProcess = c.place?.process || '';
         if (!choice.chosen()) paintFirst();
@@ -5853,31 +5124,7 @@ let firstPaintDue = false;
 function paintFirst() {
   if (firstPaintDue || !(shownIn('channel') || shownIn('thread') || document.querySelector('.vin .vw'))) return;
   firstPaintDue = true;
-  whenShown((t) => {
-    const first = choice.firstPaint(lastSeen);
-    if (!first) return;
-    firstPaintAt = t;
-    quietUntil = t + quietMs;
-    quietWhy = 'justOpened';
-    // A reload is why the keys hold only while slk's counter is still the
-    // one painted first.
-    reloadedFrom = first.kept && { ...first.kept, painted: lastSeen.after };
-    if (reloadedFrom) {
-      // After a reload, a part that is not what he approved changed while
-      // the page was away.
-      const kind = reloadedFrom.gen.process === lastSeen.after?.process ? 'reload' : 'restart';
-      const place = keyboardAt();
-      for (const p of Object.keys(place.parts)) if ((choice.approved()[p] || '') !== place.parts[p]) partWhy.set(p, kind);
-      let keptHold = null;
-      try {
-        keptHold = JSON.parse(sessionStorage.getItem(keptHoldKey));
-      } catch {
-        keptHold = null;
-      }
-      if (keptHold || kind === 'restart') return startHold({ kind });
-    }
-    holdIfMoved();
-  });
+  whenShown(() => choice.firstPaint(lastSeen));
 }
 
 // The column's header: what the thread is. Its data-title is the
@@ -6185,7 +5432,7 @@ let outcomesServed = false;
 slk.part('outcomes', (html) => {
   outcomesServed = !!html.firstElementChild;
   const was = new Map(outcomes.map((o) => [o.id, o.state]));
-  outcomes = [...(html.firstElementChild?.children || [])].map((el) => ({ id: el.dataset.id, state: el.dataset.state, reason: el.textContent, copied: el.dataset.copied || '', blocks: el.dataset.blocks === '1' }));
+  outcomes = [...(html.firstElementChild?.children || [])].map((el) => ({ id: el.dataset.id, state: el.dataset.state, reason: el.textContent, copied: el.dataset.copied || '', blocks: el.dataset.blocks === '1', made: el.dataset.made || '' }));
   slk.settleAll();
   const c = choice.chosen();
   const r = c?.waiting && outcomes.find((o) => o.id === c.waiting);
@@ -6194,9 +5441,6 @@ slk.part('outcomes', (html) => {
   // outcomes) before the page heard how it ended: W5 takes it as failed,
   // and no sender says so (watchTyping).
   else if (c?.waiting && was.has(c.waiting)) refusing = { id: c.waiting, state: 'failed', reason: 'slk did not say how your request ended.', unsaid: true };
-  // slk refused a request of his for naming a counter it moved from: it
-  // did nothing, and the keys hold.
-  if (!holding && outcomes.some((o) => o.state === 'refused' && o.reason === movedReason && was.get(o.id) !== 'refused' && sentRequests.has(o.id))) startHold({ kind: 'stale' });
 });
 // postedAlone is the types slk lets the page post with no act of the
 // reader's behind it (slk.post).
@@ -6222,7 +5466,7 @@ slk.settleAll = function settleAll() {
     const settle = this.tracked.get(o.id);
     if (!settle) continue;
     if (o.state !== 'pending') this.tracked.delete(o.id);
-    settle(o.state, o.reason, o.copied, false, o.blocks);
+    settle(o.state, o.reason, o.copied, false, o.blocks, o.made);
   }
 };
 
@@ -6473,10 +5717,6 @@ function keyName(e) {
 // for the second. As in slk, any other key drops it and does what it
 // does alone.
 let chord = '';
-// slk.chordDrops drops every chord that waits, page.js's and each view's
-// own: a hold drops them as it begins (startHold), so the key that ends
-// it, and the next, start afresh in the place the hold showed.
-slk.chordDrops = [() => (chord = '')];
 document.addEventListener('keydown', (e) => {
   if (e.isComposing || e.metaKey || e.altKey || e.defaultPrevented || inField() || slk.top()) return;
   const k = keyName(e);
@@ -6582,6 +5822,7 @@ function hintElement(h) {
       slk.keyline();
     });
   }
+  if (h.dropFirst) el.dataset.dropFirst = '';
   for (const k of h.keys) el.append(slk.keyCap(k));
   el.append(` ${h.label}`);
   return el;

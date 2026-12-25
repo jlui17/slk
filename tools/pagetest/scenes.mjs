@@ -185,7 +185,7 @@ if (run('keyline')) {
   // ? opens every key, built from what the page registers, in its groups.
   await key('?');
   const all = await js(`(() => { const p = document.querySelector('.allkeys'); if (!p || p.hidden) return null; return { groups: [...p.querySelectorAll('h3')].map((h) => h.textContent), rows: [...p.querySelectorAll('.row')].map((r) => r.textContent.replace(/\\s+/g, ' ').trim()) }; })()`);
-  check('? opens All keys with its groups', all && all.groups.join() === "Move,Write,On the selected message,Image viewer,Thread,Threads, Activity and Drafts,Inbox,slk's commands,Marks,Pins and bookmarks,Search in the conversation,Look,Pinned threads,New thread,Claude Code panel,Widths", all);
+  check('? opens All keys with its groups', all && all.groups.join() === "Move,Write,On the selected message,Image viewer,Thread,Threads, Activity and Drafts,Inbox,slk's commands,Marks,Pins and bookmarks,Search in the conversation,Look,Pinned threads,New thread,Claude Code panel,Widths,Settings", all);
   const want = ['j ↓ Down', 'g g First', 'h l Move between columns', 'Ctrl+B Show or hide the channel list', 'i Reply, Write', '↵ Choose, Send', 'Shift+↵ In a list or a quote: the next item or quoted line, New line', 'Esc Close, Stop writing', '@ Mention', ': Emoji', 'r React…', '↵ Open thread, Put a message that was not sent back in the box', 'E Edit', 'D Delete message…, Dismiss a message that was not sent', 'b Respond', 'Ctrl+] q Close thread',
     // Each round-3 feature's keys: files, the More menu, the headers, moving.
     'Alt+↵ Send to channel too', '/ Commands, in an empty box', 'd Download', 'v View image', 'I Load images…', '← → h l Previous, next', 'Esc Close, Stop writing',
@@ -213,8 +213,9 @@ if (run('keyline')) {
   // The close-thread refusal shows under the thread's header, whole. q
   // moves the keys, but refused in place it moved nothing: nothing holds.
   await scene('thread', true);
-  // slk opened the thread over the box the reader left the keys in.
-  check('760: slk\'s thread over the channel box holds the next key until Esc', await tab.endHold());
+  // slk opened the thread over the box the reader left the keys in: the
+  // page says nothing of it, and his q below is the thread's.
+  check('760: slk\'s thread over the channel box says nothing of it', !/Keys held|slk moved|on its own/.test(await js('document.body.innerText')));
   autoAnswer = false;
   const nq = posts.length;
   await key('q');

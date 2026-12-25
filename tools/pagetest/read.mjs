@@ -65,9 +65,6 @@ await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `window.__skew = 0;
 await size(1440, 440);
 await tab.open(slk.url);
 await tab.seen();
-// Each of the page's markers (whenShown): its number and its times, as the
-// page reads them; and the marker live when the banner was last drawn.
-await js(`(() => { window.__marked = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) if (e.identifier.startsWith('shown-')) window.__marked.push({ n: +e.identifier.slice(6), presentation: e.presentationTime, render: e.renderTime }); }).observe({ type: 'element', buffered: true }); new MutationObserver(() => { window.__bannerMark = +[...document.documentElement.querySelectorAll(':scope > .shown-mark')].at(-1)?.getAttribute('elementtiming').slice(6); }).observe(document.getElementById('held'), { childList: true }); })()`);
 
 const C = 'C1/', T = `C1/${ids.parent}`;
 const both = (s) => s === `${C} ${T}`;
@@ -226,37 +223,16 @@ state.scene = 'thread';
 push(...ALL);
 await sleep(500);
 await settle();
-for (let i = 0; i < 75 && !(await js('slk.holding()')); i++) await sleep(20);
-// The banner's paint time is its own frame's, not the time its entry came:
-// the skew moves the entry's times with the page's clock (17: shownSlack).
-// Its own frame is that of the marker live when the banner was drawn, or,
-// where that marker had no entry, of a newer one (the page's stand-in);
-// any earlier frame, such as the paint before the hold, is too early.
-// Without a presentationTime the page takes the entry's renderTime.
-const bannerPainted = async (time) => {
-  for (let i = 0; i < 75 && !(await js('slk.heldPainted()')); i++) await sleep(20);
-  const b = await js(`({ painted: slk.heldPainted(), mark: window.__bannerMark, marked: window.__marked.map((m) => ({ n: m.n, at: m.${time} + 17 })), skew: __skew })`);
-  const own = b.marked.find((m) => m.n === b.mark);
-  const ok = b.painted > 0 && (own ? own.at === b.painted : b.marked.some((m) => m.n > b.mark && m.at === b.painted));
-  return { ok, painted: b.painted, mark: b.mark, own: own?.at ?? null, nearest: b.marked.filter((m) => Math.abs(m.at - b.painted) < 1000), skew: b.skew };
-};
-let banner = await bannerPainted('presentation');
-check('with the clock skewed, the banner\'s paint time is its own marker\'s presentationTime plus the slack, not an earlier frame\'s', banner.ok, banner);
-await tab.endHold(); // slk opening the thread again on its own holds the keys
+// He asks to close the thread, slk closes it and opens it again on its
+// own.
 await key('q');
 state.scene = 'nothread';
 push(...ALL);
 await sleep(500);
-await js('window.__noPresentation = true');
 state.scene = 'thread';
 push(...ALL);
 await sleep(500);
 await settle();
-for (let i = 0; i < 75 && !(await js('slk.holding()')); i++) await sleep(20);
-banner = await bannerPainted('render');
-await js('window.__noPresentation = false');
-check('... and with no presentationTime (a browser without it), its own marker\'s renderTime plus the slack', banner.ok, banner);
-await tab.endHold();
 await size(1440, 440);
 await settle();
 

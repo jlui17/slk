@@ -1,44 +1,29 @@
 // press-removed-held: slk's commit comes while an act of his is in
 // flight: a Space between its keydown and keyup, a mouse press while its
-// button is down. When it takes out what his keys were on (his selected
-// message, or for Space the control his cursor was on), his keys are no
-// longer where he chose, and slk's place counter does not move: the hold
-// that change owes is raised at the act's end, whatever that end is, and
-// his next key (j) is held under it (page.js, refuse and owesHold). The
-// ends: refused (the control he pressed taken out, drawn again or put
-// back: the hold is the act's one result, no toast); no click (Space on
-// the star, which every commit takes out and puts back: the keyup is
-// refused there). Mouse presses get no no-click cell: a press that keeps
-// its element gets its click on the common ancestor (released outside the
+// button is down. The page says nothing of slk's move and holds no key:
+// the act acts or is refused by its aim (page.js, aimed and refuse), a
+// refused one says its toast once and sends nothing, and his next key
+// (j) acts where his keys then are.
+// Refused, with the toast: the control he pressed taken out, drawn again
+// or put back (his selected message or another one selected; the channel
+// header's star and ⋯, which every commit takes out and puts back, with
+// a message landing or his selected message or thread reply taken out;
+// a press on c-990's link while a message lands, c-990 is drawn again,
+// taken out, or slk shows another channel on its own; with his keys in
+// the command line before the press); the app form's text field and
+// radio with the form drawn again, the cursor in the form.
+// Acted, with no toast: a press that put his keys where he pressed, off
+// what slk took out (the presence button, whose dialog gives the cursor
+// back to it; the channel column).
+// Clicked: a message landing under the app's form changes nothing he
+// pressed. No mouse press ends with no click: a press that keeps its
+// element gets its click on the common ancestor (released outside the
 // window, on the list, on the key line), and two fingers say "Finish the
-// click first." by design. No hold is owed where his act acted: it put
-// his keys where he pressed, off what slk took out (the presence button,
-// whose dialog gives the cursor back to it; the channel column). Nor
-// where his keys were elsewhere: his press on the taken-out message with
-// another selected (one toast, j acts); the control drawn again with the
-// cursor kept on it (one toast, j acts); Space or a mouse press on the
-// star or ⋯ while a message lands in the channel (one toast: the control
-// put back gets no click). A mouse press on c-990's link takes the cursor
-// at its own mousedown; what that does to his keys owes nothing, and the
-// hold is owed only where slk's change moved them: while a message lands
-// or c-990 is drawn again, with the link's words as they were or changed,
-// his keys stay on c-990, so one toast and no hold, and j acts from c-990;
-// with c-990 taken out, or slk showing another channel on its own, the
-// hold. Its twin with his keys in the command line before the press:
-// slk's change moved the link his press put the cursor on, and his keys
-// are not where he chose (the command line), so the hold. The app form's text
-// field and radio, which take the cursor at mousedown too: the form
-// drawn again holds at once (every form update moves slk's place
-// counter); a message landing under the form changes nothing he pressed,
-// and his click acts. At the keyup: a Space
-// whose keyup refuses nothing, as its keydown acted (Ship on c-990's
-// confirm question) or his window went away and back before it, has the
-// hold up by its keyup (page.js, raiseOwedHold); with nothing taken out,
-// no hold, and j acts. Ship is a press of c-990's button: c-990 taken out
-// after it is the app's answer to his own press and owes no hold (page.js,
-// pressAnswered; button-answer.mjs), so the keydown that acted and is
-// owed the hold is the one that dismisses the question (Not yet), which
-// presses nothing.
+// click first." by design.
+// At the keyup: a Space whose keyup refuses nothing, as its keydown
+// acted (Ship or Not yet on c-990's confirm question) or his window went
+// away and back before it: what the keydown sent, once, no toast, and j
+// acts.
 //
 // The selection is made by his own click on a message's text; the cursor
 // is put on the control as his own (page.asReader). slk's commit is held
@@ -56,9 +41,6 @@ state.refuse = () => false;
 const W = 1440, H = 900;
 const QUIET = ['look', 'seen', 'read', 'typing', 'draft', 'older', 'message-more', 'emoji-list'];
 const TRIES = +(process.env.RH_TRIES || 3);
-const GONE = 'Keys held · The message your keys were on is gone.';
-const MOVED = 'Keys held · slk moved on its own.';
-const FORM = 'Keys held · The app changed this form.';
 const KEY_TOAST = 'The page moved. Press again.';
 const CLICK_TOAST = 'The page moved. Click again.';
 
@@ -102,15 +84,15 @@ const text = (id) => `${id.startsWith('t-') ? '#col-main' : '#col-chan'} [id="${
 // ms); sel: the message he selected; on: the control; end: how the act
 // ends; then 'Esc' closes the layer his act opened before j.
 const cells = [
-  { name: 'refused: Space on the button, its message selected', act: 'Space', sel: '990', on: "c-990's button", change: 'out', end: 'refused', hold: MOVED },
-  { name: 'refused: Space on the button, another message selected', act: 'Space', sel: '989', on: "c-990's button", change: 'out', end: 'refused', hold: MOVED },
-  { name: 'refused: a mouse press on the button, its message selected', act: 'mouse', sel: '990', on: "c-990's button", change: 'out', end: 'refused', hold: GONE },
-  { name: 'refused: a held press on the button, its message selected', act: 'held', sel: '990', on: "c-990's button", change: 'out', end: 'refused', hold: GONE },
-  { name: "refused: a mouse press on c-989's button, the selected message taken out (slk draws c-989 again)", act: 'mouse', sel: '990', on: "c-989's button", change: 'out', end: 'refused', hold: GONE },
-  { name: 'refused: a mouse press on the star, the selected message taken out (the star put back)', act: 'mouse', sel: '990', on: "the channel header's star", change: 'out', end: 'refused', hold: GONE },
-  { name: 'no click: Space on the star, the selected message taken out (the star put back, the cursor off it)', act: 'Space', sel: '990', on: "the channel header's star", change: 'out', end: 'no click', hold: MOVED },
+  { name: 'refused: Space on the button, its message selected', act: 'Space', sel: '990', on: "c-990's button", change: 'out', toast: KEY_TOAST, next: 'c-991.0' },
+  { name: 'refused: Space on the button, another message selected', act: 'Space', sel: '989', on: "c-990's button", change: 'out', toast: KEY_TOAST, next: 'c-991.0' },
+  { name: 'refused: a mouse press on the button, its message selected', act: 'mouse', sel: '990', on: "c-990's button", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
+  { name: 'refused: a held press on the button, its message selected', act: 'held', sel: '990', on: "c-990's button", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
+  { name: "refused: a mouse press on c-989's button, the selected message taken out (slk draws c-989 again)", act: 'mouse', sel: '990', on: "c-989's button", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
+  { name: 'refused: a mouse press on the star, the selected message taken out (the star put back)', act: 'mouse', sel: '990', on: "the channel header's star", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
+  { name: 'refused: Space on the star, the selected message taken out (the star put back, the cursor off it)', act: 'Space', sel: '990', on: "the channel header's star", change: 'out', toast: KEY_TOAST, next: 'c-991.0' },
   { name: 'acted: a mouse press on the presence button, the selected message taken out, then Esc closes its dialog', act: 'mouse', sel: '990', on: 'the presence button', change: 'out', end: 'acted', sends: 'presence-open', then: 'Esc' },
-  { name: 'refused: a mouse press on the star, his selected thread reply taken out (the star put back)', act: 'mouse', sel: 't-995', on: "the channel header's star", change: 'thread-out', end: 'refused', hold: GONE },
+  { name: 'refused: a mouse press on the star, his selected thread reply taken out (the star put back)', act: 'mouse', sel: 't-995', on: "the channel header's star", change: 'thread-out', toast: CLICK_TOAST, next: 'c-991.0' },
   { name: "acted: a mouse press on c-989's button, his selected thread reply taken out", act: 'mouse', sel: 't-995', on: "c-989's button", change: 'thread-out', end: 'acted', sends: 'press' },
   { name: 'twin: a mouse press on the button, another message selected', act: 'mouse', sel: '989', on: "c-990's button", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
   { name: 'twin: a held press on the button, another message selected', act: 'held', sel: '989', on: "c-990's button", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
@@ -121,19 +103,19 @@ const cells = [
   { name: 'lands: a mouse press on the ⋯, a message lands in the channel', act: 'mouse', sel: '990', on: "the channel header's ⋯", change: 'lands', toast: CLICK_TOAST },
   { name: "lands: a mouse press on c-990's link, a message lands in the channel", act: 'mouse', link: true, sel: '990', on: "c-990's link", change: 'lands', toast: CLICK_TOAST },
   { name: "drawn again: a mouse press on c-990's link, its message drawn again", act: 'mouse', link: true, sel: '990', on: "c-990's link", change: 'again', toast: CLICK_TOAST },
-  { name: "refused: a mouse press on c-990's link, slk shows another channel on its own", act: 'mouse', link: true, sel: '990', on: "c-990's link", change: 'switch', end: 'refused', hold: MOVED },
-  { name: "refused: a mouse press on c-990's link, its message selected and taken out", act: 'mouse', link: true, sel: '990', on: "c-990's link", change: 'out', end: 'refused', hold: GONE },
+  { name: "refused: a mouse press on c-990's link, slk shows another channel on its own", act: 'mouse', link: true, sel: '990', on: "c-990's link", change: 'switch', toast: CLICK_TOAST, next: 'c-1.0' },
+  { name: "refused: a mouse press on c-990's link, its message selected and taken out", act: 'mouse', link: true, sel: '990', on: "c-990's link", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
   { name: "drawn again: a mouse press on c-990's link, its message drawn again with the link's words changed", act: 'mouse', link: true, sel: '990', on: "c-990's link", change: 'again, link', toast: CLICK_TOAST, next: 'c-991.0' },
-  { name: "twin, his keys in the command line: a mouse press on c-990's link, its message drawn again with the link's words changed", act: 'mouse', link: true, cmd: true, sel: '990', on: "c-990's link", change: 'again, link', end: 'refused', hold: MOVED },
-  { name: "refused: a mouse press on the app form's text field, the form drawn again", act: 'mouse', form: true, sel: '990', on: "the app form's text field", change: 'form again', end: 'refused', hold: FORM },
-  { name: "refused: a mouse press on the app form's radio, the form drawn again", act: 'mouse', form: true, sel: '990', on: "the app form's radio", change: 'form again', end: 'refused', hold: FORM },
+  { name: "twin, his keys in the command line: a mouse press on c-990's link, its message drawn again with the link's words changed", act: 'mouse', link: true, cmd: true, sel: '990', on: "c-990's link", change: 'again, link', toast: CLICK_TOAST, next: 'c-991.0' },
+  { name: "refused: a mouse press on the app form's text field, the form drawn again", act: 'mouse', form: true, sel: '990', on: "the app form's text field", change: 'form again', toast: CLICK_TOAST },
+  { name: "refused: a mouse press on the app form's radio, the form drawn again", act: 'mouse', form: true, sel: '990', on: "the app form's radio", change: 'form again', toast: CLICK_TOAST },
   { name: "clicked: a mouse press on the app form's text field, a message lands in the channel", act: 'mouse', form: true, sel: '990', on: "the app form's text field", change: 'lands', end: 'clicked', at: 'input#ff-0' },
   { name: "clicked: a mouse press on the app form's radio, a message lands in the channel", act: 'mouse', form: true, sel: '990', on: "the app form's radio", change: 'lands', end: 'clicked', at: 'input[low]', checked: true },
-  { name: "at the keyup: Space dismisses the button's confirm question at its keydown, the message selected and taken out", act: 'Space', ask: true, sel: '990', on: "the confirm question's Not yet", change: 'out', end: 'at the keyup', sends: '', hold: MOVED },
+  { name: "at the keyup: Space dismisses the button's confirm question at its keydown, the message selected and taken out", act: 'Space', ask: true, sel: '990', on: "the confirm question's Not yet", change: 'out', end: 'at the keyup', sends: '' },
   { name: "at the keyup: Space answers the button's confirm question at its keydown, the message selected and taken out (the app's answer to his press)", act: 'Space', ask: true, sel: '990', on: "the confirm question's Ship", change: 'out', end: 'at the keyup', sends: 'press' },
   { name: "at the keyup: Space answers the button's confirm question at its keydown, the app then draws the message with a line in place of its buttons (the app's answer to his press, in the channel's column)", act: 'Space', ask: true, sel: '990', on: "the confirm question's Ship", change: 'answered', end: 'at the keyup', sends: 'press', ends: 'c-990.0' },
   { name: "at the keyup: Space answers the button's confirm question at its keydown, nothing taken out", act: 'Space', ask: true, sel: '990', on: "the confirm question's Ship", change: 'none', end: 'at the keyup', sends: 'press' },
-  { name: 'at the keyup: Space on the button, its message selected and taken out, his window away and back before the keyup', act: 'Space', away: true, sel: '990', on: "c-990's button", change: 'out', end: 'at the keyup', sends: '', hold: MOVED },
+  { name: 'at the keyup: Space on the button, its message selected and taken out, his window away and back before the keyup', act: 'Space', away: true, sel: '990', on: "c-990's button", change: 'out', end: 'at the keyup', sends: '' },
   { name: 'at the keyup: Space on the button, his window away and back before the keyup, nothing taken out', act: 'Space', away: true, sel: '990', on: "c-990's button", change: 'none', end: 'at the keyup', sends: '' },
 ];
 const times = { Space: { change: 60, release: 150 }, mouse: { change: 20, release: 80 }, held: { change: 300, release: 600 } };
@@ -178,11 +160,13 @@ const J = { key: 'j', code: 'KeyJ', windowsVirtualKeyCode: 74, nativeVirtualKeyC
 const ESC = { key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 };
 const toastSpy = () => js('(() => { window.__toasts = []; if (!window.__toastSpy) { window.__toastSpy = 1; const t = slk.toast; slk.toast = (x, k) => (window.__toasts.push(String(x)), t.call(slk, x, k)); } return 0; })()');
 const sel = () => js("document.querySelector('#col-chan article.msg.sel')?.id || document.querySelector('#col-main article.msg.sel')?.id || ''");
-const banner = async () => ((await js('slk.holding()')) ? String(await js("document.getElementById('held')?.dataset?.text || ''")).split('\n')[0] : '');
+// What the page says of slk moving or of keys held, if anything ('' on
+// this page: held below is whether it says any of it).
+const banner = () => js("(document.body.innerText.match(/Keys held[^\\n]*|slk moved[^\\n]*|[^\\n]*on its own[^\\n]*|Go on/g) || []).join(' / ')");
 const sentSince = (n) => s.posts.slice(n).map((x) => x.type).filter((t) => !QUIET.includes(t));
-// What his keys see: the hold and its words, the selection, what was
-// sent and said since n.
-const state0 = async (n) => ({ held: await js('slk.holding()'), banner: await banner(), sel: await sel(), sent: sentSince(n), toasts: await js('window.__toasts'), layers: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)'), cursor: await js("(() => { const el = document.activeElement; return !el || el === document.body ? 'the body' : el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.type === 'radio' ? '[' + el.value + ']' : '') + (el.closest('article.msg') ? ' in ' + el.closest('article.msg').id : ''); })()") });
+// What his keys see: whether the page says slk moved or holds his keys
+// (held, with the words), the selection, what was sent and said since n.
+const state0 = async (n) => ({ held: !!(await banner()), banner: await banner(), sel: await sel(), sent: sentSince(n), toasts: await js('window.__toasts'), layers: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)'), cursor: await js("(() => { const el = document.activeElement; return !el || el === document.body ? 'the body' : el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.type === 'radio' ? '[' + el.value + ']' : '') + (el.closest('article.msg') ? ' in ' + el.closest('article.msg').id : ''); })()") });
 
 async function fresh() {
   await js('(window.__releaseCommits?.(), window.__commitsBody = null, 0)').catch(() => {});
@@ -318,44 +302,32 @@ const said = (x) => `held ${x.held}${x.held ? ` "${x.banner}"` : ''}, selected $
 const line = ([c, r]) => [c.name, r.order, `selected ${r.before} before`, `at its end: ${said(r.end)}, cursor back on it ${r.cursorBack}${r.checked === null ? '' : `, checked ${r.checked}`}`, ...(r.esc ? [`after Esc: ${said(r.esc)}`] : []), `then j: ${said(r.next)}`, `try ${r.try}`];
 check(`(listed for reading) every act (${rows.length})`, true, rows.map(([c, r]) => (r.error ? [c.name, 'ERROR ' + r.error] : line([c, r]))));
 const ran = rows.filter(([, r]) => !r.error && r.came);
-const heldUnder = (x, words) => x.held && x.banner === words && !x.sent.length && !x.toasts.length;
-// The hold at the act's end: nothing sent, no toast, j held, nothing
-// selected by it.
-for (const end of ['refused', 'no click']) {
-  const these = ran.filter(([c]) => c.end === end);
-  const bad = these.filter(([c, r]) => !heldUnder(r.end, c.hold) || !heldUnder(r.next, c.hold) || r.next.sel !== r.end.sel);
-  check(`${end}: slk's data during his act left his keys off where he chose (what they were on taken out, or drawn again without them): nothing sent, the hold "…" at its end, no toast, and j held under it (${these.length})`, these.length && !bad.length, bad.map(line));
-}
-// Acted: his act put his keys where he pressed, off what slk took out, so
-// no hold is owed. Into the presence dialog: the cursor goes back to the
+// Acted: his act put his keys where he pressed, off what slk took out.
+// Into the presence dialog: the cursor goes back to the
 // presence button when Esc closes it, and nothing in the channel moves or
 // is typed; on c-989's button: his keys in the channel column, where j
 // selects.
 const acted = ran.filter(([c]) => c.end === 'acted');
 const actedBad = acted.filter(([c, r]) => r.end.sent.join() !== c.sends || r.end.held || r.end.toasts.length || r.next.held || r.next.toasts.length
   || (c.then === 'Esc' ? !r.esc || r.esc.held || r.esc.toasts.length || r.esc.sent.length || r.esc.layers.length || !r.esc.cursorBack || r.esc.sel !== r.end.sel || r.next.sent.length || r.next.sel !== r.end.sel : !r.next.sel.startsWith('c-')));
-check(`acted: his act's effect sent once and no hold, his keys where he pressed (the presence button when its dialog closes, nothing moved in the channel; the channel column, where j selects) (${acted.length})`, acted.length === 2 && !actedBad.length, actedBad.map(line));
-// No hold owed: one toast, no hold, nothing sent; j acts where named.
+check(`acted: his act's effect sent once and no toast, his keys where he pressed (the presence button when its dialog closes, nothing moved in the channel; the channel column, where j selects) (${acted.length})`, acted.length === 2 && !actedBad.length, actedBad.map(line));
+// Refused: one toast, nothing sent; j acts where named.
 const toasted = ran.filter(([c]) => c.toast);
 const toastBad = toasted.filter(([c, r]) => r.end.held || JSON.stringify(r.end.toasts) !== JSON.stringify([c.toast]) || r.end.sent.length || r.next.held || (c.next && r.next.sel !== c.next) || r.next.toasts.length);
-check(`no hold owed: one toast, no hold, nothing sent, and j acts (${toasted.length})`, toasted.length && !toastBad.length, toastBad.map(line));
+check(`refused: what he pressed was taken out, drawn again, put back or changed during his act: one toast, nothing sent and nothing else said, and j acts (${toasted.length})`, toasted.length === 23 && !toastBad.length, toastBad.map(line));
 // Clicked: slk's data under his press changed nothing he pressed (a
 // message lands in the channel under the app's form), so his click acts:
-// his keys on the field or the radio, the radio checked, no toast, no
-// hold, nothing sent.
+// his keys on the field or the radio, the radio checked, no toast,
+// nothing sent.
 const clicked = ran.filter(([c]) => c.end === 'clicked');
 const clickedBad = clicked.filter(([c, r]) => r.end.held || r.end.toasts.length || r.end.sent.length || r.end.cursor !== c.at || (c.checked && r.checked !== true) || r.next.held || r.next.toasts.length);
-check(`clicked: slk's data under his press changed nothing he pressed: his click acts, his keys on what he pressed, no toast, no hold, nothing sent (${clicked.length})`, clicked.length === 2 && !clickedBad.length, clickedBad.map(line));
+check(`clicked: slk's data under his press changed nothing he pressed: his click acts, his keys on what he pressed, no toast, nothing sent (${clicked.length})`, clicked.length === 2 && !clickedBad.length, clickedBad.map(line));
 // At the keyup: his Space's keyup refuses nothing (its keydown dismissed
-// or answered the question, or his window went away and back), yet the hold slk's
-// data owes is up by the keyup, not at his next key: what the keydown
-// sent, once, no toast, and j held under it. With nothing taken out, or
-// with the message whose button his keydown pressed taken out (the app's
-// answer to that press), no hold and j acts.
+// or answered the question, or his window went away and back): what the
+// keydown sent, once, no toast, and j acts, whatever slk took out.
 const keyup = ran.filter(([c]) => c.end === 'at the keyup');
-const keyupBad = keyup.filter(([c, r]) => r.end.sent.join() !== c.sends || r.end.toasts.length || r.next.sent.length || r.next.toasts.length
-  || (c.hold ? !r.end.held || r.end.banner !== c.hold || !heldUnder(r.next, c.hold) : r.end.held || r.next.held || r.next.sel !== 'c-991.0' || (c.ends && r.end.sel !== c.ends)));
-check(`at the keyup: a Space whose keyup refuses nothing (its keydown dismissed or answered the question, or his window went away and back) has the hold slk's data owes up by its keyup, what the keydown sent once and no toast; with nothing taken out, or the message he pressed in taken out or drawn without its buttons as the app's answer (his keys on it, where it still shows), no hold and j acts (${keyup.length})`, keyup.length === 6 && !keyupBad.length, keyupBad.map(line));
+const keyupBad = keyup.filter(([c, r]) => r.end.sent.join() !== c.sends || r.end.toasts.length || r.next.sent.length || r.next.toasts.length || r.end.held || r.next.held || r.next.sel !== 'c-991.0' || (c.ends && r.end.sel !== c.ends));
+check(`at the keyup: a Space whose keyup refuses nothing (its keydown dismissed or answered the question, or his window went away and back) sends what the keydown sent once, with no toast, and j acts, with the message taken out or not (${keyup.length})`, keyup.length === 6 && !keyupBad.length, keyupBad.map(line));
 check(`every cell met its moment within ${TRIES} tries`, rows.every(([, r]) => r.error || r.came), rows.filter(([, r]) => !r.error && !r.came).map(line));
 check(`no cell errors (${rows.filter(([, r]) => r.error).length} of ${rows.length})`, !rows.some(([, r]) => r.error), rows.filter(([, r]) => r.error).map(([c, r]) => [c.name, r.error]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

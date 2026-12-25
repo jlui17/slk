@@ -92,8 +92,11 @@ await until(() => js(`document.querySelector('#pinned .pn')?.dataset.redraw === 
 await page.seen();
 const after = await rects();
 const firstRow = await js(`(() => { const r = document.querySelector('#pinned .pn-row').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+// The rows are drawn again, so a press on one waits the still time of
+// the redraw (page.js, the press rule) and no longer.
 const waits = await js(`slk.clickWaits(${firstRow[0]}, ${firstRow[1]})`);
-check('a redraw of the sidebar moves no row: the top, the nav rows and the pinned rows keep their boxes, and the first row takes a press at once', JSON.stringify(before) === JSON.stringify(after) && waits === 0, { changed: after.filter((r, i) => r !== before[i]), waits });
+const still = await page.untilClickActs(firstRow);
+check('a redraw of the sidebar moves no row: the top, the nav rows and the pinned rows keep their boxes, and the first row takes a press once the still time of the redraw is over, 400 ms at most', JSON.stringify(before) === JSON.stringify(after) && waits <= 400 && still.left === 0 && still.waited <= 450, { changed: after.filter((r, i) => r !== before[i]), waits, still });
 
 // ---------- themes ----------
 for (const theme of ['light', 'dark']) {

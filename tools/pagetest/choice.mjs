@@ -1,25 +1,33 @@
-// The reader's choice names slk's place counter (page.js, "The keys go
-// where the reader chose"; design v3): each writer of chosen, each clause
-// of the gate, and the sequences that broke earlier versions, driven as
-// he drives the page (real keys and presses over the DevTools protocol)
-// against the stub, whose counter moves by itself when its place does.
-// Each check says what he does and where what he types next may go.
-// Invented content.
-import { check, page, reset, caughtUp, line, reload, slkLook } from './holdwalk/table.mjs';
+// Where what he types next goes after slk moved (page.js, "Keys go where
+// the reader chose, and follow slk without a word"): each kind of commit
+// (by no one, by a key in slk's terminal, by a request of his), the
+// counter alone or the place, and the sequences that broke earlier
+// versions, driven as he drives the page (real keys and presses over the
+// DevTools protocol) against the stub, whose counter moves by itself when
+// its place does. The page says nothing of slk's move and holds no key.
+// A reply typed on in a box slk pointed at another thread is not sent the
+// first time (the one send guard: the box says so); one in a box that
+// writes where it did, or that his own key in slk's terminal or his own
+// request moved, or that he opened himself after the change, is sent
+// where the box says. Invented content.
+import { check, page, reset, caughtUp, line, reload, slkLook, said, nextKey } from './holdwalk/table.mjs';
 import { state, s, js, until, sel, P } from './layers/setup.mjs';
-import { done, sleep, movedReason, windowAway } from './lib.mjs';
-import { paintHeld } from './paint/held.mjs';
+import { done, sleep, movedReason } from './lib.mjs';
 
 // Every action is taken, not refused at once (the hold walk's default).
 state.refuse = () => false;
 const OTHER = '1796299000.000100';
 const housekeeping = new Set(['look', 'draft', 'draft-preview']);
 const held = () => js('slk.holding()');
-// note is the hold's banner as its text, line by line (page.js, render).
-const note = async () => (await page.banner())?.text || '';
+// boxNote is what the reply box says under it (box.js: a send that was
+// not sent, and why).
+const boxNote = () => js("(() => { const n = slk.boxes.find((x) => x.area.id === 'box')?.note; return n && n.getClientRects().length ? n.textContent : ''; })()");
+// refusedWords is what the page shows of a reply slk did not take: the
+// line over the reply box (box.js, said) and the cause on the message of
+// his that was not sent (unsentEl).
+const refusedWords = () => js("(() => { const shown = (n) => !!n && n.getClientRects().length > 0; const over = slk.boxes.find((x) => x.area.id === 'box')?.dock.querySelector('.box-said'); return { overBox: shown(over) ? over.firstChild.textContent : '', onMessage: [...document.querySelectorAll('.unsent-msgs .msg.failed')].filter(shown).map((m) => m.innerText.replace(/\\s+/g, ' ')) }; })()");
 const sentSince = (n) => s.posts.slice(n).filter((p) => !housekeeping.has(p.type)).map((p) => `${p.type} ${p.channel}/${p.thread || ''} ${JSON.stringify(p.text ?? '')}`);
 const toOther = (sent) => sent.some((x) => x.includes(OTHER));
-const gen = () => js('slk.chosen()?.gen?.n ?? -1');
 // stranger: slk shows another thread by no one's request; pinned keeps
 // the counter where it is (a change of place slk's counter does not
 // cover).
@@ -44,16 +52,29 @@ const finish = async (n0, text = 'ks, merging now') => {
   await sleep(500);
   return sentSince(n0);
 };
-// settled waits for the page to apply what slk sent and show it (page.seen:
-// past the quiet after a terminal move's paint), so his next key is no quiet's.
-// escSoon presses Esc straight over the protocol, and says how long
-// after the hold's note painted it came (an upper bound): an Esc that
-// came 400 ms or more after it may end the hold, under load.
-const escSoon = async () => {
-  await page.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-  return js('performance.now() - slk.heldPainted()');
+// outcome: what the page says of slk's move before he goes on, what his
+// finished reply sent, and what the box says after; where the box kept
+// the reply back, what his second Enter then sent.
+const outcome = async (n0, text) => {
+  const before = await said();
+  const sent = await finish(n0, text);
+  const note = await boxNote();
+  let second = null;
+  if (/^Not sent/.test(note)) {
+    const n1 = s.posts.length;
+    await page.key('Enter');
+    await sleep(500);
+    second = sentSince(n1);
+  }
+  return { before, sent, note, second };
 };
+// keptBack: nothing was said before he sent, nothing was sent, the box
+// says where the reply would go (the one send guard), and his second
+// Enter sends it there, once.
+const keptBack = (o) => !o.before.length && !o.sent.length && /^Not sent: this box now replies to .+\. Press Enter again to send\.$/.test(o.note) && o.second?.length === 1 && o.second[0].startsWith(`reply C1/${OTHER} `);
+// wentTo: nothing was said, and the reply went once, to thread ts, as text.
+const wentTo = (o, ts, text) => !o.before.length && !o.note && o.sent.length === 1 && o.sent[0] === `reply C1/${ts} ${JSON.stringify(text)}`;
+// settled waits for the page to apply what slk sent and show it.
 const settled = async () => {
   await caughtUp();
   await page.seen();
@@ -67,9 +88,8 @@ const settled = async () => {
   state.live = 'counter';
   s.push('live', { by: '', place: s.place + 1 });
   await settled();
-  const h = await held();
-  const sent = await finish(n0);
-  check('gate, the counter: a commit by no one that moves slk\'s place counter and nothing the page shows: the keys hold, and nothing is sent', h && !sent.length, { held: h, sent });
+  const o = await outcome(n0);
+  check('the counter: a commit by no one that moves slk\'s place counter and nothing the page shows: the page says nothing, and his reply goes to the thread he typed it in', wentTo(o, P, 'Thanks, merging now'), o);
 }
 {
   await reset();
@@ -77,15 +97,13 @@ const settled = async () => {
   const n0 = s.posts.length;
   stranger({ pinned: true });
   await settled();
-  const h = await held();
-  const sent = await finish(n0);
-  check('gate, the place: a commit by no one that moves the box to another thread with slk\'s counter where it was: the keys hold, and nothing goes there', h && !toOther(sent), { held: h, sent });
+  const o = await outcome(n0);
+  check('the place: a commit by no one that moves the box to another thread with slk\'s counter where it was: the page says nothing, and his reply is not sent the first time: the box says where it would go', keptBack(o), o);
 }
 // slk's place moves where the page's parts do not show it (s.moved): the
 // app slk is in, the message an edit of slk's is of, a move slk set up
-// to land later. Each moves slk's counter: the keys hold, and nothing is
-// sent. A commit with no parts is one caughtUp cannot see, so the hold
-// is waited for, not read once.
+// to land later. Each moves slk's counter and leaves the box writing
+// where it did: the page says nothing, and his reply goes to its thread.
 for (const [what, parts] of [['the app slk is in changes', ['view-apphome']], ['slk starts an edit of another message', ['edit']], ['slk sets up a move to land later', []]]) {
   await reset();
   await inBox();
@@ -93,11 +111,10 @@ for (const [what, parts] of [['the app slk is in changes', ['view-apphome']], ['
   if (parts[0] === 'edit') state.edit = ['', '1796290860.000100', ''];
   s.moved(...parts, { by: '' });
   await settled();
-  const h = await until(held, 2000);
-  const sent = await finish(n0);
+  await sleep(300);
+  const o = await outcome(n0);
   state.edit = ['', '', ''];
-  check(`gate, slk's place moved unseen: ${what}: the keys hold, and nothing is sent`, h && !sent.length, { held: h, sent });
-  await page.endHold();
+  check(`slk's place moved unseen: ${what}: the page says nothing, and his reply goes to the thread he typed it in`, wentTo(o, P, 'Thanks, merging now'), o);
 }
 // One conversation id under two workspaces: the same channel in another
 // workspace is another place.
@@ -109,12 +126,12 @@ for (const [what, parts] of [['the app slk is in changes', ['view-apphome']], ['
   state.team = 'T2';
   s.push('channel-box', { by: '', place: s.place });
   await settled();
-  const h = await held();
+  const before = await said();
+  const box = await js("document.querySelector('#col-chan .dock textarea').value");
   await page.key('Enter');
   await sleep(400);
   const sent = sentSince(n0);
-  check('gate, one conversation id under two workspaces: the channel box he types in turns to C1 of another workspace, slk\'s counter where it was: the keys hold, and nothing is sent', h && !sent.length, { held: h, sent });
-  await page.endHold();
+  check('one conversation id under two workspaces: the channel box he types in turns to C1 of another workspace, slk\'s counter where it was: the page says nothing, what he typed stays with the conversation he typed it for (the box shows the other\'s own text, none), and his Enter sends nothing', !before.length && box === '' && !sent.length, { before, box, sent });
 }
 {
   await reset();
@@ -122,18 +139,17 @@ for (const [what, parts] of [['the app slk is in changes', ['view-apphome']], ['
   state.conv = 'C2';
   s.push('channel-head', 'channel', 'channel-box', { by: '' });
   await settled();
-  await page.endHold();
   await sel('c-1.0');
   const n0 = s.posts.length;
   state.team = 'T2';
   s.push('channel', 'channel-box', { by: '', place: s.place });
   await settled();
-  const h = await held();
+  const before = await said();
   await page.key('U');
   await sleep(300);
-  const sent = sentSince(n0);
-  check('gate, one conversation id under two workspaces: the channel he reads turns to C2 of another workspace, slk\'s counter where it was: the keys hold, and U sends nothing', h && !sent.length, { held: h, sent });
-  await page.endHold();
+  const marks = s.posts.slice(n0).filter((q) => !housekeeping.has(q.type)).map((q) => `${q.type} ${q.team} ${q.channel}/${q.thread || ''}`);
+  console.log(`INFO the channel he reads turns to C2 of another workspace, then U: ${JSON.stringify(marks)}`);
+  check('one conversation id under two workspaces: the channel he reads turns to C2 of another workspace, slk\'s counter where it was: the page says nothing, and U names the workspace the page shows, never the one it showed before', !before.length && !(await said()).length && marks.every((m) => m.startsWith('mark-unread T2 C2/')), { before, marks });
 }
 
 // The same with nothing selected in the channel: the place is the
@@ -146,48 +162,18 @@ for (const pinned of [true, false]) {
   state.conv = 'C2';
   s.push('channel-head', 'channel', 'channel-box', { by: '' });
   await settled();
-  await page.endHold();
   const at0 = await js('slk.keyboardAt()');
   const n0 = s.posts.length;
   state.team = 'T2';
   s.push('channel', 'channel-box', { by: '', ...(pinned ? { place: s.place } : {}) });
   await settled();
+  const before = await said();
   await page.key('i');
-  const h = await held();
   await page.type('hi');
   await page.key('Enter');
   await sleep(400);
-  const sent = sentSince(n0);
-  check(`gate, one conversation id under two workspaces, nothing selected: C2 turns to C2 of another workspace${pinned ? ', slk\'s counter where it was' : ''}: i holds, and nothing is sent`, !JSON.parse(at0)[1].at && h && !sent.length, { at0, held: h, sent });
-  await page.endHold();
-}
-
-// An input stamped before the page painted what slk changed was aimed at
-// what it showed before. The page's paint is held back here
-// (paint/held.mjs: its frames, as a busy page's are, and the stamp's
-// marker), so the key surely comes before the paint; a paint owed before
-// the key and after it says so, else the test missed its moment.
-{
-  await reset();
-  await inBox('Than', 1300);
-  const n0 = s.posts.length;
-  const g0 = await gen();
-  const { hold, release, owed } = paintHeld(js);
-  await hold();
-  state.th = 'other';
-  s.push('head', 'thread', 'box', { by: 'terminal', keyAt: performance.now() });
-  await until(async () => (await gen()) !== g0, 2000);
-  const approved = (await gen()) !== g0;
-  const due = await owed();
-  await page.key('x', { unseen: true });
-  const dueAfter = await owed();
-  await release();
-  await sleep(300);
-  const h = await held();
-  const said = await note();
-  const sent = await finish(n0);
-  const missed = !due || !dueAfter ? 'the test missed its moment: no paint was owed when the key was sent' : '';
-  check('gate, the paint: a key in slk\'s terminal moves the box (his, W3), and a key he presses before the page painted it: the keys hold, and nothing goes there', !missed && approved && h && !toOther(sent), { missed, due, dueAfter, approved, held: h, said, sent });
+  const sent = s.posts.slice(n0).filter((q) => !housekeeping.has(q.type)).map((q) => `${q.type} ${q.team} ${q.channel}/${q.thread || ''} ${JSON.stringify(q.text ?? '')}`);
+  check(`one conversation id under two workspaces, nothing selected: C2 turns to C2 of another workspace${pinned ? ', slk\'s counter where it was' : ''}: the page says nothing, his i opens the box of the conversation shown, and his message goes to it, in the workspace shown`, !JSON.parse(at0)[1].at && !before.length && !(await said()).length && JSON.stringify(sent) === JSON.stringify(['send T2 C2/ "hi"']), { at0, before, sent });
 }
 
 // ---------- W3: a commit of a key in slk's terminal ----------
@@ -198,14 +184,8 @@ for (const pinned of [true, false]) {
   state.th = 'other';
   s.push('head', 'thread', 'box', { by: 'terminal', keyAt: performance.now() });
   await caughtUp();
-  // The 400 ms after its paint: a key now holds.
-  await page.key('j', { inQuiet: true });
-  const quiet = { held: await held(), banner: await page.banner() };
-  await page.endHold();
-  await sleep(450);
-  const g = await gen();
-  const sent = await finish(n0, 'on it');
-  check('W3: a key in slk\'s terminal 1.3 s after his last act here moves the box: his; a key within 400 ms of its paint holds, saying what moved, then that he moved it in the terminal; after that his reply goes to the thread it shows', quiet.held && quiet.banner?.cause === 'terminal' && quiet.banner.part === 'thread' && quiet.banner.head === 'different' && sent.some((x) => x.startsWith('reply') && x.includes(OTHER)), { quiet, g, sent });
+  const o = await outcome(n0, 'on it');
+  check('a key in slk\'s terminal 1.3 s after his last act here moves the box: his; the page says nothing, and his reply goes at once to the thread it shows', wentTo(o, OTHER, 'on it'), o);
 }
 for (const [name, ms, away] of [['200 ms before his last key here', 600, 400], ['600 ms after his last key here (within the second slk may take to read it)', 0, 600]]) {
   await reset();
@@ -214,9 +194,8 @@ for (const [name, ms, away] of [['200 ms before his last key here', 600, 400], [
   state.th = 'other';
   s.push('head', 'thread', 'box', { by: 'terminal', keyAt: performance.now() - ms });
   await settled();
-  const h = await held();
-  const sent = await finish(n0);
-  check(`W3, the key's time: a key in slk's terminal ${name} moves the box: not proven later than his act, the keys hold, and nothing goes there`, h && !toOther(sent), { held: h, sent });
+  const o = await outcome(n0);
+  check(`the key's time: a key in slk's terminal ${name} moves the box: not proven later than his act, so his reply is not sent the first time: the box says where it would go`, keptBack(o), o);
 }
 {
   // t0 is taken before the fetch: a slow answer counts against the key.
@@ -229,9 +208,8 @@ for (const [name, ms, away] of [['200 ms before his last key here', 600, 400], [
   await caughtUp(4000);
   s.slowCommits = 0;
   await sleep(250);
-  const h = await held();
-  const sent = await finish(n0);
-  check('W3, the fetch\'s time: a key in slk\'s terminal 1.15 s after his last act here, its commit answered 600 ms late: not proven, the keys hold, and nothing goes there', h && !toOther(sent), { held: h, sent });
+  const o = await outcome(n0);
+  check('the fetch\'s time: a key in slk\'s terminal 1.15 s after his last act here, its commit answered 600 ms late: not proven, so his reply is not sent the first time: the box says where it would go', keptBack(o), o);
 }
 // The probes' termstranger: a move by no one and a terminal key, in one
 // fetch or two.
@@ -245,9 +223,8 @@ for (const [name, change] of Object.entries({
   const n0 = s.posts.length;
   await change();
   await settled();
-  const h = await held();
-  const sent = await finish(n0);
-  check(`W3: ${name}: the keys hold, and nothing goes to the other thread`, h && !toOther(sent), { held: h, sent });
+  const o = await outcome(n0);
+  check(`${name}: his reply is not sent the first time: the box says where it would go`, keptBack(o), o);
 }
 {
   await reset();
@@ -256,9 +233,8 @@ for (const [name, change] of Object.entries({
   s.jump();
   terminal();
   await settled();
-  const h = await held();
-  const sent = await finish(n0);
-  check('W3, the counter before: slk moved without a commit, then a key in its terminal: its counter before is not his choice\'s, so the keys hold', h && !sent.length, { held: h, sent });
+  const o = await outcome(n0);
+  check('the counter before: slk moved without a commit, then a key in its terminal, the box writing where it did: the page says nothing, and his reply goes to the thread he typed it in', wentTo(o, P, 'Thanks, merging now'), o);
 }
 {
   await reset();
@@ -267,9 +243,8 @@ for (const [name, change] of Object.entries({
   stranger({ pinned: true });
   terminal();
   await settled();
-  const h = await held();
-  const sent = await finish(n0);
-  check('W3, the gate just before: slk moves the box with its counter where it was, then a key in its terminal, in one fetch: the keys hold, and nothing goes to the other thread', h && !toOther(sent), { held: h, sent });
+  const o = await outcome(n0);
+  check('slk moves the box with its counter where it was, then a key in its terminal, in one fetch: his reply is not sent the first time: the box says where it would go', keptBack(o), o);
 }
 {
   // The page narrows (a split beside it): the thread covers the channel
@@ -286,18 +261,20 @@ for (const [name, change] of Object.entries({
   const n0 = s.posts.length;
   terminal();
   await settled();
-  const h = await held();
+  const before = await said();
   await page.key('i');
+  const at = await js("document.activeElement?.id || document.activeElement?.className || ''");
   const sent = await finish(n0);
-  check('W3, the gate just before: the page narrows so the thread covers the channel box he typed in, then a key in slk\'s terminal: the keys hold, and nothing is sent', h && !sent.length, { held: h, sent });
-  await page.endHold();
+  check('the page narrows so the thread covers the channel box he typed in, then a key in slk\'s terminal: the page says nothing, his i opens the reply box, the box of the column that shows, and what he types there goes to its thread', !before.length && at === 'box' && JSON.stringify(sent) === JSON.stringify([`reply C1/${P} "ks, merging now"`]), { before, at, sent });
   await page.size(1440, 900);
   await slkLook(false);
   await reload();
 }
 {
   // The More menu's letters come after his next act (Alt+W), then a key
-  // in slk's terminal: its letters are not what he chose.
+  // in slk's terminal: the page says nothing, the menu he asked for with
+  // M opens, and his next letter is the menu's (x is no row of this
+  // message's menu, so it sends nothing; a letter that is a row acts).
   await reset();
   await sel(`m-${P}`);
   let more = null;
@@ -313,11 +290,12 @@ for (const [name, change] of Object.entries({
   s.push('more', 'outcomes', { by: more.id });
   terminal();
   await settled();
-  const h = await held();
+  const words = await said();
+  const open = await js('slk.layers.filter((l) => l.open()).map((l) => l.name)');
   await page.key('x');
   await sleep(300);
   const sent = sentSince(n0);
-  check('W3: the More menu\'s letters come after his Alt+W, then a key in slk\'s terminal, in one fetch: the keys hold, and a letter does nothing', h && !sent.length, { held: h, sent });
+  check('W3: the More menu\'s letters come after his Alt+W, then a key in slk\'s terminal, in one fetch: the page says nothing, the menu he asked for opens, and x, no row of it, sends nothing', !words.length && open.includes('more') && !sent.length && !(await said()).length, { words, open, sent });
   state.more = null;
   s.push('more');
 }
@@ -361,7 +339,10 @@ const lands = (id) => {
   s.jump();
   lands(id);
   await settled();
-  check('W2, the counter before: slk moved without a commit while his switch was on its way, then the switch lands: its counter before is not his choice\'s, so the keys hold', await held(), { held: await held(), waiting: await js('slk.chosen()?.waiting') });
+  {
+    const got = { said: await said(), waiting: await js('slk.chosen()?.waiting || ""'), key: await nextKey() };
+    check('his switch, the counter before: slk moved without a commit while his switch was on its way, then the switch lands: the page says nothing, the wait is over, and his next key acts', !got.said.length && !got.waiting && got.key.acted, got);
+  }
 }
 {
   await reset();
@@ -371,12 +352,15 @@ const lands = (id) => {
   await sleep(100);
   lands(id);
   await settled();
-  check('W2, the gate just before: slk shows another thread with its counter where it was while his switch is on its way, then the switch lands: the keys hold', await held(), { held: await held() });
-  await page.endHold();
+  {
+    const got = { said: await said(), waiting: await js('slk.chosen()?.waiting || ""'), key: await nextKey() };
+    check('his switch: slk shows another thread with its counter where it was while his switch is on its way, then the switch lands: the page says nothing, the wait is over, and his next key acts', !got.said.length && !got.waiting && got.key.acted, got);
+  }
 }
 {
   // The probes' waitesc: he stops waiting (Esc) after slk moved on its
-  // own; giving up is an act, and W5 keeps his choice's counter.
+  // own; giving up is an act. His i then opens the reply box of the
+  // thread slk shows, and what he types there goes to it.
   for (const how of ['Esc stops the wait', 'slk refuses it']) {
     await reset();
     await page.asReader("(slk.list?.active() && slk.list.leave(), slk.focusColumn(document.getElementById('thread')), 0)");
@@ -398,10 +382,10 @@ const lands = (id) => {
       await settled();
     }
     await sleep(200);
+    const before = await said();
     await page.key('i');
-    const h = await held();
     const sent = await finish(n0, 'on it');
-    check(`W5, ${how} after slk showed another thread on its own: the keys hold, and nothing goes there`, h && !toOther(sent), { held: h, sent });
+    check(`${how} after slk showed another thread on its own: the page says nothing of slk moving, his i opens the reply box of the thread slk shows, and his reply goes there`, !before.length && JSON.stringify(sent.filter((x) => x.startsWith('reply'))) === JSON.stringify([`reply C1/${OTHER} "on it"`]), { before, sent });
   }
 }
 
@@ -440,8 +424,10 @@ const lands = (id) => {
   state.outcomes.push([id, 'done']);
   s.push('channel', 'outcomes', { by: id });
   await settled();
-  const h = await held();
-  check('W6, the gate just before: slk moves the box with its counter where it was, then his reaction\'s commit, in one fetch: the keys hold', h, { held: h, sent: sentSince(n0) });
+  {
+    const got = { said: await said(), key: await nextKey(), sent: sentSince(n0) };
+    check('slk moves the box with its counter where it was, then his reaction\'s commit, in one fetch: the page says nothing, and his next key acts', !got.said.length && got.key.acted, got);
+  }
   state.eyes = false;
   s.push('channel');
 }
@@ -461,31 +447,8 @@ const lands = (id) => {
   state.th = 'other';
   s.push('head', 'thread', 'box', { by: id });
   await settled();
-  const h = await held();
-  const sent = await finish(n0, 'one more thing');
-  check('W6: a commit by his reply (no mover) moves the box to another thread: the keys hold, and nothing goes there', h && !toOther(sent), { held: h, sent });
-}
-
-// ---------- W1: his act ends ----------
-{
-  // The page narrows (no commit), so the thread covers the channel box he
-  // typed in: his next key holds, and the hold moves the cursor to its
-  // note inside that key's act, which the gate stopped. In the slk look,
-  // as the narrowing while held below.
-  await slkLook(true);
-  await reload();
-  await reset();
-  await page.click('#col-chan .dock textarea');
-  await page.type('Than');
-  const chose = await js('slk.chosen()?.key');
-  await page.size(760, 900);
-  await sleep(300);
-  await page.key('x');
-  const during = await js('slk.chosen()?.key');
-  const h = await held();
-  check('W1: a key the gate stops writes nothing, though its hold moves the cursor: where he chose stays where he chose', h && during === chose, { held: h, same: during === chose });
-  await page.endHold();
-  await page.size(1440, 900);
+  const o = await outcome(n0, 'one more thing');
+  check('a commit by his reply (no request that moves his keys) moves the box to another thread: not his move, so his next reply is not sent the first time: the box says where it would go', keptBack(o), o);
 }
 
 // ---------- markActed: every act's first event ----------
@@ -502,9 +465,8 @@ const lands = (id) => {
   state.th = 'other';
   s.push('head', 'thread', 'box', { by: 'terminal', keyAt });
   await settled();
-  const h = await held();
-  const sent = await finish(n0, 's, merging now');
-  check('markActed: text put in the box with no key (an input method\'s or a paste\'s beforeinput) is an act; a key in slk\'s terminal 200 ms before it moves the box: the keys hold, and nothing goes there', a1 > a0 && h && !toOther(sent), { moved: a1 > a0, held: h, sent });
+  const o = await outcome(n0, 's, merging now');
+  check('markActed: text put in the box with no key (an input method\'s or a paste\'s beforeinput) is an act; a key in slk\'s terminal 200 ms before it moves the box: not proven later than his act, so his reply is not sent the first time: the box says where it would go', a1 > a0 && keptBack(o), { moved: a1 > a0, ...o });
 }
 {
   await reset();
@@ -530,84 +492,6 @@ const lands = (id) => {
   const a2 = await js('slk.actedAt()');
   await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', ...k });
   check('markActed: a held key\'s repeat is an act', a2 > a1, { a1, a2 });
-}
-
-// ---------- W4: the hold, its note and its pair ----------
-{
-  // The probes' stalenote: while held, slk moves again; the note is
-  // recorded again, and an Esc aimed at the old one does nothing.
-  await reset();
-  await inBox();
-  state.thread = false;
-  s.push('head', 'thread', 'box', { by: '' });
-  await settled();
-  await until(() => js('slk.heldPainted() > 0'), 2000);
-  const p1 = await js('slk.heldPainted()');
-  await sleep(450);
-  state.thread = true;
-  state.th = 'other';
-  s.push('head', 'thread', 'box', { by: '' });
-  await caughtUp();
-  const again = await until(async () => { const p = await js('slk.heldPainted()'); return p > 0 && p !== p1; }, 2000);
-  const early = await escSoon();
-  const stillHeld = (await held()) || early >= 400;
-  const said = await note();
-  const n0 = s.posts.length;
-  await page.endHold();
-  const sent = await finish(n0);
-  // Where the note said his keys are now, and only there, his reply may go.
-  const named = said.includes('Your keys are now in a different thread:') && said.includes('in the reply box');
-  check('W4: while held, slk moves again: the note is recorded and painted again, an Esc within 400 ms of it does nothing, and after the Esc that ends it his reply goes only where the note said', again && stillHeld && (named || !toOther(sent)), { again, early, stillHeld, said, sent });
-}
-{
-  // A narrowing while held (no commit): recorded again.
-  await reset();
-  await page.click('#col-chan .dock textarea');
-  await page.type('Than');
-  stranger();
-  await settled();
-  await until(() => js('slk.heldPainted() > 0'), 2000);
-  await sleep(450);
-  const p1 = await js('slk.heldPainted()');
-  await page.size(760, 900);
-  // With no input of his: the resize alone records it again.
-  const again = await until(async () => { const p = await js('slk.heldPainted()'); return p > 0 && p !== p1; }, 2000);
-  const early = await escSoon();
-  const stillHeld = (await held()) || early >= 400;
-  check('W4: the page narrows while held: the note is recorded and painted again with no input of his, and an Esc within 400 ms of it does nothing', again && stillHeld, { again, early, stillHeld, said: await note() });
-  await page.endHold();
-  await page.size(1440, 900);
-  await slkLook(false);
-  await reload();
-}
-// W4: an Esc while the banner has not shown ends nothing. slk shows
-// another thread while the page is behind another tab (lib's
-// windowAway), so no frame paints the banner and its stamp
-// (slk.heldPainted) stays 0. escSoon's Esc is a raw key over the
-// protocol, which lib sends as it is, with no b.seen to bring the page
-// to the front first. Back in front, an Esc 450 ms after the stamp ends
-// the hold. A try where the page was not hidden at the Esc, or the stamp
-// was not 0 there, missed its moment.
-{
-  await reset();
-  await inBox();
-  const { seen: r } = await windowAway(page, js, async () => {
-    stranger();
-    const began = await until(held, 2000);
-    const hidden = (await js('document.visibilityState')) === 'hidden';
-    const stamp = await js('slk.heldPainted()');
-    await escSoon();
-    await sleep(100);
-    return { began, hidden, stamp, hiddenAfter: (await js('document.visibilityState')) === 'hidden', heldAfter: await held() };
-  });
-  const shown = await until(() => js('slk.heldPainted() > 0'), 3000);
-  await sleep(450);
-  await escSoon();
-  await sleep(100);
-  const ended = !(await held());
-  const moment = r.began && r.hidden && r.hiddenAfter && r.stamp === 0;
-  check('W4: an Esc while the banner has not shown (the page behind another tab) ends nothing; back in front, an Esc 450 ms after it showed ends the hold', moment && r.heldAfter && shown && ended, moment ? { ...r, shown, ended } : `the test missed its moment: ${JSON.stringify(r)}`);
-  if (!ended) await page.endHold();
 }
 
 // ---------- The click: identity at the click ----------
@@ -651,19 +535,19 @@ const lands = (id) => {
 {
   await reset();
   // His draft is saved first: a commit after slk moved would tell the
-  // page so, and the keys would hold before his Enter.
+  // page so, and his Enter would name slk's counter as it is.
   await inBox('Thanks', 800);
   s.jump(); // slk moved, and the page has not heard
   const n0 = s.refusedStale.length;
   await page.key('Enter');
-  await until(() => held(), 2000);
+  await until(async () => (await boxNote()) !== '', 2000);
   await sleep(200);
-  const h = await held();
-  const said = await note();
+  const note = await boxNote();
   const refused = s.refusedStale.slice(n0).map((p) => p.type);
   const text = await js("document.getElementById('box').value");
-  check(`a reply naming an old counter: slk refuses it ("${movedReason}"), nothing is sent, and the keys hold saying so`, h && said.split('\n')[0].endsWith(movedReason) && refused.includes('reply'), { held: h, said, refused, text });
-  await page.endHold();
+  console.log('INFO a reply naming an old counter: ' + JSON.stringify({ note, refused, text, shown: await refusedWords(), said: await said() }));
+  const shown = await refusedWords();
+  check(`a reply naming an old counter: slk refuses it, nothing is sent, the line over the box says slk's words ("Not sent. ${movedReason}") and the box keeps his text`, shown.overBox === `Not sent. ${movedReason}` && refused.includes('reply') && text === 'Thanks', { shown, note, refused, text });
 }
 
 // ---------- A new page: first paint, reload, a restart of slk ----------
@@ -680,21 +564,10 @@ const lands = (id) => {
   stranger();
   await caughtUp();
   await sleep(150);
+  const before = await said();
   await page.key('i');
-  const h = await held();
-  const said = await note();
   const sent = await finish(n0, 'on it');
-  check('a new page: slk moves 800 ms after it opened, before his first key: the keys hold, the banner says slk moved on its own (not the page opening (that was past its first 400 ms)), and nothing goes there', h && said.startsWith('Keys held · slk moved on its own.\nYour keys are now in a different thread:') && !toOther(sent), { held: h, said, sent });
-  await page.endHold();
-}
-{
-  await reset();
-  await page.reload();
-  await page.key('j', { inQuiet: true });
-  const h = await held();
-  const said = await note();
-  check('a new page: a key within 400 ms of its first paint holds, saying the page has just opened', h && said.startsWith('Keys held · The page has just opened.'), { held: h, said });
-  await page.endHold();
+  check('a new page: slk moves 800 ms after it opened, before his first key: the page says nothing, his i opens the reply box of the thread slk shows, and his reply goes there', !before.length && JSON.stringify(sent) === JSON.stringify([`reply C1/${OTHER} "on it"`]), { before, sent });
 }
 {
   // A key in slk's terminal moves the thread while the page reloads.
@@ -708,12 +581,10 @@ const lands = (id) => {
   await caughtUp();
   await sleep(800);
   const n0 = s.posts.length;
+  const before = await said();
   await page.key('i');
-  const h = await held();
-  const said = await note();
   const sent = await finish(n0, 'on it');
-  check('a reload: a key in slk\'s terminal moved the thread before it, unseen by the page: the reloaded page keeps his choice\'s counter, the keys hold, and nothing goes there', h && !toOther(sent), { held: h, said, sent });
-  await page.endHold();
+  check('a reload: a key in slk\'s terminal moved the thread before it, unseen by the page: the reloaded page says nothing, his i opens the reply box of the thread it shows, and his reply goes there', !before.length && JSON.stringify(sent) === JSON.stringify([`reply C1/${OTHER} "on it"`]), { before, sent });
 }
 {
   // slk restarted: its counter's number is the page's, its process new.
@@ -724,11 +595,8 @@ const lands = (id) => {
   state.live = 'restart';
   s.push('live', { by: '', process: 'f00dfacef00dface', place: n, before: { process: 'f00dfacef00dface', n } });
   await settled();
-  const h = await held();
-  const said = await note();
-  const sent = await finish(n0);
-  check('slk restarted (a new process, the same number): the keys hold, saying slk restarted, and nothing is sent', h && said.startsWith('Keys held · slk restarted.') && !sent.length, { held: h, said, sent });
-  await page.endHold();
+  const o = await outcome(n0);
+  check('slk restarted (a new process, the same number), the box writing where it did: the page says nothing, and his reply goes to the thread he typed it in, naming the new process', wentTo(o, P, 'Thanks, merging now'), o);
 }
 // W2 takes a commit of his mover only while no act of his came since
 // (ofLastAct): a click the click guard refuses is an act too. open-link
@@ -737,9 +605,9 @@ const lands = (id) => {
 // pointer just before, whose label changes while his button is down, so
 // the guard refuses the press or the click however slow the run ("The
 // page moved. Click again."); slk's
-// second commit (by the link) opens another thread. That one is no
-// longer his: the keys hold, and i, "hello", Enter sends nothing. At the
-// wide and the narrow width.
+// second commit (by the link) opens another thread. The page says
+// nothing of it; his i opens the box of the column his keys are in, and
+// "hello", Enter is sent from it once. At the wide and the narrow width.
 for (const w of [1440, 760]) {
   await reset({ thread: false, w });
   await page.asReader("(slk.list?.active() && slk.list.leave(), slk.focusColumn(document.getElementById('channel')), 0)");
@@ -774,15 +642,16 @@ for (const w of [1440, 760]) {
   s.push('head', 'thread', 'box', { by: id });
   await caughtUp();
   await sleep(250);
-  const h = await held();
+  const before = (await said()).filter((x) => !x.startsWith('The page moved'));
   const n0 = s.posts.length;
   await page.key('i');
+  const at = await js("document.activeElement?.id || (document.activeElement?.closest('#col-chan') ? 'the channel box' : document.activeElement?.tagName)");
   await page.type('hello');
   await page.key('Enter');
   await sleep(500);
   const sent = sentSince(n0);
-  check(`W2, at ${w} px: a click the guard refuses between the link's two commits ("${refused}") is an act of his: the second commit holds, and nothing is sent`, !first && /moved/.test(refused) && h && !sent.length, { first, refused, held: h, sent });
-  await page.endHold();
+  console.log(`INFO at ${w} px, after the link's second commit: i put the cursor in ${at}, sent ${JSON.stringify(sent)}`);
+  check(`at ${w} px: a click the guard refuses between the link's two commits ("${refused}"), then the second commit opens another thread: the page says nothing of slk moving, his i opens a box, and his message is sent from it once, where that box writes`, !first && /moved/.test(refused) && !before.length && sent.length === 1 && sent[0] === (at === 'box' ? `reply C1/${OTHER} "hello"` : 'send C2/ "hello"'), { first, refused, before, at, sent });
   await page.mouse(5, 890, false);
 }
 await reset();
@@ -791,7 +660,7 @@ await reset();
 // waits for the box's draft write (slk sends what its box holds), and
 // meanwhile his key in slk's terminal moves slk (W3, his choice moves
 // on). The reply still names the counter of his Enter, slk refuses it
-// ("slk moved; nothing was sent."), and the page says so.
+// ("slk moved; nothing was sent."), and the box says so.
 {
   await reset();
   await page.click('#box');
@@ -816,9 +685,18 @@ await reset();
   }
   await sleep(600);
   const reply = s.posts.slice(n0).find((p) => p.type === 'reply');
-  const said = await note();
-  check('the counter is taken at his act: a reply that waits for its draft write while his terminal key moves slk names the counter of his Enter, slk refuses it, and the page says slk moved', !!draft && g1?.n !== g0?.n && reply?.place?.n === g0?.n && s.refusedStale.includes(reply) && said.includes(movedReason), { g0, g1, place: reply?.place, refused: s.refusedStale.includes(reply), said });
-  await page.endHold();
+  // The box shows the thread slk went to, so the reply's own thread is
+  // not on the page and nothing says the refusal now: the words are kept
+  // for that thread, and when slk shows it again its box holds them under
+  // slk's reason.
+  const away = { words: [...(await said()), await boxNote()].join(' '), shown: await refusedWords(), box: await js("document.getElementById('box').value") };
+  state.th = '';
+  s.push('head', 'thread', 'box', { by: '' });
+  await caughtUp();
+  await sleep(300);
+  const back = { shown: await refusedWords(), box: await js("document.getElementById('box').value") };
+  console.log('INFO the counter is taken at his act: ' + JSON.stringify({ away, back }));
+  check('the counter is taken at his act: a reply that waits for its draft write while his terminal key moves slk names the counter of his Enter, slk refuses it, nothing goes to the thread slk shows now, and his words are in the box of the thread they were for, under slk\'s reason, when slk shows it again', !!draft && g1?.n !== g0?.n && reply?.place?.n === g0?.n && s.refusedStale.includes(reply) && away.box === '' && back.box === 'Thanks' && back.shown.overBox === `Not sent. ${movedReason}`, { g0, g1, place: reply?.place, refused: s.refusedStale.includes(reply), away, back });
 }
 await reset();
 

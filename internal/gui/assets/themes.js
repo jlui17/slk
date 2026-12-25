@@ -1,53 +1,55 @@
-// The page's themes: the built-in Light and Dark, then the reader's theme
-// files (T3 Code's format, read by slk from its page-themes folder:
-// pagethemes.go), in name order. Ctrl+Y steps to the next one and names
-// it in the key line. The root's data-theme is "light" or "dark", the
-// built-in's or the file's appearance; a file's colours sit on the root
-// as custom properties, set with the CSSOM, never as style text, and
-// only values slk checked are colours. A variable the file gives no
-// colour for takes the built-in t3 look's value of the file's
+// The page's themes, which Settings' theme picker offers (settings.js):
+// the built-in ones, then the reader's theme files (T3 Code's format,
+// read by slk from its two theme folders: pagethemes.go), in the order
+// of their ids. A theme is a palette. Built-in are Default, which is the
+// t3 look's own stylesheet, and T3 Code's five (builtinthemes.go): each
+// has a light and a dark palette (both). A theme file has one
+// appearance, and so has Default in the slk look: that look's
+// stylesheet (page.css) is one palette, dark. Which appearance a theme with both shows is the Mode
+// (page.mode): Light, Dark, or as the system is set; a theme with one
+// shows it whatever the Mode says. The root's data-theme is "light" or
+// "dark": the appearance of what is shown. A theme's colours sit on the
+// root as custom properties, set with the CSSOM, never as style text,
+// and only values slk checked are colours. A variable a theme gives no
+// colour for takes the built-in t3 look's value of the theme's
 // appearance, in either look, so a light file over the slk look's dark
 // palette leaves no dark gap. A file's css keeps only its decorations
 // (applyCSS, below).
 //
-// Without a stored choice the theme follows the system's setting; a
-// built-in equal to the system's is no choice. The choice is kept by id
-// in a cookie, as look-t3.js keeps the look; an id no file has any more
-// shows the system's built-in, and the cookie stays, so the file shows
-// again if it comes back. slk reads the folder when the page loads, so a
-// new file shows after a reload.
+// Which theme is chosen and the Mode are settings (page.theme and
+// page.mode, internal/settings): slk writes them on the root
+// (data-theme-id, data-theme-mode) as it serves the page, and Settings
+// tells this file each change (slk.themes.choose, slk.themes.show). An
+// id no theme has (its file is not read yet, or is gone) shows Default.
 //
 // Its names stay inside it: every script shares one global scope.
 (() => {
   const root = document.documentElement;
-  const themeKey = 'slk.page.theme';
   const system = matchMedia('(prefers-color-scheme: dark)');
-  const builtins = [
-    { id: 'light', name: 'Light', appearance: 'light' },
-    { id: 'dark', name: 'Dark', appearance: 'dark' },
-  ];
-  let files = []; // the theme files slk offers, as GET themes gave them
-  let names = []; // every variable a file may set
+  // The stylesheet's own colours: the t3 look's light and dark, or the
+  // slk look's one palette.
+  const sheet = { id: 'default', name: 'Default', appearance: 'dark', get both() { return root.dataset.look !== 'slk'; } };
+  let palettes = []; // the built-in themes with colours of their own, as GET themes gave them
+  let files = []; // the theme files slk offers
+  let skipped = []; // the files it does not, and why
+  let names = []; // every variable a theme may set
+  let saved = ''; // slk's own folder of theme files
+  let folder = ''; // the other folder slk reads theme files from, '' when there is none
+  let maxFileKB = 0; // the size a theme file may have, as slk says it
+  let chosenID = root.dataset.themeId || sheet.id;
 
-  // kept is the choice for a browser that refuses the cookie: it holds
-  // for the visit.
-  let kept = null;
-  const stored = () => {
-    try {
-      return document.cookie.split('; ').find((c) => c.startsWith(themeKey + '='))?.slice(themeKey.length + 1) || null;
-    } catch {
-      return kept;
-    }
-  };
-  // store keeps id for 400 days (Chrome's longest), or forgets it.
-  const store = (id) => {
-    kept = id;
-    try {
-      document.cookie = `${themeKey}=${id ?? ''}; path=/; max-age=${id === null ? 0 : 400 * 86400}; samesite=strict`;
-    } catch {}
-  };
   const systemTheme = () => (system.matches ? 'dark' : 'light');
-  const all = () => [...builtins, ...files];
+  const builtins = () => [sheet, ...palettes];
+  const all = () => [...builtins(), ...files];
+  // modeNow is the Mode: "system", "light" or "dark". A page slk served
+  // with no settings has none, and follows the system.
+  const modeNow = () => root.dataset.themeMode || 'system';
+  // appearanceOf is "light" or "dark" as theme shows under mode: a theme
+  // with one appearance shows it whatever the mode says.
+  const appearanceOf = (theme, mode = modeNow()) => (!theme.both ? theme.appearance : mode === 'system' ? systemTheme() : mode);
+  // varsOf is the colours theme sets in appearance, null for the
+  // stylesheet's own (Default).
+  const varsOf = (theme, appearance = appearanceOf(theme)) => theme.vars || theme[appearance] || null;
 
   // ---------- A theme's css: decorations only ----------
 
@@ -405,79 +407,118 @@
   });
 
   // builtin is the t3 look's value of each variable in appearance, read
-  // from an element of its own that the t3 look's tokens apply to.
+  // once for each list of names from an element of its own that the t3
+  // look's tokens apply to.
+  const builtinOf = {};
   function builtin(appearance) {
+    if (builtinOf[appearance]?.names === names) return builtinOf[appearance].values;
     const probe = document.createElement('div');
     probe.hidden = true;
     probe.dataset.look = 't3';
     probe.dataset.theme = appearance;
     root.append(probe);
     const style = getComputedStyle(probe);
-    const out = Object.fromEntries(names.map((n) => [n, style.getPropertyValue(n).trim()]));
+    const values = Object.fromEntries(names.map((n) => [n, style.getPropertyValue(n).trim()]));
     probe.remove();
-    return out;
+    builtinOf[appearance] = { names, values };
+    return values;
   }
 
-  // shown is the theme the page shows: the stored one when it exists,
-  // else the system's built-in.
+  // shown is the theme the page shows: the chosen one when it exists,
+  // else Default.
   function shown() {
-    const id = stored();
-    return all().find((t) => t.id === id) || builtins.find((t) => t.id === systemTheme());
+    return all().find((t) => t.id === chosenID) || sheet;
+  }
+
+  // paint puts theme's colours for appearance on el: its data-theme
+  // names the appearance, which gives it the stylesheet's tokens, and the
+  // theme's own colours go over them. The root is painted with it, and
+  // so is each picture of a theme in the picker (an element with
+  // data-look="t3"), so a picture is drawn by the values the page would
+  // get.
+  function paint(el, theme, appearance) {
+    el.dataset.theme = appearance;
+    for (const n of names) el.style.removeProperty(n);
+    el.style.removeProperty('color-scheme');
+    const vars = varsOf(theme, appearance);
+    if (!vars) return;
+    const fill = builtin(appearance);
+    for (const n of names) {
+      const v = vars[n];
+      el.style.setProperty(n, v && CSS.supports('color', v) ? v : fill[n]);
+    }
+    el.style.setProperty('color-scheme', appearance);
   }
 
   function apply() {
     const theme = shown();
-    root.dataset.theme = theme.appearance;
-    for (const n of names) root.style.removeProperty(n);
-    root.style.removeProperty('color-scheme');
+    const appearance = appearanceOf(theme);
     applyCSS(theme);
-    if (!theme.vars) return;
-    const fill = builtin(theme.appearance);
-    for (const n of names) {
-      const v = theme.vars[n];
-      root.style.setProperty(n, v && CSS.supports('color', v) ? v : fill[n]);
-    }
-    root.style.setProperty('color-scheme', theme.appearance);
+    paint(root, theme, appearance);
   }
 
-  function nextTheme() {
-    const list = all();
-    const next = list[(list.indexOf(shown()) + 1) % list.length];
-    store(builtins.includes(next) && next.id === systemTheme() ? null : next.id);
-    apply();
-    slk.toast(`Theme: ${next.name}.`, 'done');
-  }
-
-  // skippedLine names the first namedMax of the files slk skipped, each
-  // name cut to nameMax, and counts the rest: the line has a bound
-  // whatever the folder holds (the key line fits it a word at a time).
-  const namedMax = 3;
-  const nameMax = 40;
-  function skippedLine(skipped) {
-    const cut = (f) => (f.length > nameMax ? `${f.slice(0, nameMax - 1)}…` : f);
-    const said = skipped.slice(0, namedMax).map((s) => (s.file ? `${cut(s.file)}: ${s.why}` : s.why));
-    if (skipped.length > namedMax) said.push(`And ${skipped.length - namedMax} more.`);
-    return `Theme ${skipped.length === 1 ? 'file' : 'files'} skipped. ${said.join(' ')}`;
-  }
-
-  // load asks slk for the theme files; a file it skipped is named in
-  // the key line with why, once each load.
+  // load asks slk for the themes, and shows the chosen one as slk gives
+  // it now.
   async function load() {
     const res = await fetch('themes', { cache: 'no-store' }).catch(() => null);
     const got = res?.ok ? await res.json().catch(() => null) : null;
-    if (!got) return;
-    files = got.themes;
-    names = got.names;
+    if (!got) return false;
+    // A file that reads as it did keeps its object, and with it its
+    // checked sheet: the page asks each time its window gets the focus,
+    // and a picture taken out and put back each time would blink.
+    const was = new Map(files.map((t) => [t.id, t]));
+    const same = (a, b) => !!a && JSON.stringify(a) === JSON.stringify(b);
+    ({ skipped, names, saved } = got);
+    folder = got.folder || '';
+    maxFileKB = got.maxFileKB || 0;
+    files = got.themes.map((t) => (same(was.get(t.id), t) ? was.get(t.id) : t));
+    palettes = got.builtin.map((p) => ({ ...p, both: true }));
     apply();
-    if (got.skipped.length) slk.toast(skippedLine(got.skipped), 'failed');
+    return true;
   }
 
   apply();
-  load();
+  const loaded = load();
   system.addEventListener('change', apply);
-  // Another tab of the page, or of a page slk served before, may have
-  // switched: the page takes the kept choice again when it comes back.
-  addEventListener('focus', (e) => e.target === window && apply());
 
-  slk.key('Ctrl+Y', nextTheme, { label: 'Switch to the next theme', group: 'Look' });
+  slk.themes = {
+    // builtin and custom are the themes the picker shows, skipped the
+    // files slk does not offer, saved its own folder and folder the
+    // other one it reads.
+    builtin: builtins,
+    custom: () => files,
+    skipped: () => skipped,
+    saved: () => saved,
+    folder: () => folder,
+    maxFileKB: () => maxFileKB,
+    chosen: () => chosenID,
+    // shown is the theme the page shows now, and show shows it again:
+    // the Mode changed (settings.js).
+    shown,
+    show: apply,
+    // choose shows the theme id from now on. Settings keeps the choice.
+    choose(id) {
+      chosenID = id;
+      root.dataset.themeId = id;
+      apply();
+    },
+    // add shows the file's theme slk just saved, in its place among
+    // the files, and drop takes out the file at path slk just deleted:
+    // what the next read will say, shown in the commit that settles the
+    // request (settings.js).
+    add(theme) {
+      files = [...files.filter((t) => t.id !== theme.id), theme].sort((a, b) => (a.id < b.id ? -1 : 1));
+    },
+    drop(path) {
+      files = files.filter((t) => t.path !== path);
+      skipped = skipped.filter((k) => k.path !== path);
+      apply();
+    },
+    // load reads the themes again; loaded settles once they were read
+    // for the first time.
+    load,
+    loaded,
+    appearanceOf,
+    paint,
+  };
 })();

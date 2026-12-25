@@ -344,13 +344,8 @@ const pickerReaders = {
 // reader asks for it, whether it came (took the cursor, opened, selected
 // or moved the keyboard), and, where the page says how to get it, that it
 // says so. readers names the readers it is walked against when not all.
-// heldLate says whether the keys hold, the banner saying his request
-// finished after he stopped waiting, with the text, the selection and the
-// view's row as they were.
-const heldLate = async (before, after) => {
-  const still = (p) => JSON.stringify({ ...p, box: 0, cursor: 0 });
-  return (await js('slk.holding()')) && still(before) === still(after) && (await page.banner())?.cause === 'late';
-};
+// noWords says the page shows no word of slk moving or of keys held.
+const noWords = () => js("!/Keys held|on its own|Go on/.test(document.body.innerText)");
 const toastNow = () => js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.title).join('|')");
 const things = {
   form: {
@@ -364,9 +359,8 @@ const things = {
     came: async () => (await isOpen('form')) && ((await js("!!document.activeElement?.closest('.form-shade')")) || (await js('slk.holding()'))),
     waits: async () => /Ctrl\+O/.test(await js("document.getElementById('keyline').textContent + [...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.title).join('')")),
     // Once he stopped waiting, slk opens the form all the same: it does
-    // not open on the page (the toast offers it), but slk's place moved,
-    // so his keys hold, saying his request finished late; his text and
-    // selection stay.
+    // not open on the page (the toast offers it); his text and selection
+    // stay.
     late: true,
   },
   landing: {
@@ -416,10 +410,9 @@ const things = {
     // It came: the keyboard went to it (not while it stays in the pinned
     // sidebar, beside the thread's column).
     came: async () => (await js("!!document.querySelector('#thread .msgs')?.dataset.thread")) && (await js("slk.col.id === 'thread' && !slk.pinnedList.active()")),
-    // Once he stopped waiting, the thread shows all the same, and his next
-    // key is held.
+    // Once he stopped waiting, the thread shows all the same, and the
+    // keyboard stays where he left it.
     moves: true,
-    waits: () => js("slk.holding() && document.getElementById('held')?.hidden === false"),
   },
   // The Inbox's Enter on a row: slk opens its thread, and the Inbox goes
   // once slk has, unless the reader went on. Its own readers: the
@@ -439,10 +432,9 @@ const things = {
     },
     // The Inbox's first row is a thread in C1, and the keyboard goes to it.
     came: () => js("!frameEl.classList.contains('covered') && document.querySelector('#thread .msgs')?.dataset.thread === 'C1/1796288400.000100' && slk.col.id === 'thread'"),
-    // Once he stopped waiting, the thread shows all the same, and his next
-    // key is held.
+    // Once he stopped waiting, the thread shows all the same, and the
+    // keyboard stays where he left it.
     moves: true,
-    waits: () => js("slk.holding() && document.getElementById('held')?.hidden === false"),
     readers: {
       'did nothing': async () => {},
       'typed in the reply box': async () => {
@@ -458,14 +450,13 @@ const things = {
     },
   },
   // A view slk shows for the reader's click on its row in the list: his
-  // keys go to it, so with nothing done since the next one is not held.
-  // Once he went on it shows all the same (moves): his next key is held,
-  // and the key line says why.
+  // keys go to it. Once he went on it shows all the same (shown): slk
+  // shows one thing in the column, and the page says nothing of it.
   view: {
     ask: () => page.click('.lrow[data-view="activity"]', { scroll: false }),
     came: async () => (await js("document.querySelector('.vin .vw')?.dataset.view || ''")) === 'activity' && !(await js('slk.holding()')),
     moves: true,
-    waits: () => js("slk.holding() && document.getElementById('held')?.hidden === false"),
+    shown: true,
     readers: {
       'did nothing': async () => {},
       'pressed a posting key (U)': () => page.key('U'),
@@ -483,7 +474,7 @@ const things = {
     },
     came: async () => !(await isOpen('form')) && !(await js('slk.holding()')),
     moves: true,
-    waits: () => js("slk.holding() && document.getElementById('held')?.hidden === false"),
+    shown: true,
     readers: {
       'did nothing': async () => {},
       'typed in the form': () => page.key('x'),
@@ -503,7 +494,7 @@ const things = {
     },
     came: async () => !(await js("!!document.querySelector('#thread .msgs')?.dataset.thread")) && (await js('slk.col.id')) === 'channel' && !(await js('slk.holding()')),
     moves: true,
-    waits: () => js("slk.holding() && document.getElementById('held')?.hidden === false"),
+    shown: true,
     readers: {
       'did nothing': async () => {},
       'moved in the thread (k)': () => page.key('k'),
@@ -521,10 +512,9 @@ const things = {
     // takes the keyboard from the sidebar without moving it there).
     came: () => js("frameEl.dataset.view === 'thread' && slk.col.id === 'thread' && !slk.pinnedList.active() && !slk.top()"),
     // open-pinned-thread moves slk's place (pageActions).
-    // Once he stopped waiting, the thread shows all the same, and his next
-    // key is held.
+    // Once he stopped waiting, the thread shows all the same, and the
+    // keyboard stays where he left it.
     moves: true,
-    waits: () => js("slk.holding() && document.getElementById('held')?.hidden === false"),
     readers: pinnedReaders,
   },
   // P1.5: the picker (New thread). Enter on a message pins its thread
@@ -539,10 +529,9 @@ const things = {
     },
     came: () => js("frameEl.dataset.view === 'thread' && slk.col.id === 'thread' && !slk.top()"),
     // pin-thread moves slk's place (pageActions).
-    // Once he stopped waiting, the thread shows all the same, and his next
-    // key is held.
+    // Once he stopped waiting, the thread shows all the same, and the
+    // keyboard stays where he left it.
     moves: true,
-    waits: () => js("slk.holding() && document.getElementById('held')?.hidden === false"),
     readers: pickerReaders,
   },
   // P1.5: Undo of that Pin and open: once slk has unpinned it, the
@@ -709,24 +698,20 @@ for (const [name, t] of Object.entries(things)) {
     const came = await t.came();
     const after = await where();
     if (who === 'did nothing') {
-      const held = await js('slk.holding()');
-      check(`${name}, the reader doing nothing: it comes${t.holds ? ', and holds his keys' : ''}`, came && held === !!t.holds, { before, after, held });
+      const said = await noWords();
+      check(`${name}, the reader doing nothing: it comes, and the page says nothing of slk moving`, came && said, { before, after, said });
       continue;
     }
-    // What slk shows all the same (moves) changes the place; only his
-    // next key is held. Anything else it shows changes a part of the
-    // place (design v4): the keys hold, saying his request finished late,
-    // and Esc gives the cursor back where it was.
+    // What slk shows all the same (moves) changes the place, and takes
+    // no key of his. Anything else leaves the cursor, the text and the
+    // selection as they were. The page says nothing of slk moving. A
+    // view in the column, a form closed and a thread closed (shown) are
+    // slk's one state of that part: the page shows it, after his act.
     const same = JSON.stringify(before) === JSON.stringify(after);
-    const held = await js('slk.holding()');
-    const banner = held ? await page.banner() : null;
-    let kept = t.moves || (held ? await heldLate(before, after) : !t.late && same);
-    if (held && !t.moves) {
-      await page.endHold();
-      kept = kept && JSON.stringify(await where()) === JSON.stringify(before);
-    }
+    const quiet = await noWords();
+    const kept = t.moves || same;
     const waits = (t.waits ? await t.waits() : true) || (!!t.moves && same);
-    check(`${name}, the reader having ${waits0 ? 'stopped waiting (Esc) and ' : ''}${who}: it does not come, ${t.late ? 'the keys hold saying his request finished late, and after Esc the cursor, the text and the selection are as they were' : 'the cursor, the text and the selection stay (or the keys hold saying his request finished late, and Esc gives them back)'}${t.waits ? ', and it says how to get it' : ''}`, !early && !came && kept && waits, early ? { error: early } : { came, before, after, waits, held, toast: await toastNow(), banner });
+    check(`${name}, the reader having ${waits0 ? 'stopped waiting (Esc) and ' : ''}${who}: ${t.shown ? 'slk shows it all the same, after his act' : 'it does not come'}, the page says nothing of slk moving, and ${t.moves ? 'what slk shows all the same takes no key of his' : 'the cursor, the text and the selection stay'}${t.waits ? ', and it says how to get it' : ''}`, !early && came === !!t.shown && kept && waits && quiet, early ? { error: early } : { came, before, after, waits, quiet, toast: await toastNow() });
     // What says how to get it, as each look draws it.
     if (t.waits && who === 'clicked another message') await page.shot(`late-${name.replace(' ', '-')}-1440.png`);
   }
@@ -875,19 +860,15 @@ for (const [name, t] of Object.entries(things)) {
     await sleep((t.wait || 900) + 900);
     const came = await t.came();
     const after = await where();
-    const held = await js('slk.holding()');
-    let kept = t.moves || (held ? await heldLate(before, after) : !t.late && JSON.stringify(before) === JSON.stringify(after));
-    if (held && !t.moves) {
-      await page.endHold();
-      kept = kept && JSON.stringify(await where()) === JSON.stringify(before);
-    }
+    const quiet = await noWords();
+    const kept = t.moves || JSON.stringify(before) === JSON.stringify(after);
     const waits = (t.waits ? await t.waits() : true) || (!!t.moves && JSON.stringify(before) === JSON.stringify(after));
-    if (came || !kept || !waits) underPlace.push({ name, who, came, before, after, waits, held });
+    if (came || !kept || !waits || !quiet) underPlace.push({ name, who, came, before, after, waits, quiet });
   }
 }
 state.pressSlow = false;
 lateMs = 600;
-check(`every arrival, the reader having gone on in ${Object.keys(places).length} places over the column (${views.join(', ')}, ${[...Object.values(covers), ...hiding.map((v) => frameViews[v] || [v])].map(([n]) => n).join(', ')}): it does not come, the cursor (or, for what moved slk, the keys hold saying it finished late), the text, the selection and the view's row stay, and it says how to get it`,
+check(`every arrival, the reader having gone on in ${Object.keys(places).length} places over the column (${views.join(', ')}, ${[...Object.values(covers), ...hiding.map((v) => frameViews[v] || [v])].map(([n]) => n).join(', ')}): it does not come, the page says nothing of slk moving, the cursor, the text, the selection and the view's row stay (but for what slk shows all the same), and it says how to get it`,
   !underPlace.length && views.length >= 4, underPlace);
 
 // What each view's Enter asks: the row it opens with, and the arrival
@@ -931,8 +912,8 @@ for (const v of views.filter((x) => x in viewRow)) {
     if (who === 'did nothing') check(`the ${v} view's Enter (${asked.join(', ')}), the reader doing nothing: what it asks (${by.join(', ')}) comes`, by.length && all.every((c) => c === true), { came, after });
     // Once he stopped waiting, what slk opens shows all the same and his
     // next key is held.
-    else check(`the ${v} view's Enter (${asked.join(', ')}), the reader having stopped waiting and ${who}: what it asks (${by.join(', ')}) does not come, the cursor, the selection and the view's row stay, or the keys hold`,
-      !early && by.length && all.every((c) => c === false) && (JSON.stringify(before) === JSON.stringify(after) || (await js('slk.holding()'))), early ? { error: early } : { came, before, after });
+    else check(`the ${v} view's Enter (${asked.join(', ')}), the reader having stopped waiting and ${who}: what it asks (${by.join(', ')}) does not come, and the cursor, the selection and the view's row stay`,
+      !early && by.length && all.every((c) => c === false) && JSON.stringify(before) === JSON.stringify(after), early ? { error: early } : { came, before, after });
   }
 }
 
@@ -970,8 +951,7 @@ const hovered = { open: await isOpen('form'), inForm: await js("!!document.activ
 check('the form his press asked for comes after he moved the pointer: it is his, and the keyboard is in it', hovered.open && hovered.inForm && !hovered.held, hovered);
 
 // A form that waited opens on its key, from the box too, and its close
-// gives the cursor back to the box with its text. slk opened it all the
-// same, which moved its place: the keys hold first, and he ends that.
+// gives the cursor back to the box with its text.
 await closeAll();
 state.pressSlow = false;
 const nForm = s.posts.length;
@@ -985,8 +965,7 @@ openForm();
 await sleep(900);
 // It came after he went on: it waits for his key, the keyboard where he
 // left it.
-const waited = { early: earlyForm, waits: await things.form.waits(), inForm: await js("!!document.activeElement?.closest('.form-shade')"), held: await js('slk.holding()') };
-await page.endHold();
+const waited = { early: earlyForm, waits: await things.form.waits(), inForm: await js("!!document.activeElement?.closest('.form-shade')"), quiet: await noWords() };
 await page.key('o', { ctrl: true });
 const opened = await until(() => isOpen('form'));
 const inForm = await js("!!document.activeElement?.closest('.form-shade')");
@@ -994,7 +973,7 @@ await page.key('Escape');
 await until(async () => !(await isOpen('form')));
 await sleep(100);
 const back = await where();
-check('a form that waited holds the keys (slk opened it), opens on Ctrl+O from the box once he went on, and its close gives the cursor back to the box with its text', !waited.early && waited.waits && !waited.inForm && waited.held && opened && inForm && back.box && back.text === 'x', { waited, opened, inForm, back });
+check('a form that waited says so and nothing of slk moving, opens on Ctrl+O from the box once he went on, and its close gives the cursor back to the box with its text', !waited.early && waited.waits && !waited.inForm && waited.quiet && opened && inForm && back.box && back.text === 'x', { waited, opened, inForm, back });
 await closeAll();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

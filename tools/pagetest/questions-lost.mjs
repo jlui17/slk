@@ -5,9 +5,12 @@
 // another message, k, a wheel or a script scrolling it away, another
 // question, the workspace menu, a cover, the image viewer over it), the
 // question ends by itself, and then no answer (a click on its buttons as
-// they were, Enter, Space, each letter) sends anything. Then the same cells
-// with the target lost and the answer in one task, before any observer
-// can run: the check at answer time alone refuses them.
+// they were, Enter, Space, each letter) sends anything. Where a way takes
+// nothing away (a narrow window in the t3 look's Slack view keeps a
+// view's row on the page), the question stays and Enter sends its answer
+// once. Then the same cells with the target lost and the answer in one
+// task, before any observer can run: the check at answer time alone
+// refuses them.
 import { setup, openers, opened, readTable, isAnswer, sends, kindsOrFail, losses, answerAll, targetEl, check, sleep } from './questions/stub.mjs';
 import { done } from './lib.mjs';
 
@@ -30,6 +33,16 @@ for (const kind of kinds) {
     const table = await readTable(h);
     await h.keep();
     await loss.run(h, at);
+    if (loss.stays?.(o)) {
+      await sleep(600);
+      const stayed = (await h.isOpen(kind)) && !(await h.gone(kind));
+      const n = h.posts();
+      await h.page.key('Enter');
+      await sleep(300);
+      const posted = h.since(n).filter((p) => isAnswer(p, sends));
+      check(`${kind} / ${loss.name}: what it asks about stays on the page, so the question stays open and Enter sends its answer once`, isOpen && stayed && posted.length === 1, { isOpen, stayed, line: await h.line(), posted });
+      continue;
+    }
     const ended = await h.until(() => h.gone(kind));
     const line = await h.line();
     const posted = (await answerAll(h, table)).filter((p) => isAnswer(p, sends));
@@ -42,14 +55,17 @@ for (const kind of kinds) {
 // answer way runs in the same task as the loss, so only the check at
 // answer time stands between them.
 const sameTask = [
-  { name: 'hidden by an ancestor', hide: "(q.el.closest('.col, .forward-shade')).style.visibility = 'hidden'", undo: "for (const e of document.querySelectorAll('.col, .forward-shade')) e.style.visibility = ''" },
+  { name: 'hidden by an ancestor', hide: "(q.el.closest('.col, .forward-shade, .st-shade')).style.visibility = 'hidden'", undo: "for (const e of document.querySelectorAll('.col, .forward-shade, .st-shade')) e.style.visibility = ''" },
   { name: 'scrolled away', panel: false, hide: "(() => { const s = q.el.closest('.stream, .vstream'); s.scrollTop += (s.classList.contains('vstream') ? 1 : -1) * s.clientHeight * 1.5; })()", undo: '' },
-  { name: 'the keyboard moved to the other column', hide: "slk.focusColumn(document.getElementById(slk.col.id === 'thread' ? 'channel' : 'thread'))", undo: '' },
+  // A question about a theme file is in Settings' panel, over the
+  // columns: the keyboard is in none of them while it is open.
+  { name: 'the keyboard moved to the other column', file: false, hide: "slk.focusColumn(document.getElementById(slk.col.id === 'thread' ? 'channel' : 'thread'))", undo: '' },
 ];
 for (const kind of kinds) {
   const o = openers[kind];
   for (const v of sameTask) {
     if (v.panel === false && o.panel) continue;
+    if (v.file === false && o.file) continue;
     for (const way of ['click', 'letter', 'Enter']) {
       h.cell(`${kind} / same task: ${v.name} / ${way}`);
       await h.reset({ width: 1440, thread: true, view: o.view || '' });

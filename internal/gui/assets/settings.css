@@ -1,0 +1,207 @@
+/* Settings (settings.js; docs/fork.md, "Settings"): one panel over the
+   page, its head fixed and its body scrolling inside a fixed height, so
+   Close is always in view. A section is a heading and one card of rows;
+   a row has what it is on the left and its control on the right. The
+   Theme's row holds the theme picker: Built-in over Custom, three tiles
+   across at every width, each tile a small picture of the page in the
+   theme's own colours.
+
+   Colour rule: blue against amber, each beside a shape and a word.
+   Chosen is a blue ring on the picture, a check and the word. Changed is
+   a blue dot and the word. What went wrong (a file that does not load, a
+   value that is gone, a write or a file slk refused) is one line: "!" in
+   an amber circle, then the reason in the page's ink and any path in the
+   muted ink. The keyboard's cursor is a fill and an outline in the muted
+   ink, which reads at 3:1 or more on the panel in light and dark, on a
+   row and on a tile alike. */
+
+/* --st-edge is the outline of the panel's small buttons, mixed from the
+   muted ink so it shows in every theme: a theme's own line colour can sit
+   too near its panel's fill (T3 Chat in dark). */
+.st-panel { top: 40px; width: min(720px, calc(100% - 32px)); max-height: min(760px, calc(100% - 96px)); --st-edge: color-mix(in srgb, var(--ink-muted) 45%, transparent); }
+.st-panel:focus { outline: none; }
+.st-panel button { text-align: left; }
+.st-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--line); }
+.st-title { margin: 0; flex: 1; min-width: 0; font: 600 16px/24px var(--label-face); color: var(--ink-name); }
+.st-close { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 8px; border-radius: 8px; font: 500 13px/1 var(--label-face); color: var(--ink-muted); }
+.st-close:hover { background: var(--hover); color: var(--ink-name); }
+.st-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px 20px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+
+/* ---------- A section: a heading, then its rows in one card ---------- */
+.st-sec + .st-sec { margin-top: 20px; }
+.st-h { margin: 0 2px 8px; font: 600 13px/18px var(--label-face); color: var(--ink-muted); }
+.st-card { border: 1px solid var(--line); border-radius: 12px; }
+.st-row { position: relative; padding: 12px 14px; }
+.st-row + .st-row { border-top: 1px solid var(--line); }
+.st-row:first-child { border-radius: 11px 11px 0 0; }
+.st-row:last-child { border-radius: 0 0 11px 11px; }
+.st-row:only-child { border-radius: 11px; }
+.st-line { display: flex; align-items: center; gap: 16px; }
+.st-what { flex: 1 1 0; min-width: 0; }
+/* The label's line is as tall as Reset, so a row keeps its height when
+   Reset comes and goes, and nothing under it moves. */
+.st-lab { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; min-height: 24px; font: 600 14px/20px var(--label-face); color: var(--ink-name); }
+.st-changed[hidden], .st-reset[hidden], .st-why[hidden], .st-note[hidden] { display: none; }
+.st-help { margin: 1px 0 0; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+.st-ctl { flex: none; display: flex; align-items: center; gap: 8px; }
+
+/* The keyboard's cursor. A tile is no row: it has the selection's fill
+   and a ring. A row has the page's one mark for the row the keys are on,
+   the fill and the bar, which haskeys.css draws while Settings has the
+   keys; while its question has them, the row it asks about keeps half
+   the fill, as a row selected where the keys are not. */
+.st-cell.at { background: var(--sel); outline: 2px solid var(--ink-muted); outline-offset: -2px; }
+.st-row.at, .st-broken.at, .st-more.at { background: var(--keys-quiet); }
+/* A stop the cursor scrolls to, and a line that is scrolled into view,
+   keep this far from the sheet's edges: a tile's ring flush on the
+   sheet's own edge read as one line. */
+.st-body [data-stop], .st-body .st-note { scroll-margin: 12px 0; }
+
+/* Changed: a filled dot and the word. Reset puts the default back. */
+.st-changed { display: inline-flex; align-items: center; gap: 5px; font: 600 12px/16px var(--label-face); color: var(--blue); }
+.st-changed::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.st-reset { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 7px; border: 1px solid var(--st-edge); border-radius: 7px; font: 500 12px/1 var(--label-face); color: var(--ink-name); }
+.st-reset:hover { background: var(--hover); }
+/* Why a value is not the default, under the help, in the muted ink:
+   where it comes from, that slk has to start again, or that the chosen
+   theme has one appearance (the Mode's row). */
+.st-why { margin: 3px 0 0; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); }
+/* What went wrong, in one shape everywhere: "!" in an amber circle, then
+   the words in the page's ink, whole at every width. Under a row it is a
+   saved value that is gone, or a write slk refused. */
+.st-note { display: flex; align-items: flex-start; gap: 7px; margin: 3px 0 0; font: 400 12.5px/18px var(--label-face); color: var(--ink); overflow-wrap: anywhere; }
+.st-note b { font-weight: 600; color: var(--ink-name); }
+.st-bang { flex: none; width: 15px; height: 15px; margin-top: 1.5px; border: 1.5px solid currentColor; border-radius: 50%; font: 700 10px/12px var(--label-face); text-align: center; color: var(--amber); }
+.st-failed { margin: 0 2px 12px; }
+/* A path: in the code face and the muted ink. It breaks after a "/" and
+   nowhere else, so a folder's or a file's name stays whole. */
+.st-path { font-family: var(--code-face); font-size: 11.5px; color: var(--ink-muted); }
+.st-path > span { white-space: nowrap; }
+
+/* A choice of two or three: every value shows, the one in effect filled.
+   A choice that does nothing now (the Mode's, under a theme with one
+   appearance) is dimmed. */
+.st-seg { display: inline-flex; padding: 2px; gap: 2px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--well); }
+.st-seg button { height: 26px; padding: 0 10px; border-radius: 7px; font: 500 13px/1 var(--label-face); color: var(--ink-muted); text-align: center; }
+.st-seg button:hover { color: var(--ink-name); }
+.st-seg button[aria-pressed="true"] { background: var(--float); color: var(--ink-bold); font-weight: 600; box-shadow: 0 0 0 1px var(--line-strong); }
+.st-seg button[aria-disabled="true"] { opacity: .45; cursor: default; }
+.st-seg button[aria-disabled="true"]:hover { color: var(--ink-muted); }
+
+/* ---------- The theme picker ---------- */
+.st-picker { margin-top: 12px; }
+.st-grp { display: flex; align-items: center; gap: 10px; min-height: 28px; margin: 12px 2px 4px; font: 600 12.5px/18px var(--label-face); color: var(--ink-muted); }
+.st-grp:first-child { margin-top: 0; }
+.st-add { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 1px solid var(--st-edge); border-radius: 7px; font: 500 12.5px/1 var(--label-face); color: var(--ink-name); }
+.st-add:hover { background: var(--hover); }
+.st-grp-help { margin: 0 2px 8px; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); overflow-wrap: anywhere; }
+.st-none { margin: 2px 2px 0; font: 400 13px/19px var(--label-face); color: var(--ink-muted); }
+/* The tiles of one row are as tall as its tallest, so a second line that
+   wraps (a folder's path) leaves the row's tiles one height. */
+.st-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+/* A cell holds a theme's tile (the button that chooses it) and, for a
+   file slk may delete, Remove beside it. */
+.st-cell { position: relative; min-width: 0; border-radius: 12px; }
+.st-cell:hover { background: var(--hover); }
+.st-tile { display: flex; flex-direction: column; gap: 7px; width: 100%; min-width: 0; padding: 7px; border-radius: 12px; }
+.st-cap { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 2px; }
+.st-nm { flex: 1 1 auto; min-width: 0; font: 600 13.5px/18px var(--label-face); color: var(--ink-name); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A tile's second line: a theme with one appearance says which, and a
+   file where it is from. It wraps, so a folder's path shows whole. A
+   tile slk may remove keeps room at its right for Remove. */
+.st-meta { display: block; min-width: 0; padding: 0 2px; margin-top: -5px; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); overflow-wrap: anywhere; }
+.st-cell.removable .st-meta { padding-right: 84px; }
+/* Chosen: a ring on the picture, a check and the word on the name's line. */
+.st-chosen { flex: none; display: none; align-items: center; gap: 3px; font: 600 12px/16px var(--label-face); color: var(--blue); white-space: nowrap; }
+.st-chosen svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.st-tile[aria-pressed="true"] .st-chosen { display: inline-flex; }
+.st-tile[aria-pressed="true"] > .st-pic { box-shadow: 0 0 0 2px var(--blue); border-color: transparent; }
+/* Remove, on the tile the cursor is on (the pointer brings the cursor
+   with it), at the right of its second line: off the picture, and off
+   the name's line, which holds Chosen. Its top is the second line's,
+   counted from the tile's own sizes (7 px of padding, the picture's 108,
+   7 between, the name's 18, 2 between; 24 tall round a line of 18), so
+   it stays there in a row a longer second line made taller. It goes
+   while its question is open, so the question's answers are the only
+   ones. */
+.st-remove { position: absolute; top: 139px; right: 8px; display: none; align-items: center; gap: 5px; height: 24px; padding: 0 7px; border: 1px solid var(--st-edge); border-radius: 7px; background: var(--float); font: 500 12px/1 var(--label-face); color: var(--ink-name); }
+.st-cell.at > .st-remove { display: inline-flex; }
+.st-remove:hover { background: var(--raised); }
+.st-picker:has(> .st-ask) .st-cell > .st-remove { display: none; }
+
+/* A theme's picture: the page, small, in the theme's own variables. The
+   element carries data-look="t3" and data-theme (the stylesheet's tokens
+   of that appearance) and the theme's colours as custom properties, as
+   the whole page would (themes.js, paint). Its coloured areas are the
+   theme's fills, its main button (Send) and its two state colours, the
+   open row's bar in its blue beside the waiting row's in its amber, and
+   its words are real text in the theme's ink. */
+.st-pic { position: relative; display: grid; grid-template-columns: 30% 1fr; height: 108px; border: 1px solid var(--line-strong); border-radius: 8px; overflow: hidden; background: var(--ground); font: 500 8.5px/12px var(--label-face); color: var(--ink); text-align: left; }
+.st-pic-side { display: flex; flex-direction: column; gap: 4px; padding: 8px 6px; background: var(--sunk); border-right: 1px solid var(--line); min-width: 0; }
+.st-pic-side i { display: block; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink-muted) 40%, var(--sunk)); }
+.st-pic-side i.st-p-open { height: 14px; background: var(--sb-open); box-shadow: inset 3px 0 0 var(--blue), 0 0 0 1px var(--line); }
+.st-pic-side i.st-p-yours { height: 14px; margin-top: auto; background: var(--amber-wash); box-shadow: inset 3px 0 0 var(--amber-dot); }
+.st-pic-side i.st-p-s { width: 68%; }
+.st-pic-side i.st-p-m { width: 86%; }
+.st-pic-main { display: flex; flex-direction: column; gap: 1px; padding: 8px 9px 7px; min-width: 0; white-space: nowrap; overflow: hidden; }
+.st-p-who { font-weight: 700; color: var(--ink-bold); }
+.st-p-when { margin-left: 4px; font-weight: 400; color: var(--ink-muted); }
+.st-p-link { color: var(--blue); }
+.st-p-quiet { color: var(--ink-muted); }
+.st-p-thread { margin-top: auto; }
+.st-p-box { display: flex; align-items: center; justify-content: flex-end; height: 22px; padding: 0 3px; border-radius: 6px; background: var(--card); border: 1px solid var(--composer-edge); }
+.st-p-send { display: inline-block; padding: 2px 9px; border-radius: 4px; background: var(--primary); color: var(--on-primary); font-weight: 600; }
+/* Default's picture in the slk look: page.css's own palette (its tokens'
+   rule names this element beside the root) and, for the roles only the
+   t3 look has a token for, what the slk look draws there: the open
+   row's fill, a box as dark as the list, Send as an amber outline. */
+.st-pic[data-look="slk"] { --sb-open: rgba(255, 246, 234, 0.09); --amber-dot: var(--amber); --card: var(--sunk); --composer-edge: var(--line); --primary: transparent; --on-primary: var(--amber); }
+.st-pic[data-look="slk"] .st-p-send { box-shadow: inset 0 0 0 1px var(--amber); }
+/* A theme with a light and a dark palette, under the Mode that follows
+   the system: light over dark. The picture keeps a clear band across its
+   middle (its sidebar's and its thread's last rows sit at the bottom), so
+   the line between the two cuts no word and no bar. */
+.st-pic.split { display: block; background: none; }
+.st-pic.split > .st-pic { position: absolute; inset: 0; height: auto; border: 0; border-radius: 0; }
+.st-pic.split > .st-pic:first-child { clip-path: inset(0 0 50% 0); }
+.st-pic.split > .st-pic:last-child { clip-path: inset(50% 0 0 0); }
+
+/* A file slk does not offer: "!", the file and why, and its whole path
+   under them. It stays until the file is fixed or removed. */
+.st-brokens { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; }
+.st-broken { position: relative; display: flex; align-items: flex-start; gap: 8px; padding: 6px 8px; border-radius: 8px; font: 400 12.5px/18px var(--label-face); color: var(--ink); }
+.st-broken .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.st-broken b { font-weight: 600; color: var(--ink-name); }
+.st-broken .st-path { display: block; }
+/* A broken file's Remove keeps its room while it does not show, so the
+   line's words do not wrap again as the cursor comes and goes. */
+.st-broken .st-remove { position: static; flex: none; display: inline-flex; visibility: hidden; }
+.st-broken.at > .st-remove { visibility: visible; }
+.st-picker:has(> .st-ask) .st-broken > .st-remove { visibility: hidden; }
+/* The rest of the broken files, folded as the sidebar folds: a chevron
+   and how many more. */
+.st-more { display: inline-flex; align-self: flex-start; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border-radius: 8px; font: 500 12.5px/1 var(--label-face); color: var(--ink-muted); }
+.st-more svg { width: 12px; height: 12px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.st-more:hover { background: var(--hover); color: var(--ink); }
+/* What slk does not read at all (files past its limit, a folder it
+   cannot open): said under the list, whatever is folded. */
+.st-brokens > .st-note { margin: 4px 8px 0; }
+/* A file Add or Remove was refused for: under the Custom hint, until
+   his next key. */
+.st-said { margin: 0 2px 8px; }
+
+/* The question before a file is deleted, under the picker. */
+.st-picker > .notice { margin: 10px 0 0; }
+.st-picker > .notice .st-path { font-size: 12px; }
+
+/* A narrow window: the control goes under what it is. */
+@media (max-width: 520px) {
+  .st-line { flex-direction: column; align-items: stretch; gap: 8px; }
+  .st-ctl { align-self: flex-start; }
+}
+
+/* The way in from the pinned sidebar: its last row. */
+.pn-settings { flex: none; display: flex; align-items: center; gap: 9px; width: calc(100% - 16px); height: 30px; margin: 6px 8px 8px; padding: 0 8px 0 10px; border-radius: 8px; font: 400 14px/1 var(--label-face); color: var(--ink); text-align: left; }
+.pn-settings:hover { background: var(--sb-hover); }
+.pn-settings svg { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-muted); }
+.pn-settings kbd { margin-left: auto; }

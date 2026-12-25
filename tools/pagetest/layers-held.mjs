@@ -68,7 +68,7 @@ for (const k of [...pageKeys, 'Enter', ' ']) {
   await sleep(30);
   const [sent, open, loaded] = await js('[sent.slice(), slk.layers.filter((l) => l.open()).map((l) => l.name), !!window.loaded]');
   if (!loaded) throw new Error(`${k} held left the page`);
-  // Ctrl+E and Ctrl+Y switch the look and the theme once: switched back,
+  // Ctrl+E switches the look once: switched back,
   // so the walks after this one run in the look the run asked for.
   if ((await js(LOOK)) !== look) await press(k);
   const typed = await js("[...document.querySelectorAll('textarea, input:not([type]), input[type=\"text\"], input[type=\"search\"]')].filter((el) => el.value).map((el) => el.value)");
@@ -149,7 +149,7 @@ if (t3) check('in the pinned sidebar, Enter, Space, j, k, e, f, w, [ and ] held 
 // The pinned lists: the sidebar just above, its menus in the walk over
 // every layer; the slk look draws none of them.
 const pinnedLists = ['pinned', 'pinned snooze', 'pinned row menu', 'pinned sessions', 'pinned groups', 'pinned group menu', 'session options'];
-const listHeldIn = { 'pinned snooze': 'pinned-snooze', 'pinned row menu': 'pinned-row', 'pinned sessions': 'pinned-sessions', 'pinned groups': 'pinned-groups', 'pinned group menu': 'pinned-group', 'session options': 'session-option', forward: 'forward', jump: 'jump', palette: 'palette', commands: 'commands', more: 'more', marks: 'marks-list', emoji: 'react', 'new-message': 'new-message', shortcuts: 'shortcuts', presence: 'presence', workspaces: 'workspaces', pins: 'pins.mjs', complete: 'complete.mjs' };
+const listHeldIn = { 'pinned snooze': 'pinned-snooze', 'pinned row menu': 'pinned-row', 'pinned sessions': 'pinned-sessions', 'pinned groups': 'pinned-groups', 'pinned group menu': 'pinned-group', 'session options': 'session-option', forward: 'forward', jump: 'jump', palette: 'palette', commands: 'commands', more: 'more', marks: 'marks-list', emoji: 'react', 'new-message': 'new-message', shortcuts: 'shortcuts', presence: 'presence', workspaces: 'workspaces', settings: 'settings', pins: 'pins.mjs', complete: 'complete.mjs' };
 const unheld = rowLists.filter((n) => !(pinnedLists.includes(n) && (!t3 || n === 'pinned')) && !(n.startsWith('view ') ? viewsHeld.includes(n.slice(5)) : listHeldIn[n] && (listHeldIn[n].endsWith('.mjs') || layers.some((L) => L.name === listHeldIn[n]))));
 check('every list the page registers (slk.rows) is held in a check', !unheld.length, { unheld, rowLists });
 await closeAll();

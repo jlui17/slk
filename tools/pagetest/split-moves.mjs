@@ -10,12 +10,17 @@
 // for a link the page opened, threadPage.linkNav), and goes to the
 // thread for a link button (slk's focus goes to the thread it opens).
 // When he acted between, a later commit is no longer his last act's:
-// the keys hold. Invented content.
+// the page follows it and says nothing, and his next key acts where the
+// keyboard then is. Invented content.
 import { check, page, reset, caughtUp } from './holdwalk/table.mjs';
 import { state, s, js, until, sel, showView } from './layers/setup.mjs';
 import { done, sleep } from './lib.mjs';
 
 const held = () => js('slk.holding()');
+// said is what the page says of slk moving; selIn is the message
+// selected in a column.
+const said = () => js("document.body.innerText.match(/Keys held|on its own/g) || []");
+const selIn = (col) => js(`document.querySelector('#${col} .msg.sel')?.id || ''`);
 const waiting = () => js('slk.chosen()?.waiting || ""');
 const settled = async () => {
   await caughtUp();
@@ -87,8 +92,11 @@ const opensLink = async (w) => {
   await page.key('j');
   await sleep(100);
   opensThread(id);
-  const got = await settled();
-  check('... he went on (j) after the switch: the thread opening is no longer his last act\'s, and the keys hold', got.held && !got.waiting && got.thread === OTHER, got);
+  const got = { ...(await settled()), said: await said() };
+  await page.key('l');
+  await sleep(150);
+  got.after = await js("slk.col?.id || ''");
+  check('... he went on (j) after the switch: the thread opening is no longer his last act\'s; it opens beside the conversation, the page says nothing, and his keys stay in the conversation: his next key, l, takes them from it to the thread', !got.said.length && !got.waiting && got.thread === OTHER && got.col === 'channel' && got.after === 'thread', got);
   await back();
 }
 {
@@ -137,8 +145,12 @@ const pressesLink = async () => {
   await page.key('j');
   await sleep(100);
   switches(id);
-  const got = await settled();
-  check('... he went on (j) after Slack took the click: the switch is no longer his last act\'s, and the keys hold', got.held && !got.waiting, got);
+  const got = { ...(await settled()), said: await said(), shown: await js("document.querySelector('#channel .msgs')?.dataset.thread || ''"), before: await selIn('channel') };
+  await page.key('j');
+  await sleep(150);
+  got.after = await selIn('channel');
+  got.at = await js('slk.keyboardAt()');
+  check('... he went on (j) after Slack took the click: the switch is no longer his last act\'s; the conversation it switched to shows, the page says nothing, and his next j selects a message of it', !got.said.length && !got.waiting && got.col === 'channel' && got.shown === 'C2/' && !!got.after && got.after !== got.before, got);
   await back();
 }
 

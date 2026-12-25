@@ -147,14 +147,16 @@ trap 'signalled=1; exit 143' TERM
 # The thread page's theme files (docs/fork.md, "Theme files"): the backend
 # mounts no host config folder, so the launch copies the host's
 # page-themes folder (SLK_PAGE_THEMES overrides it) into its own directory,
-# and slk reads the copy. A file added or changed later shows once slk
+# and slk reads the copy as the folder it only reads, beside its own
+# page-themes folder in the state volume, where Settings saves a theme
+# the reader adds. A file put into the host's folder later shows once slk
 # starts again. Only the first 33 *.json entries are taken: slk reads 32
 # and names the next as skipped. A link is copied as a link, never
 # followed, and slk skips it; a file is copied up to one byte past slk's
 # cap (616,384 bytes, maxThemeBytes in internal/gui/pagethemes.go: keep
 # the two together), so slk names it as too large; anything else is
-# left out. A missing folder is no error: the page then offers Light
-# and Dark alone.
+# left out. A missing folder is no error: the page then offers its
+# built-in themes and the ones added in Settings.
 themes_env=()
 if [ -n "$tui$gui" ]; then
   themes_from=${SLK_PAGE_THEMES:-$HOME/.config/slk/page-themes}

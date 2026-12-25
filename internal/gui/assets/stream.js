@@ -14,11 +14,9 @@
 // scripts on the new build's parts, so once an event names another build
 // the page says so, with a button that reloads it, and keeps working: it
 // never reloads by itself. It sits where the notice that slk stopped sits
-// and stays until he reloads, but for three cases, in which it is hidden:
-// while slk is stopped that notice has the place; while his keys are held
-// (page.js, startHold) nothing but the hold's banner and the key line
-// takes a press, so a button would only look pressable beside "Go on";
-// and while he types in a box that lies under it.
+// and stays until he reloads, but for two cases, in which it is hidden:
+// while slk is stopped that notice has the place, and while he types in
+// a box that lies under it.
 //
 // Its names stay inside it: every script shares one global scope.
 (() => {
@@ -63,7 +61,7 @@
     return r.left < box.right && r.right > box.left && r.top < box.bottom && r.bottom > box.top;
   };
   const showUpdated = () => {
-    const hide = down || build === loaded || slk.holding() || typesUnder();
+    const hide = down || build === loaded || typesUnder();
     if (updated.hidden !== hide) updated.hidden = hide;
   };
   for (const on of ['focusin', 'focusout']) document.addEventListener(on, showUpdated);
@@ -145,7 +143,5 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     document.body.append(notice, updated);
-    // The hold's banner shows and goes as his keys are held and let go.
-    new MutationObserver(showUpdated).observe(document.getElementById('held'), { attributes: true, attributeFilter: ['hidden'] });
   });
 })();

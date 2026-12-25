@@ -150,12 +150,18 @@ const sentSince = (n) => s.posts.slice(n).filter((p) => !['draft', 'look', 'comp
 // slk's split order, named (splitSettle): Slack's answer settles /open
 // first, the switch lands 400 ms later. "hello" 150 ms after the /open
 // goes to C1's box, where his keys still were and the page showed him;
-// the switch after it is no longer his last act's, and holds.
+// the switch after it is no longer his last act's: the page follows it
+// and says nothing, and the box, which his own /open pointed at C2,
+// sends his next text there with no refusal.
 {
   await reset();
   s.splitSettle = true;
   let id = '';
-  state.answer = (b) => b.type === 'send' && b.text.startsWith('/open') && ((id = b.id), setTimeout(() => { state.conv = 'C2'; s.push('channel-head', 'channel', 'channel-box', { by: id }); }, 400), true);
+  // slk takes the plain sends too (the stub refuses what a check does
+  // not answer, and a refused send's words go back into its box).
+  state.answer = (b) => b.type === 'send' && (b.text.startsWith('/open')
+    ? ((id = b.id), setTimeout(() => { state.conv = 'C2'; s.push('channel-head', 'channel', 'channel-box', { by: id }); }, 400), true)
+    : (outcome(b.id, 'done'), s.push('outcomes', { by: b.id }), true));
   await page.asReader(`document.querySelector('${CHAN_BOX}').focus()`);
   await page.type('/open #launches');
   const n0 = s.posts.length;
@@ -164,10 +170,20 @@ const sentSince = (n) => s.posts.slice(n).filter((p) => !['draft', 'look', 'comp
   await page.type('hello');
   await page.key('Enter');
   await until(async () => (await shown()) === 'C2/', 3000);
-  state.answer = null;
   const sent = sentSince(n0);
   const got = await settled();
-  check('slk\'s split order (named): /open settled before its switch; "hello" 150 ms after goes to C1, where the page showed him, and the switch then holds', sent.join('|') === 'send C1/ /open #launches|send C1/ hello' && got.held && got.shown === 'C2/', { sent, ...got });
+  const words = await js("document.body.innerText.match(/Keys held|on its own|Not sent: [^.]*\\./g) || []");
+  // The stub's box part never empties, where slk's does once it took a
+  // send: the check empties the box before his next text.
+  await js(`(() => { const b = document.querySelector('${CHAN_BOX}'); b.value = ''; b.dispatchEvent(new Event('input')); })()`);
+  const n1 = s.posts.length;
+  await page.type('there');
+  await page.key('Enter');
+  await sleep(300);
+  await caughtUp();
+  const next = sentSince(n1);
+  state.answer = null;
+  check('slk\'s split order (named): /open settled before its switch; "hello" 150 ms after goes to C1, where the page showed him; the switch he asked for then shows C2, the page says nothing of slk moving, and his next text goes to C2, unrefused: the switch is his own', sent.join('|') === 'send C1/ /open #launches|send C1/ hello' && got.shown === 'C2/' && !words.length && next.join('|') === 'send C2/ there', { sent, ...got, words, next });
   await back();
   s.splitSettle = false;
 }

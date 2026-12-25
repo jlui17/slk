@@ -144,23 +144,16 @@
   // lostWait ends a wait whose message or row went before its letter came:
   // it says so once, and a letter that comes next within 3 s, meant for
   // it, is swallowed rather than taken as a page key. Ended by a key (the
-  // guard, target.js), that key was the one meant for it, swallowed there;
-  // so it was when a hold began since (page.js), which held it.
+  // guard, target.js), that key was the one meant for it, swallowed there.
   let swallowLetter = 0; // until when, in the page's clock
-  let holdsAt = 0;
   function lostWait() {
     if (!waiting) return;
     endWait();
     slk.toast('Not marked.');
     swallowLetter = window.event?.type === 'keydown' ? 0 : performance.now() + 3000;
-    holdsAt = slk.holds();
   }
   addEventListener('keydown', (e) => {
     if (e.timeStamp > swallowLetter || e.isComposing) return;
-    if (slk.holds() !== holdsAt) {
-      swallowLetter = 0;
-      return;
-    }
     swallowLetter = 0;
     if (!isLetter(e) || inField()) return;
     e.preventDefault();

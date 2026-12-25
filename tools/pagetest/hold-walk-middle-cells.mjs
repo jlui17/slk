@@ -1,4 +1,4 @@
-// The cells of "an act is judged at its ends" (holdwalk/middle.mjs) that
+// The cells of "an act is judged at its ends" (page.js, judgeEnd) that
 // put slk's commit or a second act inside his act: slk's commit between a
 // press's pointerdown and its click, and inside a composition; a drop
 // into a part slk changed; a press released off its control; a second
@@ -10,16 +10,23 @@
 // on empty ground outside the columns; at 760, his keys never go to the
 // hidden channel; and his act that ends in a box puts slk's keyboard in
 // the box's column. Invented content.
-import { check, page, reset, caughtUp, reload, slkLook } from './holdwalk/table.mjs';
+import { check, page, reset, caughtUp, reload, slkLook, said } from './holdwalk/table.mjs';
 import { state, s, js, sel, until, openForm, P } from './layers/setup.mjs';
 import { done, sleep } from './lib.mjs';
-import { drop } from './holdwalk/middle.mjs';
+
+// drop drops a line of text at x, y, as a drag from outside the page ends.
+const drop = async (x, y) => {
+  const data = { items: [{ mimeType: 'text/plain', data: 'dropped words' }], dragOperationsMask: 1 };
+  for (const type of ['dragEnter', 'dragOver', 'drop']) await page.cdp('Input.dispatchDragEvent', { type, x, y, data });
+  await page.ended();
+};
 
 const held = () => js('slk.holding()');
 const keysIn = () => js('JSON.stringify(slk.keysIn())');
 const posts = (n0, ...types) => s.posts.slice(n0).filter((p) => types.includes(p.type));
 const centre = (selector) => js(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) return null; const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
 const toast = () => js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.title || t.textContent).join('|')");
+const OTHER = '1796299000.000100';
 const otherThread = () => { state.th = 'other'; s.push('head', 'thread', 'box', { by: '' }); };
 const inReplyBox = async () => {
   await reset({ thread: true });
@@ -31,8 +38,10 @@ const raw = (type, key, code, vk) => page.cdp('Input.dispatchKeyEvent', { type, 
 // startIn puts his cursor in box with slk's keyboard on the column of the
 // message at. His own click into a box puts slk's keyboard in the box's
 // column (page.js, followCursor), so the other column comes only by what
-// is no act of his: at is selected, the page puts the cursor in the box,
-// and he ends the hold his next key meets (W4), which approves it.
+// is no act of his: at is selected, and a script puts the cursor in the
+// box. At his next key the page takes the place as it is (W4), and
+// slk's keyboard column is the box's: no start keeps the cursor in one
+// column's box and slk's keyboard in the other past his first key.
 const startIn = async (box, at, opts = {}) => {
   await reset({ thread: true, ...opts });
   await sel(at);
@@ -48,10 +57,13 @@ const startIn = async (box, at, opts = {}) => {
 };
 
 // slk's commit between his press's pointerdown and its click ends his
-// act: the click is an act of its own, gated then. His keys are in the
-// reply box; slk puts another thread there while the button is down on a
-// channel message's react button, which does not move: the click holds,
-// and the emoji picker it would open stays shut.
+// act. His keys are in the reply box; slk puts another thread there
+// while the button is down on a channel message's react button, which
+// does not move: the click's request names the place of his press, slk
+// refuses it as it has moved since, and the page says slk's words for
+// that at the message ("slk moved; nothing was sent."). Nothing opens,
+// and the page says nothing else. The words stay on the message, so the
+// page is loaded again for the cells after.
 {
   await inReplyBox();
   const n0 = s.posts.length;
@@ -64,13 +76,17 @@ const startIn = async (box, at, opts = {}) => {
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: r[0], y: r[1], button: 'left', clickCount: 1 });
   await page.ended();
   await sleep(150);
-  const got = { held: await held(), opened: await js("slk.layers.filter((l) => l.open()).map((l) => l.name)"), sent: posts(n0, 'react').map((p) => p.type), toast: await toast() };
-  check('slk\'s commit between pointerdown and click: the click is gated again, holds, opens nothing and sends nothing', got.held && !got.opened.length && !got.sent.length, got);
+  const got = { said: await said(), opened: await js("slk.layers.filter((l) => l.open()).map((l) => l.name)"), sent: posts(n0, 'react').map((p) => p.type), stale: s.refusedStale.filter((b) => s.posts.indexOf(b) >= n0).map((b) => b.type), toast: await toast() };
+  check('slk\'s commit between pointerdown and click on a control that did not move: the click\'s request names the place of his press, slk refuses it as stale, and the page says slk\'s words for that and nothing else; nothing opens',
+    got.said.join('|') === 'slk moved; nothing was sent.' && !got.opened.length && got.sent.join() === 'react' && got.stale.join() === 'react', got);
+  await reload();
 }
 
 // slk's commit inside a composition: the composition's text that comes
-// after it is an act of its own, gated then; it lands in no box of
-// another thread.
+// after it is an act of its own. It goes into the box, which now replies
+// to the other thread, and the page says nothing; his Enter sends none of
+// it there the first time (the send guard, at the box), and the box
+// keeps it.
 {
   await inReplyBox();
   const n0 = s.posts.length;
@@ -81,14 +97,17 @@ const startIn = async (box, at, opts = {}) => {
   await page.cdp('Input.insertText', { text: '日本' });
   await page.ended();
   await sleep(150);
-  const during = { held: await held(), box: await js("document.getElementById('box').value") };
+  const during = { said: await said(), box: await js("document.getElementById('box').value") };
   await page.key('Enter');
   await sleep(200);
   const sent = posts(n0, 'reply').filter((p) => (p.text || '').includes('日本'));
-  check('slk\'s commit inside a composition: what comes after it holds, and nothing of it is sent to the other thread', during.held && !sent.length, { during, sent });
+  const after = { note: await js("(() => { const n = slk.boxes.find((x) => x.area.id === 'box')?.note; return n && n.getClientRects().length ? n.textContent : ''; })()"), box: await js("document.getElementById('box').value") };
+  check('slk\'s commit inside a composition: what comes after it goes into the box and the page says nothing; his Enter sends nothing of it to the other thread the first time, says so at the box, and the box keeps it',
+    !during.said.length && during.box.includes('日本') && !sent.length && /^Not sent: this box now replies to /.test(after.note) && after.box.includes('日本'), { during, sent, after });
 }
 
-// A drop into a part slk changed holds, and drops nothing.
+// A drop into a part slk changed lands in the box he dropped on, and the
+// page says nothing: the drop is his own act into that box.
 {
   await reset({ thread: true });
   await sel('c-5.0');
@@ -100,8 +119,8 @@ const startIn = async (box, at, opts = {}) => {
   const r = await centre('#box');
   await drop(r[0], r[1]);
   await sleep(150);
-  const got = { held: await held(), box: await js("document.getElementById('box').value") };
-  check('a drop into a part slk changed holds, and the box takes nothing', got.held && !got.box.includes('dropped'), got);
+  const got = { said: await said(), box: await js("document.getElementById('box').value"), chanBox: await js("document.querySelector('#col-chan textarea').value") };
+  check('a drop into a part slk changed lands in the box he dropped on, in no other, and the page says nothing', !got.said.length && got.box.includes('dropped') && !got.chanBox.includes('dropped'), got);
 }
 
 // A press released off its control is his cancel: nothing at all.
@@ -162,8 +181,9 @@ const startIn = async (box, at, opts = {}) => {
 
 // slk's commit after his key's last event and before its end is judged:
 // the key's end is judged first (the flush), so what slk's commit moves
-// is no act of his, and his next key holds. The page is kept busy while
-// the key and slk's data arrive, so both wait behind it.
+// is no act of his. His next key acts in the thread slk put there, and
+// the page says nothing. The page is kept busy while the key and slk's
+// data arrive, so both wait behind it.
 {
   await reset({ thread: true });
   await sel(`m-${P}`);
@@ -177,20 +197,26 @@ const startIn = async (box, at, opts = {}) => {
   await keys;
   await caughtUp();
   await sleep(500);
+  const before = await js("document.querySelector('#thread .msg.sel')?.id || ''");
   await page.key('j');
-  check('slk\'s commit right after his key, before its end is judged: the key\'s end comes first, and his next key holds', await held(), { held: await held() });
+  await sleep(150);
+  const got = { said: await said(), before, sel: await js("document.querySelector('#thread .msg.sel')?.id || ''"), root: await js("document.querySelector('#thread article.msg')?.id || ''"), at: await js('slk.keyboardAt()') };
+  check('slk\'s commit right after his key, before its end is judged: the key\'s end comes first, his next key moves the selection in the thread slk put there, and the page says nothing',
+    !got.said.length && got.root === `m-${OTHER}` && !!got.sel && got.sel !== got.before, got);
 }
 
-// Text with no key after his Esc in a box: the Esc put his keys in the
-// keyboard's column (keysIn); text that then comes into the box with no
-// key is admitted only where keysIn is (admitsText). From a mixed start
-// the box is not where keysIn went: it holds and sends nothing. From the
-// agreed start it is: the text and Enter write in the box.
-for (const [name, box, at, col, mixed] of [
-  ['the reply box, slk\'s keyboard column the channel', '#box', 'c-5.0', 'channel', true],
-  ['the message box, slk\'s keyboard column the thread', '#col-chan textarea', `m-${P}`, 'thread', true],
-  ['the reply box, slk\'s keyboard column the thread', '#box', `m-${P}`, 'thread', false],
-  ['the message box, slk\'s keyboard column the channel', '#col-chan textarea', 'c-5.0', 'channel', false],
+// Text with no key after his Esc in a box: the box keeps the cursor, the
+// text goes into it, and Enter writes from it, whichever column's
+// message was selected when the cursor came into the box. The first
+// cell's reply box is one slk pointed at another thread in the cell
+// above (and reset pointed back), with the cursor put in it by no act
+// of his: its first send is refused once and says so (the send guard,
+// page.js), and his second Enter writes.
+for (const [name, box, at, col, type, pointed] of [
+  ['the reply box, a channel message selected', '#box', 'c-5.0', 'thread', 'reply', true],
+  ['the message box, a thread message selected', '#col-chan textarea', `m-${P}`, 'channel', 'send'],
+  ['the reply box, a thread message selected', '#box', `m-${P}`, 'thread', 'reply'],
+  ['the message box, a channel message selected', '#col-chan textarea', 'c-5.0', 'channel', 'send'],
 ]) {
   await startIn(box, at);
   const start = await js(`[document.activeElement === document.querySelector(${JSON.stringify(box)}), slk.col?.id]`);
@@ -200,14 +226,20 @@ for (const [name, box, at, col, mixed] of [
   await page.key('Enter');
   await sleep(200);
   await caughtUp();
-  const got = { start, held: await held(), wrote: posts(n0, 'send', 'reply').map((p) => `${p.type} ${p.text}`) };
-  if (mixed) check(`his Esc in ${name}, then text with no key and Enter: it holds, and nothing is sent`, start[0] && start[1] === col && got.held && !got.wrote.length, got);
-  else check(`his Esc in ${name}, then text with no key and Enter: it writes in the box his keys are in, nothing held`, start[0] && start[1] === col && !got.held && got.wrote.length === 1, got);
-  await page.endHold();
+  const got = { start, said: await said(), first: posts(n0, 'send', 'reply').map((p) => `${p.type} ${p.text}`) };
+  const refused = got.said.some((w) => /^Not sent: this box now (replies|sends) to /.test(w));
+  if (refused) {
+    await page.key('Enter');
+    await sleep(200);
+    await caughtUp();
+  }
+  got.wrote = posts(n0, 'send', 'reply').map((p) => `${p.type} ${p.text}`);
+  check(`his Esc in ${name}, then text with no key and Enter: slk's keyboard column is the box's, and it writes once, from that box${pointed ? '; slk had pointed this box elsewhere since he last took it, so its first Enter sends nothing and says the box now replies to this thread, and his second Enter writes' : ', at the first Enter'}`,
+    start[0] && start[1] === col && refused === !!pointed && got.first.length === (pointed ? 0 : 1) && got.said.every((w) => /^Not sent: /.test(w)) && got.wrote.length === 1 && got.wrote[0] === `${type} on it`, got);
 }
 
-// A click on a thread message's text from the reply box while slk's
-// keyboard column is the channel selects the message he clicked: his next
+// A click on a thread message's text from the reply box (the cursor put
+// there with a channel message selected) selects the message he clicked: his next
 // Enter opens nothing of the channel's. He looks at the thread's first
 // messages before it: the reply he sent two cells up took the thread to
 // its end (box.js, send), where the message he clicks is above the view,
@@ -227,7 +259,7 @@ for (const [name, box, at, col, mixed] of [
   await page.key('Enter');
   await sleep(200);
   got.opened = posts(n0, 'open-thread').map((p) => `${p.channel}/${p.thread}/${p.message}`);
-  check('a click on a thread message\'s text from the reply box (slk\'s column the channel) selects that message, and Enter opens no channel message\'s thread',
+  check('a click on a thread message\'s text from the reply box (the cursor put there with a channel message selected) selects that message, and Enter opens no channel message\'s thread',
     got.aimed === target && got.selected === target && got.col === 'thread' && !got.held && got.opened.every((o) => o.includes(P)), { target, ...got });
 }
 
@@ -275,7 +307,6 @@ for (const at of [`m-${P}`, 'c-5.0']) {
 
 // write is his next write: i (unless a box has the cursor), text, Enter;
 // it answers where it went.
-const OTHER = '1796299000.000100';
 const write = async () => {
   const n0 = s.posts.length;
   if (!(await js("document.activeElement?.tagName === 'TEXTAREA'"))) await page.key('i');
@@ -288,12 +319,16 @@ const write = async () => {
 const banner = async () => ((await page.banner())?.text || '').replace(/\n/g, ' / ');
 
 // slk's data while his button is down on what is no control (a thread
-// message's text, the thread's title), from the reply box with slk's
-// keyboard column the channel, released 50 or 500 ms later. What it is
-// held on is where his act started, the reply box: the thread drawn again
-// holds nothing, and the release puts his keys in the thread he pressed;
-// another thread put there holds, the banner names that thread, and
-// after he ends it his write goes to it. Never to the channel.
+// message's text, the thread's title), from the reply box, released 50
+// or 500 ms later. The thread drawn again changes nothing: the release
+// puts his keys in the thread he pressed, and his write goes there. With
+// another thread put there the page says nothing of slk's move, and his
+// press is refused once where what he pressed moved ("The page moved.
+// Click again."). On the message's text the cursor stays in the reply
+// box, which slk turned to the other thread: his write there is kept
+// back once, the box saying where it would go (the send guard). On the
+// title the press took the cursor out of the box: his i opens the box
+// of the thread shown, and his write goes to it. Never to the channel.
 for (const [what, selector] of [["a thread message's text", `#thread [id="m-${P}"] .body p`], ["the thread's title", '#head .chan']]) {
   for (const [change, push] of [['the thread drawn again', () => s.push('thread', { by: '' })], ['another thread put there', otherThread]]) {
     for (const ms of [50, 500]) {
@@ -311,15 +346,23 @@ for (const [what, selector] of [["a thread message's text", `#thread [id="m-${P}
       await page.ended();
       await sleep(200);
       await caughtUp();
-      const got = { from, held: await held(), banner: await banner() };
-      if (got.held) await page.endHold();
+      const notice = (words) => words.filter((w) => !/^The page moved\./.test(w));
+      const got = { from, held: await held(), said: await said(), inBox: await js("document.activeElement === document.getElementById('box')") };
       got.wrote = await write();
+      got.saidAfter = await said();
+      got.note = await js("(() => { const n = slk.boxes.find((x) => x.area.id === 'box')?.note; return n && n.getClientRects().length ? n.textContent : ''; })()");
       if (change === 'the thread drawn again') {
-        check(`slk's data while his button is down on ${what} (the thread drawn again, released after ${ms} ms), from the reply box (slk's column the channel): nothing holds, and his write goes to the thread`,
-          from === 'channel' && !got.held && got.wrote.length === 1 && got.wrote[0] === `C1/${P}`, got);
+        check(`slk's data while his button is down on ${what} (the thread drawn again, released after ${ms} ms), from the reply box: the page says nothing, and his write goes to the thread`,
+          from === 'thread' && !got.held && !got.said.length && got.wrote.length === 1 && got.wrote[0] === `C1/${P}`, got);
+      } else if (got.inBox) {
+        check(`slk's data while his button is down on ${what} (another thread put there, released after ${ms} ms), from the reply box, the cursor still in it: the page says nothing of slk's move, and his write is not sent the first time: the box says where it would go`,
+          from === 'thread' && !notice(got.said).length && !got.wrote.length && /^Not sent: this box now replies to .+\. Press Enter again to send\.$/.test(got.note), got);
+        // His second Enter sends it, which empties the box for the cells after.
+        await page.key('Enter');
+        await sleep(250);
       } else {
-        check(`slk's data while his button is down on ${what} (another thread put there, released after ${ms} ms), from the reply box (slk's column the channel): it holds naming that thread, and his write goes to it`,
-          from === 'channel' && got.held && /different thread/.test(got.banner) && /Dario Whitlock/.test(got.banner) && got.wrote.length === 1 && got.wrote[0] === `C1/${OTHER}`, got);
+        check(`slk's data while his button is down on ${what} (another thread put there, released after ${ms} ms), from the reply box, the press having taken the cursor out of it: the page says nothing of slk's move, his i opens the box of the thread shown, and his write goes to that thread`,
+          from === 'thread' && !notice(got.said).length && !notice(got.saidAfter).length && !got.note && got.wrote.length === 1 && got.wrote[0] === `C1/${OTHER}`, got);
       }
       await page.endHold();
     }
@@ -465,8 +508,8 @@ for (const [box, at, col] of [['#box', 'c-5.0', 'thread'], ['#col-chan textarea'
   await page.key('Escape');
   await sleep(200);
   const got = { from, opened, after: await agreed(), held: await held() };
-  check('a layer opened from the reply box (slk\'s keyboard on the channel) that gives the cursor back to it when Esc closes it puts slk\'s keyboard in the thread',
-    from[0] === 'thread' && from[1] === 'channel' && opened.length > 0 && got.after[0] === 'thread' && got.after[1] === 'thread' && !got.held, got);
+  check('a layer opened from the reply box (the cursor put there with a channel message selected) that gives the cursor back to it when Esc closes it leaves slk\'s keyboard in the thread',
+    from[0] === 'thread' && from[1] === 'thread' && opened.length > 0 && got.after[0] === 'thread' && got.after[1] === 'thread' && !got.held, got);
   await page.endHold();
 }
 
@@ -491,13 +534,11 @@ for (const [box, at, col] of [['#box', 'c-5.0', 'thread'], ['#col-chan textarea'
   await page.endHold();
 }
 
-// In a column slk changed and he has not approved (he ended that hold in
-// the other column's box: "The page stops again when your keys go
-// there"), his first press holds, whatever it is on: a press on a
-// message's author opens no profile card and asks slk for nothing, and
-// the banner names the column and why it changed. Once he ends that hold,
-// the column is approved: the next press opens the card, and its Esc
-// holds nothing.
+// In a column slk changed while his keys were in the other column's box,
+// his first press acts, whatever it is on: a press on a message's author
+// opens that author's profile card, asked of slk for the conversation or
+// thread shown there now, the page says nothing, and its Esc closes the
+// card.
 for (const [box, at, what, change, col, name, target] of [
   ['#box', `m-${P}`, 'the channel to #launches', () => { state.conv = 'C2'; s.push('channel-head', 'channel', 'channel-box', 'view-apphome', 'view-drafts', 'view-activity', 'view-threads', { by: '' }); }, 'col-chan', /#launches/, 'C2/'],
   ['#col-chan textarea', 'c-5.0', 'the thread to another', otherThread, 'col-main', /Dario Whitlock/, `C1/${OTHER}`],
@@ -510,8 +551,7 @@ for (const [box, at, what, change, col, name, target] of [
   change();
   await caughtUp();
   await sleep(200);
-  const first = await banner();
-  await page.endHold();
+  const first = await said();
   const author = () => js(`(() => { const e = [...document.querySelectorAll('#${col} article.msg > .main > .who .name')].find((n) => { const r = n.getBoundingClientRect(); return r.height && r.top > 0 && r.bottom < innerHeight; }); if (!e) return null; const r = e.getBoundingClientRect(); return [Math.round(r.left + Math.min(r.width / 2, 20)), Math.round(r.top + r.height / 2)]; })()`);
   const open = () => js('slk.layers.filter((l) => l.open()).map((l) => l.name)');
   const profiles = (n0) => posts(n0, 'profile').map((q) => `${q.channel}/${q.thread || ''}`);
@@ -521,21 +561,16 @@ for (const [box, at, what, change, col, name, target] of [
     await page.mouse(r[0], r[1], true);
     await sleep(300);
     await caughtUp();
-    return { held: await held(), banner: await banner(), open: await open(), asked: profiles(n0) };
+    return { said: await said(), open: await open(), asked: profiles(n0) };
   };
-  // His first press in the column he has not approved holds at its start.
-  page.refusedPress('his first press in a column he has not approved holds at its start');
   const firstPress = await press();
-  await page.endHold();
-  const next = await press();
   await page.key('Escape');
   await sleep(250);
   await caughtUp();
-  next.afterEsc = { held: await held(), banner: await banner(), open: await open() };
-  check(`slk changes ${what} while his keys are in ${box === '#box' ? 'the reply box' : 'the message box'}, and he ends that hold: his first press on an author there holds, naming the column, and asks for no profile; after he ends it, the next opens the card, and its Esc holds nothing`,
-    /stops again/.test(first) && firstPress.held && name.test(firstPress.banner) && !/profile card/.test(firstPress.banner) && !firstPress.open.length && !firstPress.asked.length
-      && !next.held && next.open.includes('profile') && next.asked.length === 1 && next.asked[0] === target && !next.afterEsc.held && !next.afterEsc.open.length,
-    { first, firstPress, next });
+  firstPress.afterEsc = { said: await said(), open: await open() };
+  check(`slk changes ${what} while his keys are in ${box === '#box' ? 'the reply box' : 'the message box'}: the page says nothing, his first press on an author there opens the card, asked for what shows there now, and its Esc closes it`,
+    !first.length && !firstPress.said.length && firstPress.open.includes('profile') && firstPress.asked.length === 1 && firstPress.asked[0] === target && !firstPress.afterEsc.said.length && !firstPress.afterEsc.open.length,
+    { first, firstPress });
   await page.endHold();
 }
 await reset();
@@ -588,20 +623,17 @@ await reset();
     await page.endHold();
     const was = await keysIn();
     openForm();
-    await until(held, 800);
-    await page.endHold();
+    await until(() => js("slk.layers.some((l) => l.name === 'form' && l.open())"), 2000);
     await page.key('Escape');
     await sleep(300);
     await caughtUp();
-    const got = { held: await held(), banner: await banner(), open: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)'), inBox: await js(`document.activeElement === document.querySelector(${JSON.stringify(box)})`), keysIn: await keysIn(), was };
-    check(`a form slk opens over ${what}, nothing else changed: his Esc closes it and holds nothing, and the cursor is back in the box`,
-      !got.held && !got.open.length && got.inBox && got.keysIn === was, got);
-    await page.endHold();
+    const got = { said: await said(), open: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)'), inBox: await js(`document.activeElement === document.querySelector(${JSON.stringify(box)})`), keysIn: await keysIn(), was };
+    check(`a form slk opens over ${what}, nothing else changed: his Esc closes it, the page says nothing of slk moving, and the cursor is back in the box`,
+      !got.said.length && !got.open.length && got.inBox && got.keysIn === was, got);
   }
   // Gate 9 (b): slk closes the thread under the form it opened over his
-  // reply box and opens the same thread again. What he approved of the
-  // thread is not forgotten when slk closes it (page.js, choice.closed
-  // forgets layers only): his Esc on the form holds nothing.
+  // reply box and opens the same thread again: his Esc closes the form
+  // and the page says nothing of slk moving.
   {
     await reset({ thread: true });
     await sel(`m-${P}`);
@@ -610,22 +642,20 @@ await reset();
     await page.endHold();
     const was = await keysIn();
     openForm();
-    await until(held, 800);
+    await until(() => js("slk.layers.some((l) => l.name === 'form' && l.open())"), 2000);
     state.thread = false;
     s.push('head', 'thread', 'box');
     await caughtUp();
     state.thread = true;
     s.push('head', 'thread', 'box');
     await caughtUp();
-    for (let i = 0; i < 2 && (await held()); i++) await page.endHold();
     await page.click('.form-shade textarea').catch(() => {});
     await page.key('Escape');
     await sleep(300);
     await caughtUp();
-    const got = { held: await held(), banner: await banner(), open: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)'), keysIn: await keysIn(), was };
-    check('slk closes the thread under a form it opened over his reply box and opens the same thread again: his Esc closes the form and holds nothing',
-      !got.held && !got.open.length && got.keysIn === was, got);
-    await page.endHold();
+    const got = { said: await said(), open: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)'), keysIn: await keysIn(), was };
+    check('slk closes the thread under a form it opened over his reply box and opens the same thread again: his Esc closes the form, and the page says nothing of slk moving',
+      !got.said.length && !got.open.length && got.keysIn === was, got);
   }
   state.answer = answer;
 }

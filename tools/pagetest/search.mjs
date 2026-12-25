@@ -529,15 +529,17 @@ if (cursorAt === 'outside the columns') {
   check("... and his next key is the search view's: the cursor is back in the field, and ↓ moved to the next result", s.focused && s.at === 's-1' && !(await held()), { focused: s.focused, at: s.at, held: await held() });
   await tab.endHold();
 }
-// The hold still stops a key after a real move: slk closes the thread on
-// its own under the same search, and the same Shift+Tab holds.
+// After a real move the same: slk closes the thread on its own under the
+// same search, and the same Shift+Tab takes the cursor out of the field,
+// the page saying nothing.
 if (!(await S()).focused) await tab.click('#col-chan .search-head input');
 state.open = false;
 slk.push('head', 'thread', 'box');
 await settle();
 await key('Tab', { shift: true });
 await settle();
-check('after slk moved on its own the same Shift+Tab holds, saying so, and the cursor goes to the banner', (await held()).startsWith('Keys held · slk moved on its own.') && (await js(`!!document.activeElement.closest('#held')`)), { held: await held() });
+s = await S();
+check('after slk moved on its own the same Shift+Tab takes the cursor out of the field, and the page says nothing of slk moving', s.open && !s.focused && !(await held()) && !(await js("/Keys held|on its own/.test(document.body.innerText)")), { focused: s.focused, held: await held() });
 await tab.endHold();
 await key('Escape');
 Object.assign(state, { none: false, open: true });

@@ -1054,9 +1054,8 @@
   // The sidebar's keys, ahead of the page's while the keyboard is here.
   // The messages keep none of theirs: h and l (the columns), ?, n (New
   // thread), Tab and the Ctrl keys go on to the page.
-  const toPage = ['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.newThread];
+  const toPage = ['?', ',', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.newThread];
   let chord = false;
-  slk.chordDrops.push(() => (chord = false));
   document.addEventListener('keydown', (e) => {
     if (!inSide || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey || e.ctrlKey || inField() || slk.top()) {
       chord = false;

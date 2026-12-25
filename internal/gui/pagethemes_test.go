@@ -208,15 +208,11 @@ func TestThemesRouteReadsTheFolderEachTime(t *testing.T) {
 		"tags.json": `{"name": "<img src=x onerror=alert(1)>", "appearance": "dark", "colors": {"canvas": "#000000"}}`,
 	})
 	t.Setenv(ThemesEnv, dir)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir()) // slk's own folder: none
 	_, srv := serveTest(t, nil)
-	type answer struct {
-		Names   []string
-		Themes  []PageTheme
-		Skipped []SkippedTheme
-	}
-	read := func() (answer, string) {
+	read := func() (ThemesAnswer, string) {
 		resp, body := get(t, srv.URL()+"themes")
-		var a answer
+		var a ThemesAnswer
 		if resp.StatusCode != 200 || json.Unmarshal([]byte(body), &a) != nil {
 			t.Fatalf("%d %s", resp.StatusCode, body)
 		}
@@ -240,35 +236,302 @@ func TestThemesRouteReadsTheFolderEachTime(t *testing.T) {
 	}
 }
 
-// ThemesDir is ThemesEnv, else page-themes in slk's config folder.
-func TestThemesDir(t *testing.T) {
+// slk's own folder is page-themes in its config folder; ThemesEnv names a
+// second one, unless it names the same.
+func TestThemeFolders(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", "/cfg")
+	own := filepath.Join("/cfg", "slk", "page-themes")
 	t.Setenv(ThemesEnv, "/srv/themes")
-	if got := ThemesDir(); got != "/srv/themes" {
-		t.Errorf("with %s: %q", ThemesEnv, got)
+	if got, folder := OwnThemesDir(), FolderThemesDir(); got != own || folder != "/srv/themes" {
+		t.Errorf("with %s: own %q, folder %q", ThemesEnv, got, folder)
+	}
+	t.Setenv(ThemesEnv, own+"/")
+	if got := FolderThemesDir(); got != "" {
+		t.Errorf("%s naming slk's own folder is a second folder: %q", ThemesEnv, got)
 	}
 	t.Setenv(ThemesEnv, "")
-	t.Setenv("XDG_CONFIG_HOME", "/cfg")
-	if got := ThemesDir(); got != filepath.Join("/cfg", "slk", "page-themes") {
-		t.Errorf("with XDG_CONFIG_HOME: %q", got)
+	if got := FolderThemesDir(); got != "" {
+		t.Errorf("with no %s: folder %q", ThemesEnv, got)
 	}
 	t.Setenv("XDG_CONFIG_HOME", "")
 	t.Setenv("HOME", "/home/reader")
-	if got := ThemesDir(); got != filepath.Join("/home/reader", ".config", "slk", "page-themes") {
+	if got := OwnThemesDir(); got != filepath.Join("/home/reader", ".config", "slk", "page-themes") {
 		t.Errorf("with HOME: %q", got)
 	}
 }
 
+// themeFolders makes slk's own folder and ThemesEnv's, each holding
+// its files, and returns both.
+func themeFolders(t *testing.T, own, folder map[string]string) (ownDir, folderDir string) {
+	t.Helper()
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	ownDir = filepath.Join(cfg, "slk", "page-themes")
+	if own != nil {
+		if err := os.MkdirAll(ownDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for name, body := range own {
+			if err := os.WriteFile(filepath.Join(ownDir, name), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	folderDir = writeThemes(t, folder)
+	t.Setenv(ThemesEnv, folderDir)
+	return ownDir, folderDir
+}
+
+const (
+	darkTheme  = `{"name": "Night", "appearance": "dark", "colors": {"canvas": "#101820", "text": "#e6edf3"}}`
+	lightTheme = `{"name": "Paper", "appearance": "light", "canvas": "#fafaf7", "accent": "#2255cc"}`
+)
+
+func themeIDs(themes []PageTheme) string {
+	ids := []string{}
+	for _, t := range themes {
+		ids = append(ids, t.ID+":"+t.Origin)
+	}
+	return strings.Join(ids, " ")
+}
+
+// Both folders are read, in the order of the themes' ids, each theme
+// saying where its file is. A file in slk's own folder is shown instead
+// of one of the same name in the other, and says so.
+func TestPageThemesReadsBothFolders(t *testing.T) {
+	own, folder := themeFolders(t,
+		map[string]string{"night.json": darkTheme, "zest.json": lightTheme, "bad.json": "{"},
+		map[string]string{"night.json": strings.Replace(darkTheme, "Night", "Folder Night", 1), "aurora.json": darkTheme, "worse.json": "["})
+	themes, skipped := PageThemes()
+	if got := themeIDs(themes); got != "aurora:folder night:slk zest:slk" {
+		t.Fatalf("themes: %s", got)
+	}
+	night := themes[1]
+	if night.Name != "Night" || !night.Over || night.Path != filepath.Join(own, "night.json") {
+		t.Errorf("the theme in both folders: %+v; want slk's own, marked as over the other", night)
+	}
+	if themes[0].Over || themes[2].Over || themes[0].Path != filepath.Join(folder, "aurora.json") {
+		t.Errorf("the others: %+v %+v", themes[0], themes[2])
+	}
+	want := []SkippedTheme{
+		{File: "bad.json", Why: "Its JSON does not parse.", Origin: ThemeInSlk, Path: filepath.Join(own, "bad.json")},
+		{File: "worse.json", Why: "Its JSON does not parse.", Origin: ThemeInFolder, Path: filepath.Join(folder, "worse.json")},
+	}
+	if len(skipped) != 2 || skipped[0] != want[0] || skipped[1] != want[1] {
+		t.Errorf("skipped %+v, want %+v", skipped, want)
+	}
+	if got := strings.Join(PageThemeIDs(), " "); got != "default t3-chat grove ocean ember iris aurora night zest" {
+		t.Errorf("what the theme setting may be: %s", got)
+	}
+}
+
+// The limit of 32 files counts both folders together: slk's own are
+// read first, and the rest are counted in one line.
+func TestPageThemesLimitCountsBothFolders(t *testing.T) {
+	own, folder := map[string]string{}, map[string]string{}
+	for i := range 20 {
+		own[fmt.Sprintf("own-%02d.json", i)] = darkTheme
+		folder[fmt.Sprintf("folder-%02d.json", i)] = darkTheme
+	}
+	themeFolders(t, own, folder)
+	themes, skipped := PageThemes()
+	if len(themes) != maxThemeFiles || len(skipped) != 1 || skipped[0].File != "" || skipped[0].Why != "8 more theme files are not read: slk reads the first 32." {
+		t.Fatalf("%d themes, skipped %+v", len(themes), skipped)
+	}
+	fromOwn := 0
+	for _, th := range themes {
+		if th.Origin == ThemeInSlk {
+			fromOwn++
+		}
+	}
+	if fromOwn != 20 {
+		t.Errorf("%d of slk's own 20 were read", fromOwn)
+	}
+	// Add is refused at the limit, with its own reason, and writes
+	// nothing.
+	if _, why := AddTheme("one-more.json", []byte(darkTheme)); why != "slk reads 32 theme files and the folders hold 40. Remove one first." {
+		t.Errorf("Add at the limit: %q", why)
+	}
+}
+
+// Add saves a file slk would load into slk's own folder, also when
+// ThemesEnv names another, and the theme then loads from there.
+func TestAddThemeSavesIntoSlksOwnFolder(t *testing.T) {
+	own, folder := themeFolders(t, nil, map[string]string{"aurora.json": darkTheme})
+	theme, why := AddTheme("paper.json", []byte(lightTheme))
+	if why != "" || theme.ID != "paper" || theme.Name != "Paper" || theme.Origin != ThemeInSlk || theme.Path != filepath.Join(own, "paper.json") {
+		t.Fatalf("Add: %+v, %q", theme, why)
+	}
+	if got, err := os.ReadFile(filepath.Join(own, "paper.json")); err != nil || string(got) != lightTheme {
+		t.Errorf("the saved file: %q %v; want the file as it was given", got, err)
+	}
+	if entries, _ := os.ReadDir(folder); len(entries) != 1 {
+		t.Errorf("Add wrote into %s's folder: %v", ThemesEnv, entries)
+	}
+	themes, skipped := PageThemes()
+	if got := themeIDs(themes); got != "aurora:folder paper:slk" || len(skipped) != 0 {
+		t.Errorf("after Add: %s, skipped %+v", got, skipped)
+	}
+}
+
+// Add refuses what a file in the folder would be skipped for, and a
+// name any theme has already, naming it; nothing is written and nothing
+// is written over.
+func TestAddThemeRefusals(t *testing.T) {
+	own, _ := themeFolders(t,
+		map[string]string{"night.json": darkTheme, "bad.json": "{"},
+		map[string]string{"aurora.json": strings.Replace(darkTheme, "Night", "Aurora", 1)})
+	before, _ := os.ReadDir(own)
+	for _, c := range []struct{ name, file, text, why string }{
+		{"a broken file", "new.json", "{", "Its JSON does not parse."},
+		{"a file with no colours", "new.json", `{"name": "N", "appearance": "dark"}`, `It has no colours: it needs both "canvas" and "accent", or a "colors" field.`},
+		{"a name that is no id", "My Theme.json", darkTheme, "Its file name must be lowercase letters, digits and dashes, at most 48, then .json."},
+		{"a built-in's id", "grove.json", darkTheme, "Its file name is one slk and T3 Code keep for their own themes."},
+		{"the id of the page's own colours", "default.json", darkTheme, "Its file name is one slk and T3 Code keep for their own themes."},
+		{"no .json", "night.txt", darkTheme, "Add takes one theme file whose name ends in .json."},
+		{"a path", "../night.json", darkTheme, "Add takes one theme file whose name ends in .json."},
+		{"a path inside", "sub/new.json", darkTheme, "Add takes one theme file whose name ends in .json."},
+		{"a theme slk's own folder has", "night.json", lightTheme, "slk already has a theme from a file named night.json (Night). Remove it first, or rename this file."},
+		{"a theme the other folder has", "aurora.json", lightTheme, "slk already has a theme from a file named aurora.json (Aurora). Remove it first, or rename this file."},
+		{"a broken file's name", "bad.json", lightTheme, "The themes folder already holds a file named bad.json, which does not load. Remove it first, or rename this file."},
+		{"a file over the size", "big.json", darkTheme + strings.Repeat(" ", maxThemeBytes), fmt.Sprintf("It is over %d KB.", maxThemeBytes/1000)},
+	} {
+		if _, why := AddTheme(c.file, []byte(c.text)); why != c.why {
+			t.Errorf("%s: %q, want %q", c.name, why, c.why)
+		}
+	}
+	after, _ := os.ReadDir(own)
+	if len(after) != len(before) {
+		t.Errorf("the refused files left %v in slk's folder; it held %v", after, before)
+	}
+	if got, _ := os.ReadFile(filepath.Join(own, "night.json")); string(got) != darkTheme {
+		t.Errorf("night.json was written over: %q", got)
+	}
+}
+
+// Add writes over nothing (O_EXCL). An empty file is no theme and no
+// mistake, so no list names it: Add of its name is refused, saying what
+// is there and where, and the file stays as it was.
+func TestAddThemeWritesOverNoFile(t *testing.T) {
+	own, _ := themeFolders(t, map[string]string{"night.json": ""}, nil)
+	path := filepath.Join(own, "night.json")
+	_, why := AddTheme("night.json", []byte(darkTheme))
+	if want := "slk's themes folder already holds an empty file named night.json: " + path + ". Delete it, or rename this file."; why != want {
+		t.Errorf("Add over an empty file: %q, want %q", why, want)
+	}
+	if got, err := os.ReadFile(path); err != nil || len(got) != 0 {
+		t.Errorf("the empty file was written over: %q (%v)", got, err)
+	}
+}
+
+// Remove deletes a file of slk's own folder, a theme or one that does
+// not load, and nothing anywhere else: no path, no file of the other
+// folder, no folder.
+func TestRemoveThemeDeletesOnlyInSlksOwnFolder(t *testing.T) {
+	own, folder := themeFolders(t,
+		map[string]string{"night.json": darkTheme, "Broken File.json": "{", "notes.txt": "keep"},
+		map[string]string{"aurora.json": darkTheme})
+	outside := filepath.Join(filepath.Dir(own), "outside.json")
+	if err := os.WriteFile(outside, []byte(darkTheme), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(own, "dir.json"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"", "aurora.json", "../outside.json", outside, filepath.Join(folder, "aurora.json"), "notes.txt", "dir.json", "gone.json", ".", "..", "night.json/", "night.json\x00"} {
+		if why := RemoveTheme(name); why == "" {
+			t.Errorf("Remove(%q) deleted something", name)
+		}
+	}
+	for _, kept := range []string{outside, filepath.Join(folder, "aurora.json"), filepath.Join(own, "notes.txt"), filepath.Join(own, "dir.json"), filepath.Join(own, "night.json")} {
+		if _, err := os.Lstat(kept); err != nil {
+			t.Errorf("%s is gone", kept)
+		}
+	}
+	for _, name := range []string{"night.json", "Broken File.json"} {
+		if why := RemoveTheme(name); why != "" {
+			t.Errorf("Remove(%q): %q", name, why)
+		}
+		if _, err := os.Lstat(filepath.Join(own, name)); !os.IsNotExist(err) {
+			t.Errorf("%s is still there", name)
+		}
+	}
+	// What is left: the other folder's theme, and the folder named like
+	// a theme file, which Remove does not delete.
+	if themes, skipped := PageThemes(); themeIDs(themes) != "aurora:folder" || len(skipped) != 1 || skipped[0].File != "dir.json" {
+		t.Errorf("after the removals: %s, skipped %+v", themeIDs(themes), skipped)
+	}
+}
+
+// A link in slk's own folder is deleted as the link it is, and what it
+// points at stays.
+func TestRemoveThemeDeletesALinkNotItsTarget(t *testing.T) {
+	own, _ := themeFolders(t, map[string]string{}, nil)
+	target := filepath.Join(t.TempDir(), "elsewhere.json")
+	if err := os.WriteFile(target, []byte(darkTheme), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, filepath.Join(own, "linked.json")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	if why := RemoveTheme("linked.json"); why != "" {
+		t.Fatalf("Remove: %q", why)
+	}
+	if _, err := os.Lstat(target); err != nil {
+		t.Errorf("the link's target is gone: %v", err)
+	}
+}
+
+// The built-in themes with colours of their own: T3 Code's five, each
+// with every variable in both appearances, every colour one a theme
+// file could give, under ids no theme file may take.
+func TestBuiltinThemes(t *testing.T) {
+	themes := BuiltinThemes()
+	ids := []string{}
+	for _, th := range themes {
+		ids = append(ids, th.ID)
+		if !reservedThemeIDs[th.ID] {
+			t.Errorf("%s: a theme file may take this id", th.ID)
+		}
+		for mode, vars := range map[string]map[string]string{"light": th.Light, "dark": th.Dark} {
+			if len(vars) != len(themeVars) {
+				t.Errorf("%s %s sets %d of the page's %d variables", th.ID, mode, len(vars), len(themeVars))
+			}
+		}
+	}
+	if got := strings.Join(ids, " "); got != "t3-chat grove ocean ember iris" {
+		t.Errorf("built-in themes: %s", got)
+	}
+	for _, p := range builtinPalettes {
+		for mode, roles := range map[string]map[string]string{"light": p.light, "dark": p.dark} {
+			for role, colour := range roles {
+				if !t3Roles[role] || !colourPattern.MatchString(colour) {
+					t.Errorf("%s %s %s = %q: not a role and a colour a theme file may give", p.id, mode, role, colour)
+				}
+			}
+		}
+	}
+}
+
 // The answer GET themes gives for the invented theme files the page's
-// check serves (tools/pagetest/themes.mjs).
+// checks serve (tools/pagetest/themes.mjs, settings.mjs), as from a
+// reader's own folder.
 //
 //	tools/go.sh test ./internal/gui -run TestThemesFixture -args -write-fixtures
 func TestThemesFixture(t *testing.T) {
+	const saved = "/home/reader/.config/slk/page-themes"
 	themes, skipped := ReadThemes(filepath.Join("..", "..", "tools", "pagetest", "fixture", "themes", "files"))
+	for i := range themes {
+		themes[i].Path = saved + "/" + filepath.Base(themes[i].Path)
+	}
+	for i := range skipped {
+		skipped[i].Path = saved + "/" + filepath.Base(skipped[i].Path)
+	}
 	names := make([]string, len(themeVars))
 	for i, v := range themeVars {
 		names[i] = v.name
 	}
-	body, err := json.MarshalIndent(map[string]any{"names": names, "themes": themes, "skipped": skipped}, "", "  ")
+	body, err := json.MarshalIndent(ThemesAnswer{Names: names, Builtin: BuiltinThemes(), Themes: themes, Skipped: skipped, Saved: saved, Limit: maxThemeFiles, MaxFileKB: maxThemeBytes / 1000}, "", "  ")
 	if err != nil {
 		t.Fatal(err)
 	}

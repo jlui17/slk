@@ -41,6 +41,7 @@
 //                          under a message is marked, '' in the key line;
 //                          text is words, or a list of words and key
 //                          caps (slk.keyCap)
+//   slk.saying(text)       whether the key line shows text now
 //   slk.untoast(text)      takes text off the key line if it still
 //                          shows: what it says is no longer so (a form
 //                          it names closed); with no text, whatever
@@ -288,6 +289,7 @@
     for (const t of fresh) card(t.text, shows, 'slk') || line(t.text, '', true);
   });
   slk.toast = toast;
+  slk.saying = (text) => !el.hidden && el.title === text;
   slk.untoast = (text) => {
     if (text === undefined) next = '';
     if (el.hidden || (text !== undefined && el.title !== text)) return;

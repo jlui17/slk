@@ -227,9 +227,18 @@ state.ts = '1.0';
 push('head', 'thread', 'box');
 await sleep(300);
 check('back in the first thread, its text is there', (await boxState()).value === 'half a thought', await boxState());
-// slk moved the box under his typing: the keys hold until he goes on.
-check('... and slk moving the box he typed in holds his keys', await js('slk.holding()'), await js('slk.holding()'));
-await tab.endHold();
+// slk pointed the box at another thread and back under his typing: the
+// page says nothing of slk moving and holds no key. The box's first send
+// is refused once and says so (the send guard, page.js), and his words
+// stay in it.
+{
+  const from = posts.length;
+  await tab.key('Enter');
+  await sleep(300);
+  const got = { said: await js("document.body.innerText.match(/Keys held|on its own/g) || []"), sent: sends(from).map((p) => p.type), box: await boxState() };
+  check('... and slk having pointed the box he typed in elsewhere, the page says nothing of slk moving; his Enter sends nothing once, the line over the box says the box now replies to this thread, and his words stay in it',
+    !got.said.length && !got.sent.length && got.box.value === 'half a thought' && /^Not sent: this box now replies to .*Press Enter again to send\.$/.test(got.box.note), got);
+}
 
 // ---------- a reload ----------
 mark = posts.length;

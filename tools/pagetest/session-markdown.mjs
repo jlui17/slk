@@ -232,12 +232,12 @@ check('once still, a click on the link opens it in a new tab, and slk is sent no
 
 // ---------- a theme file ----------
 await show('markdown');
-let theme = '';
-for (let i = 0; i < 6 && theme !== 'harbor-night'; i++) {
-  await page.key('y', { ctrl: true });
-  await sleep(150);
-  theme = await js("document.cookie.split('; ').find((c) => c.startsWith('slk.page.theme='))?.slice(15) || ''");
-}
+// The theme is a setting slk keeps (lib.mjs, the stub's settings), which
+// the page reads again when it is told to.
+s.settings['page.theme'] = 'harbor-night';
+await js('slk.settings.refresh()');
+await sleep(150);
+const theme = await js('document.documentElement.dataset.themeId');
 const ink = await js(`(() => { const k = document.querySelector('#session .md-code .hl-k'); const i = document.createElement('i'); i.style.color = 'var(--blue)'; document.body.append(i); const blue = getComputedStyle(i).color; i.remove(); return [getComputedStyle(k).color, blue]; })()`);
 check('in a theme file, the code\'s keyword takes the theme\'s accent', theme === 'harbor-night' && ink[0] === ink[1] && ink[0] !== md.goInk[0], { theme, ink, before: md.goInk[0] });
 await js(`(() => { const t = document.querySelector('#session .sp-scroll'); t.scrollTop = 0; return true; })()`);

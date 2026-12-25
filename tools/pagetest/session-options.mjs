@@ -430,12 +430,11 @@ const shown = js("new Promise((ok) => { const t0 = performance.now(); const tick
 state.session = moved;
 s.push('session');
 const redrawn = await shown;
-const held = await js('!!slk.holding()');
 await page.key('Enter', { unseen: true });
 await sleep(150);
-check('slk drawing the same part again keeps the menu\'s items; drawing it with the choice moved makes the keyboard\'s item new (the page holds the keys: "slk moved on its own"), and Enter then chooses nothing',
-  kept && same && redrawn && held && !posts(from).length, { kept, same, redrawn, held, sent: posts(from) });
-await page.endHold();
+const notice = await js("document.body.innerText.match(/Keys held|slk moved|on its own|Go on/g) || []");
+check('slk drawing the same part again keeps the menu\'s items; drawing it with the choice moved makes the keyboard\'s item new, the page says nothing of slk moving, and an Enter that comes before he could have seen the new item chooses nothing',
+  kept && same && redrawn && !notice.length && !posts(from).length, { kept, same, redrawn, notice, sent: posts(from) });
 await page.key('Escape');
 await afterMenu();
 state.session = null;
@@ -1258,9 +1257,11 @@ check('X typed right after a model\'s choice stops nothing and leaves the picker
   !fastX.length && openAfterX && !closedX.length && slowX.length === 1, { fastX, openAfterX, closedX, slowX });
 
 // ---------- A key meant for the panel after it went ----------
-// slk draws no session for the thread with the keys in the panel: m, e,
-// p and w then post nothing (e would settle the thread, w snooze it),
-// and the keys hold, saying slk moved.
+// slk draws no session for the thread with the keys in the panel: the
+// page says nothing of it, and m, e, p, w and W then do what each does
+// in the thread, where the keyboard is: e settles the thread (its toast
+// offers Undo), the others send nothing (m asks for a mark's letter, w
+// opens the snooze menu).
 for (const k of ['m', 'e', 'p', 'w', 'W']) {
   await show('following');
   await intoPanel();
@@ -1270,9 +1271,11 @@ for (const k of ['m', 'e', 'p', 'w', 'W']) {
   from = s.posts.length;
   await page.key(k, { unseen: true });
   await sleep(250);
-  const gone = { sent: s.posts.slice(from).map((p) => p.type), held: await js('slk.holding()') };
-  check(`${k} meant for the panel after slk took it away posts nothing, and the keys hold`, !gone.sent.length && gone.held, gone);
-  await page.endHold();
+  const gone = { sent: s.posts.slice(from).map((p) => p.type), notice: await js("document.body.innerText.match(/Keys held|slk moved|on its own|Go on/g) || []"), top: await js("slk.top()?.name || ''") };
+  console.log(`INFO ${k} after slk took the panel away: ${JSON.stringify(gone)}`);
+  check(`${k} meant for the panel after slk took it away: nothing is said of it, and it does what ${k} does in the thread (${k === 'e' ? 'it settles the thread' : 'it sends nothing'})`, !gone.notice.length && JSON.stringify(gone.sent) === JSON.stringify(k === 'e' ? ['settle-thread'] : []), gone);
+  await page.key('Escape');
+  await sleep(100);
   state.session = null;
 }
 

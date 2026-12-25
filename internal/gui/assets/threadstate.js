@@ -334,7 +334,7 @@
     snoozeCtl?.setAttribute('aria-expanded', String(!!menuFor && snoozeCtl.closest('.ts-controls').dataset.for === menuFor));
     // One Esc in the key line: where what has the keys names an Esc of
     // its own (a message box, the Claude Code panel), a press runs that.
-    escHint.hidden = !toSidebar() || !!slk.top() || !!slk.holding?.() || currentHints().some((h) => h.keys.includes('Esc'));
+    escHint.hidden = !toSidebar() || !!slk.top() || currentHints().some((h) => h.keys.includes('Esc'));
     return keyline.call(this);
   };
 })();

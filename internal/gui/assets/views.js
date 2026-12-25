@@ -340,7 +340,6 @@
 
   // The view's keys, ahead of the page's while the keyboard is here.
   let chord = false;
-  slk.chordDrops.push(() => (chord = false));
   document.addEventListener('keydown', (e) => {
     if (e.isComposing || e.metaKey || e.altKey || e.ctrlKey || inField() || slk.top()) return;
     if (!here() || e.defaultPrevented) {

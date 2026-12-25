@@ -6,7 +6,7 @@
 // (u), which sends the undo of that notice's move; it takes no Tab stop
 // and never the cursor; it goes after 5 s, held while the pointer is on
 // it, at once by its close button. The page's still rule (page.js)
-// treats it as it treats the hold's banner: a press on it reaches
+// treats it as a thing drawn over the page: a press on it reaches
 // nothing under it, its Undo is refused for the still time after it
 // appears or after another notice takes its place, and what it covered
 // counts as just uncovered when it goes. It hides none of the controls

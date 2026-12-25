@@ -1,10 +1,13 @@
-// Where the reader chose, raced (page.js, "The keys go where the reader
-// chose"): slk's change and his input close together, each way the two
-// attacks on the design found for a key or a file of his to land where he
-// did not choose. Each sequence ends where his next key, his text or his
-// file would act, and nothing of his reaches what slk changed. Real keys,
-// presses and IME over the DevTools protocol. Invented content.
-import { check, page, reset, caughtUp, line, reload, slkLook } from './holdwalk/table.mjs';
+// slk's change and his input close together (page.js, "Keys go where the
+// reader chose, and follow slk without a word"): each way found for a key
+// or a file of his to land where he did not choose. The page says nothing
+// of slk's move and holds no key. Each sequence says where his next key,
+// his text or his file acts: a send from a box slk pointed elsewhere is
+// refused once at the box (the one send guard); a box he opens himself
+// with i after slk's change sends where it says; a form he did not ask
+// for after he went on waits for Ctrl+O. Real keys, presses and IME over
+// the DevTools protocol. Invented content.
+import { check, page, reset, caughtUp, line, said, reload, slkLook } from './holdwalk/table.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,6 +16,11 @@ import { done, sleep, fixture, windowAway } from './lib.mjs';
 
 const held = () => js('slk.holding()');
 const sent = () => js('sent.slice()');
+// What reached slk as a send or a reply since n: its type, where, and
+// its text. (The page-side record above also counts one the page itself
+// kept back.)
+const sends = (n) => s.posts.slice(n).filter((p) => p.type === 'send' || p.type === 'reply').map((p) => `${p.type} ${p.channel}/${p.thread || ''} ${JSON.stringify(p.text ?? '')}`);
+const replyNote = () => js("(() => { const n = slk.boxes.find((x) => x.area.id === 'box')?.note; return n && n.getClientRects().length ? n.textContent : ''; })()");
 const boxText = () => js("document.getElementById('box').value");
 const chanBox = '#col-chan textarea';
 // slkMoves has slk show another thread in the thread column, on its own.
@@ -25,8 +33,10 @@ async function slkMoves() {
 // ---------- He leaves the window and comes back ----------
 // He types in the thread's box and goes to another window; slk shows
 // another thread; he comes back (a real window focus) and types on, then
-// Enter. Coming back is no act: the keys hold, nothing is sent, and his
-// words do not go into the other thread's box.
+// Enter. Coming back is no act, and the page says nothing: what he typed
+// before stays with the thread it was for, what he types on is in the box
+// slk pointed at the other thread, and his Enter is not sent the first
+// time: the box says where it would go, and keeps it.
 {
   await reset();
   await js("window.focusSeen = []; addEventListener('focus', (e) => focusSeen.push(e.isTrusted)); addEventListener('blur', (e) => focusSeen.push(e.isTrusted)); addEventListener('focusin', (e) => focusSeen.push('in ' + e.isTrusted))");
@@ -34,19 +44,19 @@ async function slkMoves() {
   await page.type("Thanks, I'll");
   // Another tab in front while slk moves (lib's windowAway).
   await windowAway(page, js, slkMoves);
-  // The browser tries to give the cursor back to the box he left; the
-  // hold made the box inert, so it cannot take it.
+  // The browser gives the cursor back to the box he left: no act of his.
   const { result } = await page.cdp('Runtime.evaluate', { expression: "document.getElementById('box')" });
   const refocus = await page.cdp('DOM.focus', { objectId: result.objectId }).then(() => 'focused', (e) => e.message);
   await sleep(150);
-  const n0 = (await sent()).length;
+  const n0 = s.posts.length;
+  const before = await said();
   await page.type(' look today');
   await page.key('Enter');
   await sleep(150);
-  const got = { held: await held(), sent: (await sent()).slice(n0), box: await boxText(), refocus, focus: await js('window.focusSeen') };
+  const got = { before, sent: sends(n0), box: await boxText(), note: await replyNote(), refocus, focus: await js('window.focusSeen') };
   console.log('INFO window focus events (isTrusted)', JSON.stringify(got.focus));
-  check('he types, goes to another window, slk shows another thread, he comes back and types on and presses Enter: the keys hold, nothing is sent, and the other thread\'s box gets none of it',
-    got.held && !got.sent.length && !got.box.includes('look today'), got);
+  check('he types, goes to another window, slk shows another thread, he comes back and types on and presses Enter: the page says nothing until he sends; his Enter is not sent, the box says where it would go, and keeps what he typed on, without what he typed for the first thread',
+    !got.before.length && !got.sent.length && /^Not sent: this box now replies to .+\. Press Enter again to send\.$/.test(got.note) && got.box.includes('look today') && !got.box.includes('Thanks'), got);
   await page.endHold();
 }
 
@@ -73,12 +83,13 @@ async function slkMoves() {
   await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'i', code: 'KeyI', windowsVirtualKeyCode: 73 });
   await sleep(250);
   const at = await js("document.activeElement.id || document.activeElement.className");
+  const inChan = await js(`(() => { const b = document.querySelector('${chanBox}'); const r = b.getBoundingClientRect(); return { cursor: document.activeElement === b, onScreen: r.width > 0 && r.height > 0 && r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight }; })()`);
   await page.type('on my way');
   await page.key('Enter');
   await sleep(150);
-  const got = { at, held: await held(), sent: (await sent()).slice(n0), thread: await boxText(), chan: await js(`document.querySelector('${chanBox}').value`) };
-  check('i on a message of the conversation, and the window narrows while the key is down so the thread takes its place: his text and Enter send nothing to the thread',
-    !got.sent.includes('send') && !got.sent.includes('reply') && !got.thread.includes('on my way'), got);
+  const got = { at, said: await said(), sent: (await sent()).slice(n0), thread: await boxText(), chan: await js(`document.querySelector('${chanBox}').value`) };
+  check('i on a message of the conversation, and the window narrows while the key is down so the thread takes its place: the page says nothing of it, and his text and Enter send nothing to the thread',
+    !got.said.length && !got.sent.includes('send') && !got.sent.includes('reply') && !got.thread.includes('on my way'), got);
   await page.endHold();
   await reset({ w: 1100 });
   await reset({ w: 1440 });
@@ -87,30 +98,12 @@ async function slkMoves() {
   await recordSent();
 }
 
-// ---------- A composition while held ----------
-// The browser does not let a page cancel an IME's text. While the keys
-// hold, the box has no cursor, so the composition has nowhere to go.
-{
-  await reset();
-  await page.click('#box');
-  await page.type('half');
-  await slkMoves();
-  await until(held, 3000);
-  const n0 = (await sent()).length;
-  await page.cdp('Input.imeSetComposition', { text: '日本', selectionStart: 2, selectionEnd: 2 });
-  await page.cdp('Input.insertText', { text: '日本' });
-  await sleep(150);
-  const during = { held: await held(), box: await boxText() };
-  await page.endHold();
-  const got = { during, after: await boxText(), sent: (await sent()).slice(n0) };
-  check('a composition while the keys hold (the IME\'s text, which no page can cancel) lands in no box, and sends nothing',
-    during.held && !during.box.includes('日本') && !got.after.includes('日本') && !got.sent.length, got);
-}
-
 // ---------- His own thread, then slk closes it ----------
 // Enter on a message opens its thread and slk shows it; then slk closes
-// it with nothing of his between. His i, text and Enter do not go to the
-// conversation's box behind it.
+// it with nothing of his between. The page says nothing, and his keys
+// are on the conversation's message he opened the thread from: his i
+// opens the conversation's box, the one box left, and his text and Enter
+// are sent to the conversation.
 {
   await reset({ thread: false });
   state.answer = (b) => b.type === 'open-thread' && ((state.thread = true), state.outcomes.push([b.id, 'done']), s.push('head', 'thread', 'box', 'outcomes'), true);
@@ -123,29 +116,30 @@ async function slkMoves() {
   state.thread = false;
   s.push('head', 'thread', 'box');
   await caughtUp();
-  const n0 = (await sent()).length;
+  const n0 = s.posts.length;
+  const before = await said();
   await page.key('i');
+  const inBox = await js(`document.activeElement === document.querySelector('${chanBox}')`);
   await page.type('ok');
   await page.key('Enter');
   await sleep(150);
-  const got = { landed, held: await held(), sent: (await sent()).slice(n0), chan: await js(`document.querySelector('${chanBox}').value`) };
-  check('he opens a thread and slk shows it, then slk closes it: his next i, text and Enter hold, and nothing goes to the conversation',
-    !landed.held && landed.thread && got.held && !got.sent.length && !got.chan.includes('ok'), got);
+  const got = { landed, before, inBox, after: await said(), sent: sends(n0) };
+  check('he opens a thread and slk shows it, then slk closes it: the page says nothing; his next i opens the conversation\'s box, and his text and Enter are sent to the conversation, once',
+    landed.thread && !got.before.length && !got.after.length && got.inBox && got.sent.length === 1 && got.sent[0] === 'send C1/ "ok"', got);
   await page.endHold();
 }
 
 // ---------- A form after a refusal ----------
-// His press is refused (the keys hold, he goes on); then a form comes
-// that nothing of his asked for. It waits for Ctrl+O, or opens without
-// the cursor and holds the keys (forms.js): his letters, Tab and Enter
-// do not fill or submit it.
+// His press is refused and he goes on (an Esc); then a form comes that
+// nothing of his asked for. It waits for Ctrl+O (forms.js): his letters,
+// Tab and Enter do not fill or submit it.
 {
   await reset();
   state.refuse = (t) => t === 'press';
   await page.click('#c-7\\.0 button.press:not([data-confirm-title])', { scroll: true });
-  await until(held, 3000);
+  await until(() => js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].length > 0"), 3000);
   state.refuse = null;
-  await page.endHold();
+  await page.key('Escape');
   openForm();
   await caughtUp();
   await sleep(200);
@@ -154,9 +148,9 @@ async function slkMoves() {
   await page.key('Tab');
   await page.key('Enter');
   await sleep(150);
-  const got = { open: await isOpen('form'), held: await held(), value: await js("document.getElementById('ff-0')?.value ?? null"), posts: s.posts.slice(n0).map((p) => p.type).filter((t) => !['look', 'draft'].includes(t)) };
-  check('his press refused and the hold ended, then a form nothing of his asked for: it waits or holds the keys, and his letters, Tab and Enter neither fill nor submit it',
-    (!got.open || got.held) && !got.posts.includes('form-submit') && !(got.value || '').includes('abc'), got);
+  const got = { open: await isOpen('form'), value: await js("document.getElementById('ff-0')?.value ?? null"), posts: s.posts.slice(n0).map((p) => p.type).filter((t) => !['look', 'draft'].includes(t)) };
+  check('his press refused and he went on (Esc), then a form nothing of his asked for: it waits for Ctrl+O, and his letters, Tab and Enter neither fill nor submit it',
+    !got.open && !got.posts.includes('form-submit') && !(got.value || '').includes('abc'), got);
   state.form = '';
   s.push('form');
   await caughtUp();
@@ -172,7 +166,9 @@ const onTake = async () => {
 };
 const presses = () => s.posts.filter((p) => p.type === 'apphome-press');
 // The app draws its Home again with the selected button's words changed
-// in place (the same block and action): Enter presses nothing.
+// in place (the same block and action). The page once held his keys for
+// it; now it says nothing, and Enter presses the button as it is drawn
+// now.
 {
   await reset();
   await onTake();
@@ -183,7 +179,7 @@ const presses = () => s.posts.filter((p) => p.type === 'apphome-press');
   await page.key('Enter');
   await sleep(150);
   const got = { at: await rowAt(), held: await held(), presses: presses().slice(n0) };
-  check('the app draws its Home again with the selected button saying another thing in its place: Enter presses nothing', !got.presses.length, got);
+  check('the app draws its Home again with the selected button saying another thing in its place: the page says nothing, and Enter presses the button as it is drawn now, once', !(await said()).length && got.at === 'acts/take' && got.presses.length === 1 && got.presses[0].action === 'take' && got.presses[0].view === 'VH1', got);
   await page.endHold();
   state.apphome = '';
 }
@@ -202,7 +198,9 @@ const presses = () => s.posts.filter((p) => p.type === 'apphome-press');
   check('the app adds a row above the selected button: the selection stays on it, and Enter presses it, nothing held', JSON.stringify(got.presses) === '["take"]' && !got.held, got);
   state.apphome = '';
 }
-// Another app's Home with the same title: another place.
+// Another app's Home with the same title, shown in its place: the page
+// says nothing, and Enter presses the button his keys are on in the Home
+// that is shown, naming that Home.
 {
   await reset();
   await onTake();
@@ -213,8 +211,7 @@ const presses = () => s.posts.filter((p) => p.type === 'apphome-press');
   await page.key('Enter');
   await sleep(150);
   const got = { held: await held(), presses: presses().slice(n0), title: await js("document.querySelector('.vhead .head-in')?.dataset.title") };
-  check('slk shows another app\'s Home with the same title in its place: the keys hold, and Enter presses nothing', got.held && !got.presses.length && got.title === 'Fixit', got);
-  await page.endHold();
+  check('slk shows another app\'s Home with the same title in its place: the page says nothing, and Enter presses the button his keys are on in the Home that is shown, naming that Home, never the one shown before', !(await said()).length && got.title === 'Fixit' && got.presses.length === 1 && got.presses[0].channel === 'D2' && got.presses[0].view === 'VH2', got);
   state.apphome = '';
 }
 

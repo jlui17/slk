@@ -173,7 +173,7 @@
     e.stopPropagation();
   });
   field.addEventListener('input', () => show(null));
-  field.addEventListener('blur', () => slk.holding() || close()); // the hold gives the cursor back
+  field.addEventListener('blur', close);
 
   slk.layer({
     name: 'command-line', label: 'the command line',

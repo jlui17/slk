@@ -98,7 +98,7 @@
     e.preventDefault();
     e.stopPropagation();
   });
-  field.addEventListener('blur', () => slk.holding() || close()); // the hold gives the cursor back
+  field.addEventListener('blur', close);
 
   // The sidebar drawn again, scrolled or resized: the field follows its
   // row, and goes with it.

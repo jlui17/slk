@@ -23,8 +23,8 @@
 //    the target kept its element under the pointer, the press does what it
 //    does with no commit; where it did not, it is refused and sends
 //    nothing. A refused press says one thing (page.js, refuse): "The page
-//    moved. Click again.", or, where slk's commit moved his keys (the row
-//    they were on in a layer drawn anew), the hold with its cause.
+//    moved. Click again.", in a layer too (the row his keys were on drawn
+//    anew).
 //    The t3 look's Slack view hides the list's Jump to button (the
 //    sidebar has Jump, picker.css): the button is pressed in the slk look.
 // The presence menu's rows and the message shortcuts, layers drawn from a
@@ -403,10 +403,8 @@ if (PARTS.has('press')) {
   const kept = p.filter((r) => r.under && !r.tgtGone);
   check(`a press whose target kept its element under the pointer through the commit does what it does with no commit (${kept.length} cells)`, kept.length > 0 && kept.every(same), kept.filter((r) => !same(r)).map((r) => [r.stream, r.target, r.change, `sent ${JSON.stringify(r.sent)} vs ${JSON.stringify(r.base.sent)}`, `sel ${r.after.sel}/${r.after.row} vs ${r.base.after.sel}/${r.base.after.row}`, `tabs ${r.tabs} vs ${r.base.tabs}`, `toasts ${JSON.stringify(r.toasts)}`]));
   const lost = p.filter((r) => !(r.under && !r.tgtGone));
-  // In a layer his keys are on the row he pressed, and the commit that
-  // draws it anew moved them: the refusal is the hold, with no toast.
-  const refused = (r) => (r.before.layer ? r.after.held && !moved(r) : moved(r)) && !r.sent.length && !r.tabs;
-  check(`a press whose target the commit took out or moved from under the pointer is refused, saying one thing, "The page moved. Click again." or in a layer the hold, nothing sent (${lost.length} cells, ${lost.filter((r) => r.control).length} of them the control)`, lost.every(refused) && STREAMS.every((n) => lost.some((r) => r.stream === n && r.control)), lost.filter((r) => !refused(r)).map((r) => [r.stream, r.target, r.change, `sent ${JSON.stringify(r.sent)}`, `toasts ${JSON.stringify(r.toasts)}`]));
+  const refused = (r) => moved(r) && !r.sent.length && !r.tabs;
+  check(`a press whose target the commit took out or moved from under the pointer is refused, saying one thing, "The page moved. Click again.", in a layer too, nothing sent (${lost.length} cells, ${lost.filter((r) => r.control).length} of them the control)`, lost.every(refused) && STREAMS.every((n) => lost.some((r) => r.stream === n && r.control)), lost.filter((r) => !refused(r)).map((r) => [r.stream, r.target, r.change, `sent ${JSON.stringify(r.sent)}`, `toasts ${JSON.stringify(r.toasts)}`]));
   const bases = presses.filter((r) => !r.base && !r.error);
   check('(control) with no commit each press acts: it sends, opens, selects or asks', bases.length > 0 && bases.every((r) => r.sent.length || r.tabs || r.after.sel || r.after.row || r.after.asking || r.after.layer), bases.filter((r) => !(r.sent.length || r.tabs || r.after.sel || r.after.row || r.after.asking || r.after.layer)).map((r) => [r.stream, r.target]));
 }

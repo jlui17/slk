@@ -21,12 +21,11 @@
 static
 no-wasm
 late
-hold-gate-names
 still-shown
-hold-wait-moved
-hold-notes
 press-under-blur
 press-removed-held
+moved-keys-act
+send-box-retargeted
 pointer
 pointer-thread-time
 arrival-restyle
@@ -44,10 +43,8 @@ still-wheel-keep
 questions-late
 questions-second
 layers-press-pointers
-hold-answer-layer
 still-real
 apps
-layers-resize-held
 press-ends
 header-menu-place
 scroll-more
@@ -90,7 +87,6 @@ complete-guards
 people
 pending-stamp
 pins
-paint-merge
 listfilter
 allkeys
 list
@@ -121,15 +117,17 @@ reach
 still-clock
 session-options
 session-composer
+session-stop-keys
+box-closed-while-typing
 session-comes-back
 session-work
 #
 # These hold the only checks of their rule or look and run only in the
-# full run, because they do not fit the time: chord-hold, hints,
+# full run, because they do not fit the time: hints,
 # layers-alike, layers-held, layers-keys, layers-keys-fields,
 # layers-keys-pinned, layers-keys-views, layers-press-key,
 # layers-review, layers-still-controls, look-t3, look-t3-inbox,
-# mark-prompts, menus-outside, own-jump-cause, placement, press-after-answer,
+# mark-prompts, menus-outside, placement, press-after-answer,
 # press-double, press-into, question-stays,
 # questions-lost, rows, still-anchor, still-scrollers, targets, toasts.
 #

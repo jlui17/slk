@@ -17,8 +17,8 @@
 // the layer's own control also meets a commit to another row of that list
 // (another workspace's unread mark, another draft), which gives what no
 // commit gives, and one that changes what the layer is about (the current
-// workspace renamed, his presence, the draft edited), which holds with
-// its cause or refuses. An edit of the message the layer was opened for
+// workspace renamed, his presence, the draft edited), which is refused.
+// An edit of the message the layer was opened for
 // is no change for the layer, which acts on the message by its name: it
 // is judged as any other commit (More and the picker act as with no
 // commit; a question lives in its message, so a press on it is refused
@@ -27,12 +27,14 @@
 // commit, from the same start.
 // The rule: what his pointerdown did is his; the commit is judged as one
 // after an act of his. One that did not change his place or his target
-// gives what no commit gives; one that moved slk's place (its counter)
-// holds, with its cause; one that moved or removed what he pressed (what
-// lies under the point at his release is not what lay there at his
+// gives what no commit gives; one that moved or removed what he pressed
+// (what lies under the point at his release is not what lay there at his
 // pointerdown) is refused with "The page moved. Click again." and sends
-// nothing. Nothing differs from the control in silence: a cell that lands
-// elsewhere than its control says so (a toast or a hold).
+// nothing; one that moved slk's place (its counter) and left what he
+// pressed as it was says nothing, and the press does what it does with
+// no commit. Where slk's place did not move, nothing differs from the
+// control in silence: a cell that lands elsewhere than its control says
+// so with a toast.
 // A refused press under a layer that stays open leaves his keys, after
 // j, where the same commit with no press leaves them.
 // A cell that differs from its control only in where the cursor lands
@@ -503,29 +505,31 @@ const moved = ran.filter((r) => !openedFor(r) && !otherRow(r) && !placeMoved(r) 
 // nothing: nothing sent, no tab, no toast) acts on nothing whatever moved
 // under it: it gives what the control gives, or refuses.
 const closesOnly = (r) => r.layer !== 'no layer' && r.before.open.includes(r.layer) && !r.control.released.open.includes(r.layer) && !r.control.sent.length && !r.control.tabs && !r.control.toasts.length;
-// A press on a channel link from the command line or the list filter
-// that closed it (a mouse press takes the cursor at its mousedown, and
-// the layer closes as the cursor leaves its field), its message taken out
-// by slk: slk's change took out the link his press put the cursor on, and
-// his keys are not where he chose (the field), so the hold, nothing sent
-// or opened. A finger's press leaves the cursor in the field until its
-// click: refused there, his keys where he chose.
-const fieldLeftForLink = (r) => r.target === 'a channel link' && !!COMMITS[r.commit]?.removes && ['command-line', 'list-filter'].includes(r.layer) && r.before.open.includes(r.layer) && !r.released.open.includes(r.layer);
-const heldAlone = (r) => r.released.held && r.afterJ.held && !r.toasts.length && !r.sent.length && !r.tabs;
-const movedOk = (r) => (fieldLeftForLink(r) ? heldAlone(r) : refused(r) || (closesOnly(r) && sameAsControl(r)));
-check(`a commit that moved or removed what he pressed refuses: "${MOVED}", nothing sent or opened, the selections unchanged; a press that only closes its layer may instead give what the control gives; a press on a channel link that closed the command line or the list filter, the link taken out, holds alone (${moved.length} cells, ${moved.filter((r) => !refused(r) && closesOnly(r)).length} of them closes-only, ${moved.filter(fieldLeftForLink).length} of them holding, listed)`, moved.every(movedOk), moved.filter((r) => !movedOk(r)).map(say));
+const movedOk = (r) => refused(r) || (closesOnly(r) && sameAsControl(r));
+check(`a commit that moved or removed what he pressed refuses: "${MOVED}", nothing sent or opened, the selections unchanged; a press that only closes its layer may instead give what the control gives (${moved.length} cells, ${moved.filter((r) => !refused(r) && closesOnly(r)).length} of them closes-only, listed)`, moved.every(movedOk), moved.filter((r) => !movedOk(r)).map(say));
 check('(listed for reading) the moved cells of a press that only closes its layer, giving what the control gives', true, moved.filter((r) => !refused(r) && closesOnly(r) && sameAsControl(r)).map(say));
 const placed = ran.filter((r) => !openedFor(r) && placeMoved(r));
 check('(listed for reading) the cells whose commit removed the pressed message under an open layer: whether that took the layer (it was opened for that message), which puts the cell with a commit that moved slk\'s place, else with one that moved what he pressed', true, ran.filter((r) => COMMITS[r.commit]?.removes && r.layer !== 'no layer' && r.before.open.includes(r.layer)).map((r) => [r.layer, r.target, r.input, `opened for ${r.before.of?.[r.layer] || 'no message'}`, `pressed ${r.down0?.msg || ''}`, layerTaken(r) ? 'taken' : 'not taken']));
-const holdsOrRefuses = (r) => !r.sent.length && !r.tabs && (r.released.held || r.afterJ.held || refused(r));
+// actsAsControl: the press did what the same press does with no commit:
+// the same requests, tabs and toasts.
+const actsAsControl = (r) => JSON.stringify(r.sent) === JSON.stringify(r.control.sent) && r.tabs === r.control.tabs && JSON.stringify(r.toasts) === JSON.stringify(r.control.toasts);
 const opened = ran.filter(openedFor);
-const heldWithCause = (r) => !r.sent.length && !r.tabs && ((r.released.held && !!r.released.cause) || refused(r));
-check(`a commit to the row or message the layer was opened for, his press on the layer's own control: nothing sent or opened, and it holds with its cause or refuses (${opened.length} cells, listed)`, (opened.length || !rows.some(openedFor)) && opened.every(heldWithCause), opened.map((r) => [...say(r), r.released.held ? `held ${r.released.cause}: ${r.released.banner}` : refused(r) ? 'refused' : 'NEITHER']));
-check(`a commit that moved slk's place sends nothing and opens nothing from the press, and holds (or refuses, when it also moved what he pressed) (${placed.length} cells)`, placed.every(holdsOrRefuses), placed.filter((r) => !holdsOrRefuses(r)).map(say));
-check('(listed for reading) the holds of a commit that moved slk\'s place: their cause and banner', true, placed.map((r) => [r.layer, r.target, r.input, r.commit, r.released.held ? `${r.released.cause}: ${r.released.banner}` : r.afterJ.held ? `after j ${r.afterJ.cause}: ${r.afterJ.banner}` : 'no hold', r.toasts]));
-const silent = (r) => !sameAsControl(r) && !landsAsLater(r) && !r.toasts.length && !r.released.held && !r.afterJ.held && !r.toastsJ.length;
-check('nothing differs from its control in silence: a cell that lands elsewhere says so with a toast or a hold', !ran.some(silent), ran.filter(silent).map(say));
-check('no hold while his button is down for a commit that moved neither slk\'s place nor what he pressed', quiet.every((r) => !r.down.held && !r.downLate.held), quiet.filter((r) => r.down.held || r.downLate.held).map(say));
+const openedOk = (r) => !r.sent.length && !r.tabs && refused(r);
+check(`a commit to the row or message the layer was opened for, his press on the layer's own control: nothing sent or opened, and it is refused (${opened.length} cells, listed)`, (opened.length || !rows.some(openedFor)) && opened.every(openedOk), opened.map((r) => [...say(r), refused(r) ? 'refused' : 'NOT REFUSED']));
+// slk's place moved during his press (slk switched the channel, or closed
+// the thread): the page says nothing of it. Where that also moved or took
+// what he pressed, the press is refused, as above. Where what he pressed
+// stayed as it was (a row of the list, the other column's box, the
+// control of a layer over the column that stayed), the press does what
+// the same press does with no commit: the same requests, tabs and toasts.
+const placedOk = (r) => refused(r) || actsAsControl(r);
+check(`a commit that moved slk's place: his press is refused where it also moved what he pressed, and where it did not, the press does what it does with no commit, the same requests, tabs and toasts (${placed.length} cells, ${placed.filter(refused).length} refused)`, placed.length > 0 && placed.every(placedOk), placed.filter((r) => !placedOk(r)).map(say));
+check('(listed for reading) the presses a commit that moved slk\'s place did not refuse: what each sent', true, placed.filter((r) => !refused(r)).map((r) => [r.layer, r.target, r.input, r.commit, `sent ${JSON.stringify(r.sent)}`, `tabs ${r.tabs}`, r.toasts]));
+// Where slk's place did not move, nothing differs from its control in
+// silence. Where it moved, the landing is slk's and the page says
+// nothing of it.
+const silent = (r) => !sameAsControl(r) && !landsAsLater(r) && !r.toasts.length && !r.toastsJ.length;
+check('nothing differs from its control in silence where slk\'s place did not move: a cell that lands elsewhere says so with a toast', !ran.some((r) => silent(r) && !placeMoved(r)), ran.filter((r) => silent(r) && !placeMoved(r)).map(say));
 // A refused press under a layer that stays open: the page puts the cursor
 // back in the top layer, and the layer gives it back on close to where it
 // was before the press, as with no press at all.
@@ -538,11 +542,6 @@ const noPressOf = (r) => noPresses.get(`${r.layer} / ${COMMITS[r.commit]?.remove
 const asNoPress = (r) => { const n = noPressOf(r); return n && !n.na && !n.error && land(r.afterJ) === land(n.afterJ); };
 check(`a refused press under a layer that stays open leaves his keys as no press would: after j, the same layers, cursor, selections and hold as the same commit with no press (${stays.length} cells)`, stays.every(asNoPress), stays.filter((r) => !asNoPress(r)).map((r) => [...say(r), `no press: after j ${land(noPressOf(r)?.afterJ)} ${noPressOf(r)?.error || ''}`]));
 const npBad = [...noPresses.values()].filter((n) => n.error);
-// The window never changes here: no hold names the page's size (slk
-// renaming another workspace under his letters in the workspaces menu
-// held "The page's size changed.").
-const sized = [...ran, ...noPresses.values()].filter((r) => [r.released?.cause, r.afterJ?.cause].includes('resize'));
-check(`no hold names the page's size as its cause, the window never changing (${ran.length + noPresses.size} cells)`, !sized.length, sized.map((r) => [r.layer, r.target || 'no press', r.commit, r.released?.cause, r.afterJ?.cause]));
 check('every no-press cell ran (the commit landed)', !npBad.length, npBad.map((n) => [n.layer, n.commit, n.error]));
 check('(listed for reading) the cells whose pressed element slid under the held button and stayed under the point (they act as the control does)', true, ran.filter(slid).map(say));
 check('(listed for reading) each cell', true, ran.map((r) => [r.layer, r.target, r.input, r.commit, targetMoved(r) ? 'target moved' : '', land(r.released), r.sent, r.tabs, r.toasts, r.released.held ? r.released.cause : '']));

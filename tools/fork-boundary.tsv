@@ -255,6 +255,7 @@ cmd/slk/main.go	hook	func run	.SetPinnedThreadService
 cmd/slk/main.go	hook	func run	.SetPinsBookmarksService		
 cmd/slk/main.go	hook	func run	.SetProfileCardService		
 cmd/slk/main.go	hook	func run	.SetReloader		
+cmd/slk/main.go	hook	func run	.SetSettings	the app answers the page's settings requests from the one lookup every slk reads (internal/settings)	TestPageSetSetting_WritesWhatTheRegistryAllows
 cmd/slk/main.go	hook	func run	.SetStartupLink		
 cmd/slk/main.go	hook	func run	.SetUploadIn	a send with files is uploaded to the workspace slk shows at Enter: the App reads it when the key asks for the upload, on the update loop	TestUploadNamesTheWorkspaceHeIsIn
 cmd/slk/main.go	hook	func run	.WatchFocus		
@@ -264,6 +265,7 @@ cmd/slk/main.go	hook	func run	.readState
 cmd/slk/main.go	hook	func run	appHomeService		
 cmd/slk/main.go	hook	func run	appShortcutService		
 cmd/slk/main.go	hook	func run	applyGUIConfig		
+cmd/slk/main.go	hook	func run	applySettings x2	a setting the reader changed comes before config.toml as slk starts, the terminal included, and after first-run onboarding loads config.toml again	TestRun_AppliesSettingsAfterEveryConfigLoad
 cmd/slk/main.go	hook	func run	askThreadsPagePeople	a page of the Threads view hands the people its rows name, who started each thread and who replied last, to the user resolver, as a message's author is handed to it; nothing asked for them, and a row named someone slk had met in no conversation by id for as long as slk ran (threads_people_fork.go)	TestThreadsPageAsksSlackForThePeopleItNames
 cmd/slk/main.go	hook	func run	blockkit.ParseSent x2		
 cmd/slk/main.go	hook	func run	browserLauncher		
@@ -1949,6 +1951,7 @@ internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.ToggleAttachmentFoldAt 
 internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.appHomeClick		
 internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.copyCode x2		
 internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.holds x2		
+internal/ui/reducer_mouse.go	hook	func reduceMouseClick	.toggleDMOrder	a click on the terminal's sort control is kept as the setting, as the page's control is	TestTerminalDMSortClick_IsKeptAsTheSetting
 internal/ui/reducer_mouse.go	hook	func reduceMouseWheel	.appHomeWheel		
 internal/ui/reducer_mouse.go	hook	func reduceMouseWheel	.loadMoreThreadsCmd		
 internal/ui/reducer_mouse.go	inplace	func App.composerPopupRow			

@@ -34,7 +34,10 @@ export const BLANK = { key: 'F24', code: 'F24', windowsVirtualKeyCode: 135, modi
 // slk's answer to GET emoji-names (internal/gui's TestEmojiNamesFixture).
 const emojiNames = fs.readFileSync(fixture('emoji', 'names.json'), 'utf8');
 const pinnedDay = fs.readFileSync(fixture('pinned', 'day.html'), 'utf8');
-const themeNames = JSON.parse(fs.readFileSync(fixture('themes', 'answer.json'), 'utf8')).names;
+// slk's answers at their defaults (written by TestThemesFixture and
+// TestSettingsFixture): the themes with no theme files, and the settings.
+const themesAnswer = { ...JSON.parse(fs.readFileSync(fixture('themes', 'answer.json'), 'utf8')), themes: [], skipped: [] };
+const settingsAnswer = JSON.parse(fs.readFileSync(fixture('settings', 'answer.json'), 'utf8')).settings;
 
 const TOKEN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const APP_COOKIE = '__Host-t3slack';
@@ -58,9 +61,17 @@ export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
 // elements root (a selector) matches that is under 4.5:1 against the
 // ground behind it, or drawn under something else, as [{ text, ratio }]
 // or [{ text, under }]. Colours come from the computed styles, with each
-// translucent ground and opacity laid over what is behind it.
-export const unreadable = (root) => `(() => {
-  const parse = (c) => { const m = c.match(/rgba?\\(([^)]+)\\)/); if (m) { const p = m[1].split(',').map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; } const n = c.match(/color\\(srgb ([^)]+)\\)/); if (!n) return [0, 0, 0, 0]; const p = n[1].replace('/', ' ').split(/\\s+/).filter(Boolean).map(Number); return [p[0] * 255, p[1] * 255, p[2] * 255, p.length > 3 ? p[3] : 1]; };
+// translucent ground and opacity laid over what is behind it. Text inside
+// an element pictures (a selector) matches is left out: a picture of
+// text, which nobody reads there. A colour in any other form than rgb()
+// and color(srgb) (oklch, as a built-in theme gives its own) is read as
+// the browser paints it, as MEASURE reads one; a colour the browser
+// cannot paint ends the check with "cannot read this colour", where it
+// was read as clear and its text called 1:1.
+export const unreadable = (root, pictures = '') => `(() => {
+  const paint = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
+  const painted = (c) => { if (!CSS.supports('color', c)) throw new Error('cannot read this colour: ' + c); paint.clearRect(0, 0, 1, 1); paint.fillStyle = c; paint.fillRect(0, 0, 1, 1); const d = paint.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+  const parse = (c) => { const m = c.match(/^rgba?\\(([^)]+)\\)$/); if (m) { const p = m[1].split(',').map(Number); return [p[0], p[1], p[2], p.length > 3 ? p[3] : 1]; } const n = c.match(/^color\\(srgb ([^)]+)\\)$/); if (!n) return painted(c); const p = n[1].replace('/', ' ').split(/\\s+/).filter(Boolean).map(Number); return [p[0] * 255, p[1] * 255, p[2] * 255, p.length > 3 ? p[3] : 1]; };
   const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
   const ground = (el) => { const cs = []; for (let a = el; a; a = a.parentElement) { const c = parse(getComputedStyle(a).backgroundColor); if (c[3] > 0) { cs.push(c); if (c[3] >= 1) break; } } let out = [0, 0, 0]; for (const c of cs.reverse()) out = out.map((v, i) => v * (1 - c[3]) + c[i] * c[3]); return out; };
   const out = [];
@@ -71,6 +82,7 @@ export const unreadable = (root) => `(() => {
       const text = n.data.trim().slice(0, 40);
       const el = n.parentElement;
       if (!text || !el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') continue;
+      if (${JSON.stringify(pictures)} && el.closest(${JSON.stringify(pictures)})) continue;
       const range = document.createRange();
       range.selectNodeContents(n);
       const r = range.getClientRects()[0];
@@ -180,7 +192,10 @@ const index = fs.readFileSync(path.join(assets, 'index.html'), 'utf8')
 // that much later the first GET commits of each page (since=0): a page
 // that is loaded and that slk has not fed yet, as a busy machine shows
 // it for a while; a check passes under it when it waits for the page's
-// first draw and not for a time (b.drawn). The page hears of each
+// first draw and not for a time (b.drawn). s.slowFile ([name, ms])
+// serves that one script or stylesheet that much later, as a busy
+// machine does: the scripts before it have run by then and their
+// requests may be answered. The page hears of each
 // commit on the event stream (event: commit, which names the stub's
 // process beside the version) and fetches every commit after the last it
 // applied, naming the process that made it (GET
@@ -237,6 +252,8 @@ const logSize = 16;
 export const placeParts = ['channel', 'thread', 'box', 'channel-box', 'form', 'view-apphome', 'view-drafts', 'view-activity', 'view-threads'];
 export const movedReason = 'slk moved; nothing was sent.';
 const slowStart = Number(process.env.PAGE_TEST_SLOW_START) || 0;
+// The run's look, read here: inside stub, process is the stub's own.
+const runLook = process.env.PAGE_TEST_LOOK || '';
 // rows is types a check adds as a feature would, each with the row slk
 // would have for it (one that moves nothing). build is slk's build, which
 // the frame and every commit event name (s.build): a stub with another
@@ -246,6 +263,30 @@ const slowStart = Number(process.env.PAGE_TEST_SLOW_START) || 0;
 export async function stub({ part: served, action, other, parts = [], versions = {}, gets = {}, answersMovers = false, answersSends = false, refusesStale = true, splitSettle = false, rows = [], appHost = '', firstView = false, build = '0123456789abcdef', process = crypto.randomBytes(8).toString('hex') }) {
   const s = { build, versions, streams: new Set(), gets, posts: [], ignored: [], looks: [], commits: [], refusedStale: [], version: 0, place: 0, process, url: '', appSeen: [] };
   s.requests = []; // every request the stub got, as 'METHOD /path', in order
+  // The settings, as slk keeps them (internal/settings): settings is the
+  // reader's overrides, key -> value, which set-setting and reset-setting
+  // change as slk does, and a check may set as another slk would;
+  // settingDefaults is what Reset gives, the fixture's with the run's
+  // look (PAGE_TEST_LOOK). settingsNow is slk's answer to GET settings; a
+  // check gives a row more (a restart due, a value from config.toml)
+  // with settingRows, key -> fields. settingList is the registry as the
+  // fixture has it, which a check may give a setting of its own (with
+  // its default in settingDefaults).
+  s.settings = {};
+  s.settingList = [...settingsAnswer];
+  s.settingDefaults = { ...Object.fromEntries(settingsAnswer.map((x) => [x.key, x.value])), ...(runLook ? { 'page.look': runLook } : {}) };
+  s.settingRows = {};
+  s.setting = (key) => s.settings[key] ?? s.settingDefaults[key];
+  s.settingsNow = () => ({
+    settings: s.settingList.map((x) => ({
+      ...x, value: s.setting(x.key), source: x.key in s.settings && s.settings[x.key] !== s.settingDefaults[x.key] ? 'override' : 'default', ...(s.settingRows[x.key] || {}),
+    })),
+    // settingsFailed is slk's sentence when its cache did not answer.
+    ...(s.settingsFailed ? { failed: s.settingsFailed } : {}),
+  });
+  // themes is slk's answer to GET themes: no theme files, until a check
+  // gives some.
+  s.themes = themesAnswer;
   s.counter = () => ({ process: s.process, n: s.place });
   const part = (n) => served(n) ?? (n === 'pinned' ? pinnedDay : undefined);
   // present says whether p, a counter a request names, is slk's present
@@ -260,10 +301,11 @@ export async function stub({ part: served, action, other, parts = [], versions =
   const handling = new Map(); // ids of movers being handled -> whether the check answers it
   const took = new Set(); // the ids slk took (all but quiet types')
   const settled = new Set(); // ids the stub settled done
+  const made = new Map(); // of those, id -> what its action made (Outcome.Made): a setting's row
   const prompts = new Set(); // those of them that are prompts to the session, which move nothing
   const named = (id) => (part('outcomes') || '').includes(`data-id="${esc(id)}"`);
   const withSettled = (html) => {
-    const more = [...settled].filter((id) => !(html || '').includes(`data-id="${esc(id)}"`)).map((id) => `<i data-id="${esc(id)}" data-state="done"></i>`).join('');
+    const more = [...settled].filter((id) => !(html || '').includes(`data-id="${esc(id)}"`)).map((id) => `<i data-id="${esc(id)}" data-state="done"${made.has(id) ? ` data-made="${esc(made.get(id))}"` : ''}></i>`).join('');
     if (!more) return html;
     if (html === undefined) return `<div>${more}</div>`;
     const end = html.lastIndexOf('</');
@@ -408,11 +450,17 @@ export async function stub({ part: served, action, other, parts = [], versions =
       // firstView: the frame starts in the thread view when the pinned
       // part names an open thread, as slk serves it (internal/gui/firstview.go).
       const inThread = firstView && /class="pn"[^>]* data-open="[^"]+"/.test(part('pinned') || '');
-      const page = index.replace(/\{\{range \.Build\}\}.*?\{\{end\}\}/s, s.build);
+      // The page as slk serves it: its build in the template's place for
+      // it, and every setting the page's files read on the root under
+      // its attribute (settings.go, withSettings).
+      const page = index.replace(/\{\{range \.Build\}\}.*?\{\{end\}\}/s, s.build)
+        .replace('data-look="t3"', s.settingList.filter((x) => x.attr).map((x) => `${x.attr}="${esc(s.setting(x.key))}"`).join(' '));
       res.end(inThread ? page.replace('id="frame" data-view="slack"', 'id="frame" data-view="thread"') : page);
     } else if (req.method === 'GET' && (styles.includes(name) || scripts.includes(name) || icons.includes(name))) {
       res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css; charset=utf-8' : name.endsWith('.svg') ? 'image/svg+xml' : 'text/javascript; charset=utf-8');
-      res.end(fs.readFileSync(path.join(assets, name)));
+      const file = fs.readFileSync(path.join(assets, name));
+      if (s.slowFile?.[0] === name) setTimeout(() => res.end(file), s.slowFile[1]);
+      else res.end(file);
     } else if (req.method === 'GET' && name.startsWith('commits')) {
       const answer = () => {
         const asked = new URL(name, 'http://x/').searchParams;
@@ -505,6 +553,19 @@ export async function stub({ part: served, action, other, parts = [], versions =
             return end(...a);
           };
         }
+        // A setting's write is kept and settled as slk does, unless the
+        // check answers it itself (ownSettings).
+        if ((b.type === 'set-setting' || b.type === 'reset-setting') && !s.ownSettings) {
+          if (b.type === 'reset-setting' || b.value === s.settingDefaults[b.key]) delete s.settings[b.key];
+          else s.settings[b.key] = b.value;
+          res.statusCode = 202;
+          res.end();
+          settled.add(b.id);
+          // The outcome carries the setting's row as it is now
+          // (threadpage_settings_fork.go, settingsOutcome).
+          made.set(b.id, JSON.stringify(s.settingsNow().settings.find((x) => x.key === b.key) || null));
+          return s.push('outcomes', { by: b.id });
+        }
         if (action) return action(b, res, req);
         res.statusCode = 202;
         res.end();
@@ -516,10 +577,13 @@ export async function stub({ part: served, action, other, parts = [], versions =
       res.setHeader('Content-Type', 'application/json');
       res.end(emojiNames);
     } else if (req.method === 'GET' && name === 'themes') {
-      // slk's answer with no theme files (pagethemes.go): the variables a
-      // file may set, no themes, nothing skipped.
+      // slk's answer (pagethemes.go): the variables a file may set, the
+      // built-in themes, and the reader's files.
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ names: themeNames, themes: [], skipped: [] }));
+      res.end(JSON.stringify(s.themes));
+    } else if (req.method === 'GET' && name === 'settings') {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(s.settingsNow()));
     } else {
       res.statusCode = 404;
       res.end();
@@ -716,16 +780,13 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     return { timestamp: (origin + at) / 1000 };
   };
   const late = () => (LATE ? sleep(LATE) : null);
-  // timedPresses is the row a check that times presses runs first, where
-  // no hold stands (a hold stops the key before this listener): a key
+  // timedPresses is the row a check that times presses runs first: a key
   // sent with a time 300 ms back reaches the page with that timeStamp. A
-  // Chrome that no longer keeps the named time fails this one row. The
-  // key waits until 300 ms back is past what the page holds input for
-  // (slk.shownUntil): a key the page dates inside the quiet after its
-  // first paint is one it did not let by, and it raised a hold for it.
+  // Chrome that no longer keeps the named time fails this one row.
   b.timedPresses = async () => {
     await b.seen();
-    await b.js(`new Promise((r) => { const t = () => (typeof slk === 'undefined' || !slk.shownUntil || performance.now() - slk.shownUntil() > 320 ? r(0) : setTimeout(t, 20)); t(); })`);
+    // 300 ms back is a time of this page: its clock is past it first.
+    await b.js('new Promise((r) => setTimeout(r, Math.max(0, 320 - performance.now())))');
     const [origin, now] = await b.js(`(window.__namedKey = null, addEventListener('keydown', function f(e) { if (e.key !== ${JSON.stringify(BLANK.key)}) return; removeEventListener('keydown', f, true); window.__namedKey = e.timeStamp; }, true), [performance.timeOrigin, performance.now()])`);
     const named = now - 300;
     await b.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...BLANK, timestamp: (origin + named) / 1000 });
@@ -810,28 +871,21 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     if (still.left) throw new Error(`press not sent: the still time at (${points.map((p) => p.map(Math.round).join(',')).join(' ')}) still pending after ${Math.round(still.waited)} ms (page ${await b.js('document.visibilityState')})`);
     if (still.waited) presses.waited++;
     const before = await b.js(`(() => {
-      if (typeof slk === 'undefined' || !slk.holding) return null;
+      if (typeof slk === 'undefined' || !slk.toast) return null;
       if (!window.__pressToasts) {
         window.__pressToasts = [];
         const own = slk.toast;
         slk.toast = function (text, kind) { window.__pressToasts.push(String(text)); return own.call(this, text, kind); };
       }
-      return [window.__pressToasts.length, slk.holding()];
+      return [window.__pressToasts.length];
     })()`);
     const r = await rawCdp(method, params);
     if (!before) return r;
-    const [toasts, held, cause] = await b.js(`[window.__pressToasts.slice(${before[0]}), slk.holding(), document.getElementById('held')?.dataset.cause || '']`);
-    if (!toasts.length && (before[1] || !held)) return r;
+    const toasts = await b.js(`window.__pressToasts.slice(${before[0]})`);
+    if (!toasts.length) return r;
     if (mouse) await rawCdp(method, { ...params, type: 'mouseReleased', buttons: 0 });
     else await rawCdp(method, { type: 'touchEnd', touchPoints: [] });
-    const refused = `press refused at the start (${points.map((p) => p.map(Math.round).join(',')).join(' ')}): ${toasts.length ? 'toast ' + JSON.stringify(toasts) : 'a hold, cause ' + cause}`;
-    // An act done again (holdRepeat) can leave the page elsewhere than
-    // the walk's next press expects: the walk goes on, its own checks
-    // only listed, so its later holds are still done again.
-    if (holdRepeat && !repeating && repeats.done) {
-      console.log(`INFO (after an act done again) ${refused}`);
-      return r;
-    }
+    const refused = `press refused at the start (${points.map((p) => p.map(Math.round).join(',')).join(' ')}): toast ${JSON.stringify(toasts)}`;
     throw new Error(refused);
   };
   b.js = async (expr) => {
@@ -839,31 +893,13 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     if (r.exceptionDetails) throw new Error(expr + ': ' + JSON.stringify(r.exceptionDetails.exception?.description));
     return r.result.value;
   };
-  // seen waits, as a reader does, until the page painted what slk last
-  // changed and, but for an input meant to land inside it (inQuiet), until
-  // what the page holds input for is over (page.js: slk.seenPaint, then
-  // slk.shownUntil, read against performance.now()). Every input below
-  // waits for it, but one a check sends unseen, and every press b.cdp
-  // sends that refusedPress did not name. A page behind another tab (a
-  // click that opened a link) draws nothing: the reader looks at it first,
-  // so it is brought to the front. What is still pending after 3 s is
-  // named, and the input is not sent.
-  b.seen = async ({ inQuiet = false } = {}) => {
+  // seen is what every input below waits for: a page behind another tab
+  // (a click that opened a link) draws nothing, and the reader looks at
+  // it first, so it is brought to the front. The page holds no input for
+  // what it has painted, so there is nothing else to wait for (a check
+  // that still passes inQuiet says nothing by it).
+  b.seen = async () => {
     if ((await b.js('document.visibilityState')) === 'hidden') await b.cdp('Page.bringToFront', {});
-    const pending = await b.js(`(async () => {
-      if (typeof slk === 'undefined' || !slk.seenPaint) return '';
-      const end = performance.now() + 3000;
-      const paint = slk.seenPaint();
-      if (paint && (await Promise.race([paint.then(() => false), new Promise((r) => setTimeout(() => r(true), 3000))]))) return "the paint of slk's last change";
-      if (${inQuiet}) return '';
-      for (;;) {
-        const left = slk.shownUntil() - performance.now();
-        if (left <= 0) return '';
-        if (performance.now() > end) return 'shownUntil, ' + Math.round(left) + ' ms ahead';
-        await new Promise((r) => setTimeout(r, Math.min(left, 50)));
-      }
-    })()`);
-    if (pending) throw new Error(`input not sent: ${pending} still pending (page ${await b.js('document.visibilityState')})`);
   };
   // key presses k, a key name or one character; a capital is shifted.
   // repeat holds it down for that many of the keyboard's auto-repeats
@@ -934,62 +970,13 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     await b.js("(removeEventListener('keydown', window.__readerF, true), 0)");
     return b.js('window.__readerOut');
   };
-  // banner is the hold's banner as the page draws it (page.js, render):
-  // its kinds and parts from its data attributes (cause, head, part,
-  // target, others) and its text, or null while no hold stands.
-  b.banner = () => b.js(`(() => { const el = document.getElementById('held'); return el && !el.hidden ? { ...el.dataset, others: el.dataset.others ? el.dataset.others.split(',') : [] } : null; })()`);
-  // endHold ends a hold as the reader would, with Esc once the hold's
-  // line has shown long enough for an Esc to end it (page.js, "The keys
-  // go where the reader chose"); it says whether one stood. A note that
-  // changed since it painted is recorded again at his Esc, which then does
-  // not end it: he reads the new one and presses Esc again.
-  b.endHold = async () => {
-    // A hold slk's last change starts shows once its apply is done.
-    let held = false;
-    for (let i = 0; i < 4 && !held; i++) {
-      if (i) await sleep(20);
-      held = await b.js('slk.holding()');
-    }
-    if (!held) return false;
-    await escHold();
-    await b.keepsLayerRule('the hold ended');
-    if (holdRepeat && raised) await repeatRaise();
-    return true;
-  };
-  const escHold = async () => {
-    for (let tries = 0; tries < 3 && (await b.js('slk.holding()')); tries++) {
-      for (let i = 0; i < 100 && !(await b.js('slk.heldPainted() > 0 && performance.now() >= slk.heldPainted() + 400')); i++) await sleep(20);
-      await b.key('Escape');
-    }
-  };
-  // holdSig is the hold standing as its banner says it (its cause and the
-  // parts it names) at slk's counter, or '' with none.
-  b.holdSig = () => b.js(`(() => { const el = document.getElementById('held'); return typeof slk !== 'undefined' && slk.holding() && el ? JSON.stringify({ cause: el.dataset.cause, part: el.dataset.part, others: el.dataset.others, under: el.dataset.under, counter: choice.counter() }) : ''; })()`);
-  // raised is the last act of his that raised a hold (a key, or a press
-  // the page held at its start), to do again once he ended that hold
-  // (holdRepeat): the same hold coming back with slk's counter where it
-  // was is a loop he cannot leave by doing what he meant.
-  let raised = null;
-  let repeating = false;
-  const repeatRaise = async () => {
-    const r = raised;
-    raised = null;
-    repeating = true;
-    try {
-      try {
-        await r.replay();
-      } catch (e) {
-        if (!/press refused at the start/.test(e.message)) throw e;
-      }
-      await sleep(150);
-      const sig = await b.holdSig();
-      repeats.done++;
-      if (sig && sig === r.sig) repeats.loops.push(`${r.what}: ${sig}`);
-      if (sig) await escHold();
-    } finally {
-      repeating = false;
-    }
-  };
+  // The page holds no keys any more and draws no banner (page.js, "The
+  // keys go where the reader chose"). These three stay, answering that
+  // nothing is held, for the checks whose setup still calls them: banner
+  // (null), endHold (false: none stood) and holdSig ('').
+  b.banner = async () => null;
+  b.endHold = async () => false;
+  b.holdSig = async () => '';
   // layerRule, once a check turns it on (the walks do), checks the page's
   // rule for the cursor and the layers after every key and press the
   // check sends and every hold it ends: with a layer open and no hold
@@ -1016,7 +1003,7 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
       // While his press is down no act has ended: a key then is dropped
       // (a press over a layer) and the press lands at its release, where
       // the rule is checked.
-      if (!t || slk.holding() || slk.pressOn?.()) return '';
+      if (!t || slk.pressOn?.()) return '';
       const a = document.activeElement;
       const on = !a || a === document.body ? 'the body' : a.tagName + (a.id ? '#' + a.id : '') + '.' + String(a.className).split(' ')[0];
       const open = slk.layers.filter((l) => l.open()).map((l) => l.name).join(', ') + ' open, ';
@@ -1105,14 +1092,19 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     return firstPaintDue ? 'the first paint of what slk shows is still owed' + (document.visibilityState === 'hidden' ? ' (the page is hidden, and paints nothing)' : '') : 'frames';
   })()`;
   b.leaving = () => b.js('(window.__leaving = 1, 0)').catch(() => {});
+  // noHold answers, on the page just drawn, what the checks still ask of
+  // the hold the page no longer has: slk.holding() false, slk.holds() and
+  // slk.heldPainted() 0, no paint owed (slk.seenPaint() null) and no
+  // input kept back (slk.shownUntil() 0).
+  const noHold = () => b.js("typeof slk !== 'undefined' && (slk.holding ??= () => false, slk.holds ??= () => 0, slk.heldPainted ??= () => 0, slk.seenPaint ??= () => null, slk.shownUntil ??= () => 0, 0)").catch(() => {});
   b.drawn = async () => {
     const t0 = Date.now();
     for (;;) {
       const waits = await b.js(undrawn).catch(() => 'it has no document to ask yet');
-      if (!waits) return;
+      if (!waits) return noHold();
       if (waits === 'frames') {
         await b.js('new Promise((r) => { const t = setTimeout(r, 1000); requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(t); r(); })); })').catch(() => {});
-        return;
+        return noHold();
       }
       if (Date.now() - t0 > DRAWN_IN) throw new Error(`the page was not drawn in ${DRAWN_IN / 1000} s: ${waits}`);
       await sleep(20);
@@ -1133,23 +1125,6 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   // scriptErrors is what the page's scripts threw or logged as errors,
   // less a resource that was not there (a part the stub does not serve).
   b.scriptErrors = () => b.consoleLines.filter((l) => !l.includes('Failed to load resource'));
-  if (holdRepeat) {
-    for (const name of ['key', 'mouse', 'asReader']) {
-      const own = b[name];
-      b[name] = async (...args) => {
-        if (repeating || (name === 'mouse' && !args[2])) return own(...args);
-        const before = await b.js('typeof slk !== "undefined" && slk.holding()');
-        try {
-          return await own(...args);
-        } finally {
-          if (!before) {
-            const sig = await b.holdSig();
-            raised = sig ? { what: `${name} ${JSON.stringify(args)}`, replay: () => own(...args), sig } : null;
-          }
-        }
-      };
-    }
-  }
   await b.cdp('Runtime.enable');
   await b.cdp('Log.enable');
   await b.cdp('Page.enable');
@@ -1175,18 +1150,12 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   return b;
 }
 
-// presetLook runs every check in the look and the system theme the run
-// names (look-t3.js): PAGE_TEST_LOOK=slk or t3 is stored before the
-// page's scripts run, PAGE_TEST_THEME=dark or light is the system's
-// setting. b.preset is the stored look's script, for a check that
-// takes it off.
+// presetLook runs every check in the system theme the run names:
+// PAGE_TEST_THEME=dark or light is the system's setting. The run's look
+// (PAGE_TEST_LOOK=slk or t3) is the stub's default for the look setting
+// (stub, settingDefaults).
 async function presetLook(b) {
-  const look = process.env.PAGE_TEST_LOOK;
   const theme = process.env.PAGE_TEST_THEME;
-  if (look) {
-    const source = `try { document.cookie = 'slk.page.look=' + ${JSON.stringify(look)} + '; path=/'; } catch {}`;
-    b.preset = (await b.cdp('Page.addScriptToEvaluateOnNewDocument', { source })).identifier;
-  }
   if (theme) await b.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
 }
 
@@ -1311,12 +1280,20 @@ const KEYS = {
 // fill of each box it sits in, the selection's fill (a ::before) too;
 // its colour is taken with its own and its boxes' opacity.
 export const MEASURE = `(() => {
+  const paint = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
   const parse = (c) => {
     let m = c.match(/^rgba?\\(([\\d.]+),\\s*([\\d.]+),\\s*([\\d.]+)(?:,\\s*([\\d.]+))?\\)$/);
     if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]];
     m = c.match(/^color\\(srgb ([\\d.]+) ([\\d.]+) ([\\d.]+)(?: \\/ ([\\d.]+))?\\)$/);
     if (m) return [m[1] * 255, m[2] * 255, m[3] * 255, m[4] === undefined ? 1 : +m[4]];
-    return null;
+    // Any other colour (oklch, as a built-in theme gives its own): as the
+    // browser paints it.
+    if (!CSS.supports('color', c)) return null;
+    paint.clearRect(0, 0, 1, 1);
+    paint.fillStyle = c;
+    paint.fillRect(0, 0, 1, 1);
+    const d = paint.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], d[3] / 255];
   };
   const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
   const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -1577,16 +1554,8 @@ export async function windowAway(page, js, during) {
 
 let failures = 0;
 let passes = 0;
-// holdRepeat (PAGE_TEST_HOLD_REPEAT=1, set by the hold-repeat-*.mjs files
-// before they load a walk): after every hold he ends, he does again the
-// act that raised it; the file judges only that rule, and the walk's own
-// checks, judged in the walk's own file, are listed.
-const holdRepeat = process.env.PAGE_TEST_HOLD_REPEAT === '1';
-const repeats = { done: 0, loops: [] };
-
 // check prints one expectation: PASS, or FAIL with detail.
 export function check(name, ok, detail) {
-  if (holdRepeat && !repeatCheck) return console.log(`INFO (the walk's own, judged in its own file) ${ok ? 'PASS' : 'FAIL'}  ${name}`);
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${ok ? '' : '  ' + JSON.stringify(detail)}`);
   if (ok) passes++;
   else failures++;
@@ -1598,15 +1567,7 @@ const layerBreaks = []; // the page's breaks of its rule for the cursor and the 
 // waited for the still time, and how many each cell's reason named as
 // refused at their start.
 const presses = { sent: 0, waited: 0, named: new Map() };
-let repeatCheck = false;
 export function done() {
-  if (holdRepeat) {
-    repeatCheck = true;
-    // A walk whose holds slk's changes all raise, none of his acts, has
-    // no act to do again: it says so.
-    check(`after he ends a hold, the act that raised it, done again with nothing changed since, raises no hold with the same cause and parts (${repeats.done ? `${repeats.done} acts done again` : 'no act of his raised a hold here'})`, !repeats.loops.length, repeats.loops.slice(0, 12));
-    repeatCheck = false;
-  }
   if (layerBreaks.length) check('with a layer open, the cursor is inside the top layer after every act and hold (page.js, cursorToTop)', false, layerBreaks.slice(0, 12));
   wholeDone();
   if (presses.sent) console.log(`INFO presses: ${presses.sent} sent, ${presses.waited} waited for the still time, named as refused at the start: ${JSON.stringify(Object.fromEntries(presses.named))}`);

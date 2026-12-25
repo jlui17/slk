@@ -11,6 +11,9 @@ import { setup, openers, opened, readTable, isAnswer, sends, kindsOrFail, state,
 import { done } from './lib.mjs';
 
 const h = await setup('questions-answers');
+// NOTICE is every word of a notice of slk moving that the page shows
+// (none: the page has no such notice).
+const NOTICE = "document.body.innerText.match(/Keys held|slk moved|on its own|Go on/g) || []";
 const kinds = await kindsOrFail(h);
 
 const startOf = (o) => ({ width: 1440, thread: true, view: o.view || '' });
@@ -347,8 +350,11 @@ if (kinds.includes('delete')) {
   await opened(h, 'delete');
   await h.page.endHold();
   const n = h.posts();
-  // The page draws the question again in place with the words of its two
-  // answers swapped: y now sits on the button that says Keep.
+  // A script draws the question again in place with the words of its two
+  // answers swapped: y now sits on the button that says Keep. No code of
+  // the page's does this (ask.js draws a question once, and ends it when
+  // its host is drawn again); the page once held the next key for it.
+  // Now y is the answer the question gave y when it opened.
   await h.js(`(() => {
     const [yes, no] = ['Delete', 'Keep'].map((l) => slk.ask.current().answers.concat(slk.ask.current().dismiss).find((a) => a.label === l).button);
     const [ty, tn] = [yes, no].map((b) => [...b.childNodes].find((c) => c.nodeType === 3 && c.textContent.trim()));
@@ -357,10 +363,9 @@ if (kinds.includes('delete')) {
   await h.frame();
   await h.page.key('y');
   await sleep(200);
-  const held = await h.js('slk.holding()');
+  const notice = await h.js(NOTICE);
   const posted = h.since(n).filter((p) => isAnswer(p, sends)).map((p) => p.type);
-  check('delete: the question drawn again in place with its answers swapped holds the next key, and y sends nothing', held && !posted.length, { held, posted, line: await h.line() });
-  await h.page.endHold();
+  check('delete: a script swaps the words of the question\'s answers in place: the page says nothing, and y is still the answer the question opened with (delete, sent once)', !notice.length && JSON.stringify(posted) === '["delete"]', { notice, posted, line: await h.line() });
 }
 if (kinds.includes('delete')) {
   h.cell('delete: its letters swapped in place');
@@ -368,10 +373,10 @@ if (kinds.includes('delete')) {
   await opened(h, 'delete');
   await h.page.endHold();
   const n = h.posts();
-  // The page draws the question again with the same answers in the same
-  // places, and only their key caps swapped: y now sits on Keep. Every
-  // control keeps its identity (a cap is no part of it); what y acts on
-  // changed (the cap's letter, as ask.js draws it, with the cap).
+  // A script draws the question again with the same answers in the same
+  // places, and only their key caps swapped: y now sits on Keep. No code
+  // of the page's does this either; y is the answer the question gave y
+  // when it opened.
   await h.js(`(() => {
     const [yes, no] = ['Delete', 'Keep'].map((l) => slk.ask.current().answers.concat(slk.ask.current().dismiss).find((a) => a.label === l).button.querySelector('kbd'));
     [yes.textContent, no.textContent] = [no.textContent, yes.textContent];
@@ -380,15 +385,14 @@ if (kinds.includes('delete')) {
   await h.frame();
   await h.page.key('y');
   await sleep(200);
-  const held = await h.js('slk.holding()');
+  const notice = await h.js(NOTICE);
   const posted = h.since(n).filter((p) => isAnswer(p, sends)).map((p) => p.type);
-  check('delete: the question drawn again with its letters on other answers holds the next key, and y sends nothing', held && !posted.length, { held, posted, line: await h.line() });
-  await h.page.endHold();
+  check('delete: a script swaps the key caps of the question\'s answers in place: the page says nothing, and y is still the answer the question opened with (delete, sent once)', !notice.length && JSON.stringify(posted) === '["delete"]', { notice, posted, line: await h.line() });
 }
 if (kinds.includes('delete')) {
-  // Any key a question does not name dismisses it, so a letter that arrives
-  // later at a question turns a key the reader knew into an answer: that holds
-  // too (page.js, samePlace).
+  // Any key a question does not name dismisses it. A button a script adds
+  // to the question later, with a letter on it, is no answer of the
+  // question's: that letter dismisses it, as before the button came.
   h.cell('delete: a letter arrives later');
   await h.reset(startOf(openers.delete));
   await opened(h, 'delete');
@@ -404,9 +408,9 @@ if (kinds.includes('delete')) {
   await h.frame();
   await h.page.key('h');
   await sleep(200);
-  const held = await h.js('slk.holding()');
-  check('delete: a letter that arrives later at the question holds the next key, and it sends nothing', held && !h.since(n).filter((p) => isAnswer(p, sends)).length, { held, line: await h.line() });
-  await h.page.endHold();
+  const notice = await h.js(NOTICE);
+  const open = await h.js('!!slk.ask.current()');
+  check('delete: a button with a letter that a script adds to the question later: the page says nothing, the letter dismisses the question as any key it does not name, and nothing is sent', !notice.length && !open && !h.since(n).filter((p) => isAnswer(p, sends)).length, { notice, open, line: await h.line() });
 }
 
 check('no script errors', !h.page.scriptErrors().length, h.page.scriptErrors());

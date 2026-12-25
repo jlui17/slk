@@ -59,7 +59,7 @@
    and the other rows have none in either look: on those the bar is
    painted on the row, 6px short at each end as a list's. */
 .has-keys :is(.more-row, .jump-row, .me-row, .sc-row, .wsrow, .row).at::before { background: var(--keys-mark); }
-.has-keys:not(#pinned, #list, .colbody, #col-side, #session) :is(.cmd-item, .pn-si, .pn-ri, .pn-sr, .sp-oi).at,
+.has-keys:not(#pinned, #list, .colbody, #col-side, #session) :is(.cmd-item, .pn-si, .pn-ri, .pn-sr, .sp-oi, .st-row, .st-broken, .st-more).at,
 [data-look="t3"] .has-keys:not(#pinned, #list, .colbody, #col-side, #session) :is(.more-row, .jump-row, .me-row, .sc-row, .wsrow, .row).at {
   background: linear-gradient(var(--keys-mark), var(--keys-mark)) 0 50% / var(--keys-bar) calc(100% - 12px) no-repeat, var(--keys-fill);
 }

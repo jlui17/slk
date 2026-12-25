@@ -36,7 +36,6 @@
   let landed = false; // the keyboard has been on a row since the view opened
   let data = null; // the pins part's root, while it is for the conversation asked about
   let chord = false;
-  slk.chordDrops.push(() => (chord = false));
 
   const say = (kind, text) => {
     note.dataset.kind = kind;

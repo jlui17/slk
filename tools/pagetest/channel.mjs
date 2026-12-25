@@ -311,10 +311,10 @@ L = await layout();
 check('760 with a thread: the thread takes the channel\'s place', L.chan === 'none' && L.main === 'block' && L.mainW === 760 - L.pinned, L);
 check('its header goes back with "‹ #kiosk-app" and has no ✕', L.where !== 'none' && L.back.includes('‹') && L.x === 'none' && L.title === (pinnedTitles ? L.pinnedTitle : 'Thread in #kiosk-app'), L);
 // slk opened the thread on its own over the channel, where the reader
-// left the keyboard: his next key is held until he goes on (page.js).
-const held760 = { line: await keyline(), banner: await tab.banner() };
-check('a thread slk opens over the channel at 760 holds the next key, and its banner says slk moved', held760.line.join(' ') === 'Esc Go on' && held760.banner?.cause === 'moved', held760);
-await tab.endHold();
+// left the keyboard: the page says nothing of it, and his next key is
+// the thread's (page.js).
+const quiet760 = { line: await keyline(), words: await js("/Keys held|on its own/.test(document.body.innerText)") };
+check('a thread slk opens over the channel at 760 holds no key, and the page says nothing of slk moving', !quiet760.words && !quiet760.line.includes('Esc Go on'), quiet760);
 // At 760 the line's end leaves q Close thread no room: the list of
 // actions has it then.
 check('q Close thread is offered: on the key line where it has room, else in the list of actions', (await keyline()).includes('q Close thread') || await js("slk.runnable().some((p) => p.rows.some((r) => r.label === 'Close thread'))"), await keyline());
@@ -532,7 +532,7 @@ Object.assign(flux, await js(`(async () => {
 })()`));
 await drawn();
 flux.end = await js(`(() => { const s = document.getElementById('chan-stream'); return s.scrollHeight - s.clientHeight - s.scrollTop; })()`);
-check('the view growing and getting a little shorter again in one task under the reader at its newest message (the box closing as the hold\'s banner comes in) asks for no older ones, and the stream is back at its newest',
+check('the view growing and getting a little shorter again in one task under the reader at its newest message asks for no older ones, and the stream is back at its newest',
   flux.top >= 100 && flux.top < 200 && flux.clamped < flux.top && flux.short >= 10 && asked().length === flux.before && flux.end <= 4, { ...flux, asked: asked() });
 await js(`document.getElementById('gap').remove()`);
 await drawn();
@@ -576,13 +576,8 @@ for (const keys of ['g g', 'G']) {
   const got = { atFirst: (await sel()).ids };
   const olderBefore = posts.filter((x) => x.body.type === 'older').length;
   for (const c of ['channel', 'thread']) {
-    // The page came back on another conversation than it left: his first
-    // keys hold, and he ends each hold.
-    for (let i = 0; i < 4; i++) {
-      await tab.asReader(`slk.focusColumn(document.getElementById('${c}'))`);
-      if (!(await tab.endHold())) break;
-    }
-    const at = `${await js('slk.col.id')}${(await js('slk.holding()')) ? ', held' : ''}`;
+    await tab.asReader(`slk.focusColumn(document.getElementById('${c}'))`);
+    const at = await js('slk.col.id');
     for (const k of keys.split(' ')) await key(k);
     await drawn();
     got[c] = at === c ? await selectedIn(c) : `the keys were in ${at}`;

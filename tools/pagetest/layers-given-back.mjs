@@ -1,8 +1,9 @@
-// A form slk opens of its own accord takes the cursor when he ends its
-// hold (page.js, holdTarget); when slk closes it, the cursor goes back to
-// where it was before the form opened (giveFocusBack), as if the form had
-// never had it. Two ways in: the form opens over his reply box, and the
-// form opens while another hold already has the cursor on its banner.
+// A form slk opens of its own accord takes the cursor at his next key
+// (forms.js says so in its own toast; the key is typed nowhere); when slk
+// closes it, the cursor goes back to where it was before the form opened
+// (giveFocusBack), as if the form had never had it. Two ways in: the form
+// opens over his reply box, and the form opens just after slk moved the
+// channel on its own.
 // Invented content.
 import { check, page, reset, caughtUp } from './holdwalk/table.mjs';
 import { state, s, js } from './layers/setup.mjs';
@@ -16,13 +17,10 @@ const slkSends = async (...parts) => {
   await caughtUp();
   await sleep(200);
 };
-const endHolds = async () => {
-  for (let i = 0; i < 4 && (await js('slk.holding()')); i++) await page.endHold();
-};
 
 const cells = [
   ['the form opens over his reply box', async () => {}],
-  ['the form opens while slk\'s move of the channel holds his keys', async () => {
+  ['the form opens just after slk moved the channel on its own', async () => {
     state.conv = 'C2';
     await slkSends('channel-head', 'channel', 'channel-box');
   }],
@@ -34,13 +32,14 @@ for (const [name, before] of cells) {
   await before();
   state.form = formHTML;
   await slkSends('form');
-  await endHolds();
+  await page.key('k');
+  await sleep(150);
   const inForm = await here();
   state.form = '';
   await slkSends('form');
-  await endHolds();
   const after = await here();
-  check(`${name}: after its hold the cursor is in the form, and once slk closes it the cursor and his keys are in the reply box again`, inForm.top === 'form' && inForm.inTop && after.on === 'box' && after.keys.startsWith('box|') && !after.top, { inForm, after });
+  const box = await js("document.getElementById('box').value");
+  check(`${name}: his next key puts the cursor in the form and is typed nowhere, and once slk closes it the cursor and his keys are in the reply box again`, inForm.top === 'form' && inForm.inTop && after.on === 'box' && after.keys.startsWith('box|') && !after.top && box === '', { inForm, after, box });
 }
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

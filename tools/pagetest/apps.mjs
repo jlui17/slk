@@ -86,13 +86,15 @@ const value = (block) => js(`(() => { const ff = document.querySelector('.ff[dat
 const FORM = fx('apps', 'form.html');
 const toastNow = () => js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.title).join('|')");
 showForm(FORM);
-// It moved slk's place, by no one's request: the keys hold until he goes
-// on (page.js, the gate), and then the cursor is in it, as in any layer
-// open when a hold ends.
+// It moved slk's place, by no one's request, and no act of his asked for
+// it: it opens without the cursor and says so on the key line (forms.js);
+// his next key is the form's, and at its end the cursor is in the form's
+// first field, as in any layer on top (page.js, cursorToTop).
 const openedAlone = await until(formOpen);
-const heldAtOpen = await js('slk.holding()');
-await page.endHold();
-check('a form slk opens of its own accord opens over the page as a panel, holds the keys until he goes on, then has the cursor in its first field (page.js, cursorToTop), and says so', openedAlone && heldAtOpen && (await focused()) === 'title' && (await toastNow()) === 'A form from Fixit is open. Your next key goes to it; Esc closes it.', { heldAtOpen, focused: await focused(), toast: await toastNow() });
+const saidAtOpen = await toastNow();
+const heldWords = await js("/Keys held|on its own/.test(document.body.innerText)");
+await page.blankKey();
+check('a form slk opens of its own accord opens over the page as a panel and says so, with no word of slk moving; after his next key the cursor is in its first field (page.js, cursorToTop)', openedAlone && !heldWords && saidAtOpen === 'A form from Fixit is open. Your next key goes to it; Esc closes it.' && (await focused()) === 'title', { saidAtOpen, heldWords, focused: await focused() });
 check('its key line: Tab and Esc Cancel, no Submit', JSON.stringify(await keyline()) === JSON.stringify(['Tab Next field', 'Esc Cancel']), await keyline());
 check('the layer is on top of every other', await js(`slk.top()?.name === 'form'`), await js('slk.top()?.name'));
 
@@ -139,35 +141,33 @@ check('and past Submit goes round to the first field', (await focused()) === 'ti
 
 // An update of the part keeps what is typed. The app showing errors in
 // the step changes its words: of its own accord that is another step
-// (Submit acts on the whole step, page.js slk.reading), so the keys hold,
-// and Esc gives the cursor back to the field, caret too.
+// (Submit acts on the whole step, page.js slk.reading). The page says
+// nothing of it, and the cursor stays in the field, caret too.
 await click('.ff[data-block="what"] textarea');
 await js(`(() => { const t = document.querySelector('.ff[data-block="what"] textarea'); t.setSelectionRange(4, 4); })()`);
 showForm(fx('apps', 'form-errors.html').replace('data-gen="8"', 'data-gen="7"'));
 await until(() => js(`!!document.querySelector('.ff-err')`));
 check('an update shows the errors under their fields', JSON.stringify(await js(`[...document.querySelectorAll('.ff-err')].map((e) => e.closest('.ff').dataset.block + ': ' + e.textContent)`)) === JSON.stringify(['title: Required', 'where: Pick the station the kiosk is at']), null);
 check('... and keeps every value typed or chosen', JSON.stringify([await value('title'), await value('what'), await value('how'), await value('where')]) === JSON.stringify(['Card jq rD1', 'The screen froze\nafter a refund\nit beeps', 'high', 'hl']), [await value('title'), await value('what'), await value('how'), await value('where')]);
-await until(() => js('slk.holding()'));
-check('... and, its words changed by the app of its own accord, holds the keys', await js('slk.holding()'), await keyline());
-await page.endHold();
-check('... and Esc gives the cursor back to the field, caret too', (await focused()) === 'what' && (await js(`document.activeElement.selectionStart`)) === 4, [await focused(), await js('document.activeElement.selectionStart')]);
+const noWords = () => js("!/Keys held|on its own|Go on/.test(document.body.innerText)");
+check('... and, its words changed by the app of its own accord, the page says nothing of it and the cursor stays in the field, caret too', (await noWords()) && (await focused()) === 'what' && (await js(`document.activeElement.selectionStart`)) === 4, [await keyline(), await focused(), await js('document.activeElement.selectionStart')]);
 // The same step drawn again with only its Gen new is the same place on
-// the page, but slk counts every update of the app's view as a move of
-// its place (pagePlace, internal/ui): the keys hold, saying the app changed the form,
-// and Esc gives the cursor back where it was.
+// the page, though slk counts every update of the app's view as a move of
+// its place (pagePlace, internal/ui): the page says nothing, and the
+// cursor stays where it was.
 showForm(fx('apps', 'form-errors.html'));
-await until(() => js('slk.holding()'));
-const genLine = { line: await keyline(), banner: await page.banner() };
-await page.endHold();
-check('the same step drawn again with only its Gen new holds the keys, its banner saying the app changed the form; Esc gives the keyboard back where it was, caret too', genLine.line.join(' ') === 'Esc Go on' && genLine.banner?.cause === 'form' && !(await js('slk.holding()')) && (await focused()) === 'what' && (await js(`document.activeElement.selectionStart`)) === 4, [genLine, await focused(), await js('document.activeElement.selectionStart')]);
+await until(() => js(`document.querySelector('.form-shade [data-gen]')?.dataset.gen === '8'`), 1500);
+await sleep(200);
+const genLine = { line: await keyline(), quiet: await noWords() };
+check('the same step drawn again with only its Gen new: the page says nothing of it, and the keyboard stays where it was, caret too', genLine.quiet && (await focused()) === 'what' && (await js(`document.activeElement.selectionStart`)) === 4, [genLine, await focused(), await js('document.activeElement.selectionStart')]);
 await shot('760-form-errors.png');
 // The app putting its next step in the form's place, with no act of the
-// reader's behind it, moves where his keys write: they hold.
+// reader's behind it, moves where his keys write: the page says nothing,
+// and the cursor stays in the field.
 showForm(fx('apps', 'form-errors.html').replace('We answer within a day.', 'We answer within the hour.'));
-await until(() => js('slk.holding()'));
-check('the app\'s next step in the form\'s place, of its own accord, holds the keys', await js('slk.holding()'), await keyline());
-await page.endHold();
-check('... and Esc gives the cursor back to the field, caret too', (await focused()) === 'what' && (await js(`document.activeElement.selectionStart`)) === 4, [await focused(), await js('document.activeElement.selectionStart')]);
+await until(() => js(`document.querySelector('.form-shade').textContent.includes('We answer within the hour.')`), 1500);
+await sleep(200);
+check('the app\'s next step in the form\'s place, of its own accord: the page says nothing of it, and the cursor stays in the field, caret too', (await noWords()) && (await focused()) === 'what' && (await js(`document.activeElement.selectionStart`)) === 4, [await keyline(), await focused(), await js('document.activeElement.selectionStart')]);
 
 // Keys while the keyboard is outside the panel come back into it.
 await page.mouse(5, 5, true);
@@ -224,16 +224,13 @@ await size(1440, 900);
 await shot('1440-form.png');
 await size(760, 900);
 // slk opened this form of its own accord over where the reader left his
-// keys: the next key is held (an Enter must not submit a form that came
-// under his keys), Esc goes on, and the next Esc closes the form.
-const formHeld = { line: await keyline(), banner: await page.banner() };
-check('a form slk opens over the reader\'s place holds his next key, and its banner says his keys are in a new form', formHeld.line.join(' ') === 'Esc Go on' && formHeld.banner?.cause === 'moved' && formHeld.banner?.head === 'new' && formHeld.banner?.part === 'layer form', formHeld);
+// keys: the page says nothing of slk moving, an Enter submits nothing (a
+// form that came under his keys), and Esc closes the form.
+check('a form slk opens over the reader\'s place: the page says nothing of slk moving', await noWords(), await keyline());
 const nHeld = posts.length;
 await key('Enter');
 await sleep(150);
-check('... and Enter then sends nothing', posts.length === nHeld, posts.slice(nHeld));
-await key('Escape');
-check('... and Esc goes on, closing nothing', (await formOpen()) && !(await js('slk.holding()')), await keyline());
+check('... and Enter then sends nothing, the form still open', posts.length === nHeld && (await formOpen()), posts.slice(nHeld));
 await key('Escape');
 await sleep(150);
 check('Esc sends form-close naming the form', last().type === 'form-close' && last().view === 'V1', last());
@@ -242,8 +239,9 @@ check('... and the panel goes when slk closes it', !(await formOpen()), null);
 
 // The errors that answer his own Submit come in the commit of that
 // request (by its id): with no act of his since, they are the answer he
-// asked for and nothing holds. After an act of his, or in a commit that
-// is not his request's, they change the step under his keys: they hold.
+// asked for. After an act of his, or in a commit that is not his
+// request's, they change the step under his keys: the page says nothing
+// of it either, and his values and the cursor stay.
 const freshForm = async () => {
   showForm('');
   await until(async () => !(await formOpen()));
@@ -281,20 +279,17 @@ await submitThen(async () => {
   await page.type('z');
 });
 check('a click while his Submit waits does nothing, and the line says "Sending…" with Esc', JSON.stringify(sendingLine) === JSON.stringify(['Sending…', 'Esc Stop waiting']), sendingLine);
-check('errors in his Submit\'s own commit after he typed since hold the keys', await js('slk.holding()'), await keyline());
+check('errors in his Submit\'s own commit after he typed since: the page says nothing of it', await noWords(), await keyline());
 check('... and keep his values', (await value('title')) === 'Card' && (await value('what')).endsWith('z'), [await value('title'), await value('what')]);
-await page.endHold();
-check('... and Esc gives the cursor back to the field, caret too', (await focused()) === 'what' && (await js(`document.activeElement.selectionStart`)) === (await value('what')).length, [await focused(), await js('document.activeElement.selectionStart')]);
+check('... and the cursor stays in the field, caret too', (await focused()) === 'what' && (await js(`document.activeElement.selectionStart`)) === (await value('what')).length, [await focused(), await js('document.activeElement.selectionStart')]);
 await submitThen(async () => {}, '');
-check('errors in a commit by no request, after his Submit, with the keyboard on Submit, hold the keys', await js('slk.holding()'), await keyline());
-await page.endHold();
-check('... and keep his values, the cursor back where it was', (await value('title')) === 'Card' && (await js(`!!document.activeElement.closest('.form-shade')`)), [await value('title'), await focused()]);
+check('errors in a commit by no request, after his Submit, with the keyboard on Submit: the page says nothing of it', await noWords(), await keyline());
+check('... and keep his values, the cursor in the form', (await value('title')) === 'Card' && (await js(`!!document.activeElement.closest('.form-shade')`)), [await value('title'), await focused()]);
 state.outcomes.push(['r-other', 'pending']);
 s.push('outcomes');
 await submitThen(async () => {}, 'r-other');
-check('errors in another request\'s commit, after his Submit, with the keyboard on Submit, hold the keys', await js('slk.holding()'), await keyline());
-await page.endHold();
-check('... and keep his values, the cursor back where it was', (await value('title')) === 'Card' && (await js(`!!document.activeElement.closest('.form-shade')`)), [await value('title'), await focused()]);
+check('errors in another request\'s commit, after his Submit, with the keyboard on Submit: the page says nothing of it', await noWords(), await keyline());
+check('... and keep his values, the cursor in the form', (await value('title')) === 'Card' && (await js(`!!document.activeElement.closest('.form-shade')`)), [await value('title'), await focused()]);
 showForm('');
 await until(async () => !(await formOpen()));
 if (await js('slk.holding()')) await page.endHold();
@@ -315,7 +310,7 @@ check('Enter on Open in Slack sends form-open-in-slack', last().type === 'form-o
 // tab's storage, and a reload starts the form empty.
 showForm(FORM);
 await until(formOpen);
-await page.endHold(); // it came over the reader's place: he goes on first, and the cursor is in its first field
+await page.blankKey(); // it came over the reader's place with no cursor in it: his next key is the form's, and the cursor is in its first field
 await page.type('Kiosk 4 card reader');
 // The tab keeps only his last choice: slk's place counter, the place by
 // its ids and names, and what he approved (page.js, keptGenKey), so a
@@ -439,7 +434,8 @@ await sleep(150);
 // The app redraws its Home under the question. A redraw that leaves the
 // button as it was keeps the question; one that changes the button's
 // words or value (slk's data-drawn) ends it, and Enter then presses
-// nothing: it asks again, in the new words.
+// nothing: it asks again, in the new words, and the page says nothing of
+// the app's redraw.
 const home = fx('apps', 'apphome.html');
 const redraw = async (html) => {
   state.homeHTML = html;
@@ -456,15 +452,10 @@ const nRedraw = posts.length;
 check('a redraw that changes the button ends its question', (await asking()) === '', await asking());
 await key('Enter');
 await sleep(150);
-check('... and Enter then sends nothing: the question went from under the reader\'s keys, so the key is held', posts.length === nRedraw && (await asking()) === '' && (await keyline()).join(' ') === 'Esc Go on' && !!(await page.banner()), { posts: posts.slice(nRedraw), asking: await asking(), line: await keyline() });
-console.log('INFO the hold after the redraw', JSON.stringify(await keyline()));
-await page.endHold();
-await key('Enter');
-await sleep(150);
-check('... and once he goes on, Enter asks again, in the new words', posts.length === nRedraw && (await asking()).startsWith('Close 40 reports? Every rider in the city is told.'), { posts: posts.slice(nRedraw), asking: await asking() });
+check('... and Enter then sends nothing and the page says nothing of the redraw: it asks again, in the new words', posts.length === nRedraw && (await asking()).startsWith('Close 40 reports? Every rider in the city is told.'), { posts: posts.slice(nRedraw), asking: await asking() });
 await key('Escape');
 // The app draws the button under his keys back as it was: another
-// control there, so the keys hold until he goes on.
+// control there.
 await redraw(home);
 await page.endHold();
 await key('j');

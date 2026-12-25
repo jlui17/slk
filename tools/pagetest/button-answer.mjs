@@ -1,14 +1,14 @@
 // An app's answer to a press of its button (fixture/button): he presses a
 // button of a message, Slack takes the press, and the app draws the
 // message again without that button. The press shows on the button at
-// once and until that answer, and the answer holds nothing: his keys go
-// to the message he pressed in. What still holds is walked beside it. Run on lib.mjs's stub and headless
+// once and until that answer, and the page says nothing of the answer:
+// his keys go to the message he pressed in, and so they do when the
+// buttons go in any other way. Run on lib.mjs's stub and headless
 // Chrome; every app, person and message is invented.
 //
 //   node tools/pagetest/button-answer.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
 import { stub, browser, check, done, sleep, esc, fixture } from './lib.mjs';
-import { paintHeld } from './paint/held.mjs';
 
 const parts = {};
 for (const n of ['head', 'thread', 'box', 'links']) parts[n] = fs.readFileSync(fixture('button', `${n}.html`), 'utf8');
@@ -65,8 +65,12 @@ const where = () => js(`(() => { const k = JSON.parse(slk.keyboardAt())[1]; cons
 const held = () => js('slk.holding()');
 const sign = (ts, i) => js(`(() => { const b = document.querySelector(${JSON.stringify(btn(ts, i))}); return b && { text: b.textContent, waiting: b.classList.contains('waiting'), aria: b.getAttribute('aria-disabled') }; })()`);
 const selected = () => js("document.querySelector('article.msg.sel')?.id || ''");
-const { hold: holdPaint, release: releasePaint, owed: paintOwed } = paintHeld(js);
-const caught = async () => { for (let i = 0; i < 150 && !(await js(`[...slk.parts].every(([n, p]) => !(n in ${JSON.stringify(versions)}) || p.seen >= ${JSON.stringify(versions)}[n])`)); i++) await sleep(20); };
+// said is every word of a notice of slk moving that the page shows; quiet
+// is that beside where his keys are.
+const said = () => js("document.body.innerText.match(/Keys held|slk moved|on its own|The page moved|Go on/g) || []");
+const quiet = async () => ({ said: await said(), where: await where() });
+// onMessage: nothing is said and his keys are on message ts, on no button.
+const onMessage = (q, ts) => !q.said.length && q.where.part === 'thread' && q.where.selected === `m-${ts}` && q.where.focus === 'body';
 const noteOf = (ts) => js(`(() => { const n = document.querySelector('${sel(ts).replace(/\\/g, '\\\\')} .note'); return n && n.dataset.kind + ': ' + n.textContent; })()`);
 
 // fresh puts the thread back as the fixture draws it, on a page opened as
@@ -115,7 +119,7 @@ async function pressed(by, answer, { after = 800, doneAt = 400, of = P, index = 
     outcome(id, 'done');
   }
   await sleep(400);
-  return { sent: posts.length - n, before, signBefore, held: await held(), banner: await tab.banner(), where: await where() };
+  return { sent: posts.length - n, before, signBefore, held: await held(), banner: await tab.banner(), said: await said(), where: await where() };
 }
 
 await tab.open(slk.url);
@@ -280,38 +284,12 @@ for (const by of ['click', 'key']) {
   check('once Slack took a press of Add them, its sibling Do nothing takes a press while Add them still says Sending: two presses went to slk, and the word is on Do nothing alone', before.text === 'Add themSending' && posts.length === n + 2 && last().index === 1 && signs[0].text === 'Add them' && signs[1].text === 'Do nothingSending', [before, posts.length - n, last().index, signs]);
 }
 
-// ---------- what still holds ----------
+// ---------- the buttons go in other ways ----------
+// Each of these held his keys under a notice once. Now the page says
+// nothing, his keys are on the message whose buttons went, and his next
+// key acts from it.
 {
-  // A key pressed before the page painted the app's answer: the answer
-  // itself holds nothing, and the key holds, as after any commit by no
-  // request that moved his keys.
-  await fresh();
-  await click(`${sel(P)} .body p`);
-  await key('b');
-  await key('Enter');
-  await sleep(100);
-  outcome(last().id, 'pending');
-  await sleep(150);
-  outcome(last().id, 'done');
-  await sleep(300);
-  await holdPaint();
-  parts.thread = answers.gone();
-  slk.push('thread');
-  await caught();
-  const before = [await held(), await paintOwed()];
-  await key('j', { unseen: true });
-  const owed = await paintOwed();
-  await releasePaint();
-  await sleep(400);
-  const b = await tab.banner();
-  console.log('a key before the answer\'s paint: ' + JSON.stringify({ before, owed, held: await held(), cause: b?.cause, selected: await selected() }));
-  check('a key pressed before the page painted the app\'s answer holds, and acts on nothing: j selects no other message', before[0] === false && before[1] === true && owed === true && (await held()) && (await selected()) === `m-${P}`, [before, owed, await held(), b?.cause, await selected()]);
-  await tab.endHold();
-}
-{
-  // A hold already stands when the answer comes (slk moved its place
-  // after his press): the gate would not have let an input act just
-  // before the answer, so it is not taken as his (condition 7).
+  // slk moved its place after his press, and the app's answer comes then.
   await fresh();
   await click(`${sel(P)} .body p`);
   await key('b');
@@ -323,18 +301,19 @@ for (const by of ['click', 'key']) {
   await sleep(300);
   slk.moved('head');
   await sleep(400);
-  const first = [await held(), (await tab.banner())?.cause];
+  const first = await said();
   parts.thread = answers.gone();
   slk.push('thread');
   await sleep(400);
-  check('slk moved its place after his press and the page holds; the app\'s answer then comes under that hold: the page still holds', first[0] === true && (await held()), [first, await held(), (await tab.banner())?.cause]);
-  await tab.endHold();
+  const q = await quiet();
+  await key('j');
+  const next = (await where()).selected;
+  check('slk moved its place after his press, and the app\'s answer then takes the buttons: the page says nothing at either, his keys are on the message he pressed in, and j selects the message under it', !first.length && onMessage(q, P) && next === `m-${L}`, [first, q, next]);
 }
 {
   // The commit that takes the buttons shows another thread in the column
   // while naming slk's counter as unmoved. slk sends no such commit (its
-  // counter moves when its place does); the page's own clause holds it
-  // (condition 8).
+  // counter moves when its place does).
   await fresh();
   await click(`${sel(P)} .body p`);
   await key('b');
@@ -347,14 +326,14 @@ for (const by of ['click', 'key']) {
   parts.thread = answers.elsewhere();
   slk.push('thread', { place: slk.place });
   await sleep(400);
-  const b = await tab.banner();
-  check('the buttons go in a commit that shows another thread in the column with slk\'s counter unmoved: the page holds', (await held()) && !!b, [await held(), b?.cause, b?.head]);
-  await tab.endHold();
+  const q = await quiet();
+  await key('j');
+  const next = await where();
+  check('the buttons go in a commit that shows another thread in the column with slk\'s counter unmoved: the page says nothing, his keys are in the thread on no button, and j moves the selection there', !q.said.length && q.where.part === 'thread' && q.where.focus === 'body' && next.part === 'thread' && next.selected !== q.where.selected && !(await said()).length, [q, next]);
 }
 {
-  // Where W9 declines, the page has already selected the message he
-  // pressed in: with another message selected when he clicked Hold, the
-  // hold stands with the app's message selected.
+  // With another message selected when he clicked Hold, the page has
+  // already selected the message he pressed in.
   await fresh();
   await click(`${sel(L)} .body p`);
   const was = await selected();
@@ -369,9 +348,8 @@ for (const by of ['click', 'key']) {
   parts.thread = answers.gone();
   slk.moved('thread');
   await sleep(400);
-  const b = await tab.banner();
-  check('he clicked Hold with another message selected, and slk\'s place moves in the answer\'s commit: the page holds, with the app\'s message selected', was === `m-${L}` && (await held()) && b?.cause === 'moved' && (await selected()) === `m-${P}`, [was, await held(), b?.cause, await selected()]);
-  await tab.endHold();
+  const q = await quiet();
+  check('he clicked Hold with another message selected, and slk\'s place moves in the answer\'s commit: the page says nothing, with the app\'s message selected', was === `m-${L}` && onMessage(q, P), [was, q]);
 }
 {
   // An update of the message with no press of his: his keys are on Hold
@@ -383,9 +361,10 @@ for (const by of ['click', 'key']) {
   parts.thread = answers.gone();
   slk.push('thread');
   await sleep(400);
-  const b = await tab.banner();
-  check('the app takes the buttons away under his keys with no press of his: the page holds, as before', (await held()) && b?.cause === 'moved', [await held(), b]);
-  await tab.endHold();
+  const q = await quiet();
+  await key('j');
+  const next = (await where()).selected;
+  check('the app takes the buttons away under his keys with no press of his: the page says nothing, his keys are on that message, and j selects the message under it', onMessage(q, P) && next === `m-${L}`, [q, next]);
 }
 {
   // A press of his that is not the last thing he did: he pressed, then
@@ -406,9 +385,8 @@ for (const by of ['click', 'key']) {
   parts.thread = answers.gone();
   slk.push('thread');
   await sleep(400);
-  const b = await tab.banner();
-  check('he pressed Hold and then moved his keys to Ship it, and the buttons go: the page holds', on.focus === `m-${P}#1` && (await held()) && b?.cause === 'moved', [on, await held(), b]);
-  await tab.endHold();
+  const q = await quiet();
+  check('he pressed Hold and then moved his keys to Ship it, and the buttons go: the page says nothing, and his keys are on that message', on.focus === `m-${P}#1` && onMessage(q, P), [on, q]);
 }
 {
   // Another message's buttons, under his keys, go in the commit that
@@ -428,22 +406,20 @@ for (const by of ['click', 'key']) {
   parts.thread = answers.both();
   slk.push('thread');
   await sleep(400);
-  const b = await tab.banner();
-  check('the answer to his press of Hold comes with another message\'s buttons gone from under his keys: the page holds', on.focus === `m-${E}#0` && (await held()) && b?.cause === 'moved', [on, await held(), b]);
-  await tab.endHold();
+  const q = await quiet();
+  check('the answer to his press of Hold comes with another message\'s buttons gone from under his keys: the page says nothing, and his keys are on the message they were in', on.focus === `m-${E}#0` && onMessage(q, E), [on, q]);
 }
 {
   // slk's place moves in the commit that takes the buttons away.
   const r = await pressed('key', 'gone', { moved: true });
-  check('slk\'s place moves in the commit that takes the buttons away: the page holds', r.held && r.banner?.cause === 'moved', r);
-  await tab.endHold();
+  check('slk\'s place moves in the commit that takes the buttons away: the page says nothing, and his keys are on the message he pressed in', onMessage(r, P), r);
 }
 
 // ---------- the app changes nothing ----------
 {
   // Slack took the press and the app left the message as it was: after
   // 10 s the word comes off, and nothing is said. An answer later than
-  // that is no answer to his press: it holds.
+  // that says nothing either.
   await fresh();
   await click(`${sel(P)} .body p`);
   await key('b');
@@ -461,9 +437,8 @@ for (const by of ['click', 'key']) {
   parts.thread = answers.gone();
   slk.push('thread');
   await sleep(400);
-  const b = await tab.banner();
-  check('the buttons go later than 10 s after his press: the page holds', (await held()) && b?.cause === 'moved', [await held(), b]);
-  await tab.endHold();
+  const q = await quiet();
+  check('the buttons go later than 10 s after his press: the page says nothing, and his keys are on the message', onMessage(q, P), q);
 }
 {
   // slk never says where the press stands.

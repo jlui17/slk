@@ -2,19 +2,20 @@
 // channel under it (the same element; what it acts on changes). The
 // channel box's Send and the header's star stay where they are when slk
 // moves the channel column to #launches by no request of his, and the
-// box's text becomes #launches' draft (box.js, show). What stands between
-// his click and a send or a star for the place he did not choose is the
-// hold slk's move raises at once (page.js, holdIfMoved), which stands
-// before his click; with none, the gate holds at his press all the same
-// (admit: his keys' place is not the one he chose). His click once the
-// still time lets it act sends nothing, and the hold names #launches.
-// The twin with no move sends his draft to #kiosk, or stars #kiosk.
+// box's text becomes #launches' draft (box.js, show). The page says
+// nothing of slk's move. What stands between his click on Send and a
+// message in the conversation he did not choose is the one send guard
+// (page.js, retargeted): the first Send is not sent, the box says so
+// naming #launches, and keeps its text. The star is no send: his click
+// once the still time lets it act stars the channel the header shows,
+// #launches. The twin with no move sends his draft to #kiosk, or stars
+// #kiosk.
 //
 // Each place has a draft of its own (#kiosk: "Draft for kiosk", #launches:
 // "Draft for launches"); his own text goes into #kiosk's box by his press
 // and typing. KP_DEADLINE. Invented content, the stub of
 // layers/setup.mjs, headless Chrome.
-import { check, reset, caughtUp, reload } from './holdwalk/table.mjs';
+import { check, reset, caughtUp, reload, said } from './holdwalk/table.mjs';
 import { done, deadlineIn, sleep } from './lib.mjs';
 import { page, js, s, state, until, parts } from './layers/setup.mjs';
 
@@ -74,12 +75,13 @@ async function cell(cn, moved) {
       r.boxAfter = c.draft ? await js("document.querySelector('#col-chan textarea').value") : null;
       await sleep(250);
     }
-    r.heldBefore = await js('slk.holding()');
+    r.saidBefore = await said();
     await click(c.sel);
     await sleep(400);
     r.sent = s.posts.slice(n0).filter((p) => !QUIET.includes(p.type)).map((p) => ({ type: p.type, channel: p.channel, text: p.text }));
-    r.held = await js('slk.holding()');
-    r.banner = r.held ? await js("(document.getElementById('held')?.dataset?.text || '').split('\\n').join(' / ')") : '';
+    r.said = await said();
+    r.note = await js("(() => { const n = slk.boxes.find((x) => x.area.id !== 'box')?.note; return n && n.getClientRects().length ? n.textContent : ''; })()");
+    r.boxEnd = c.draft ? await js("document.querySelector('#col-chan textarea').value") : null;
   } catch (e) {
     r.error = String(e).slice(0, 200);
   }
@@ -93,14 +95,16 @@ const rows = [];
 for (const cn of Object.keys(controls)) for (const moved of [false, true]) rows.push(await cell(cn, moved));
 
 const ran = rows.filter((r) => !r.error);
-const line = (r) => [r.control, r.moved ? 'after slk moved the channel' : 'no move', `sent ${JSON.stringify(r.sent)}`, `held before his click ${r.heldBefore}`, `held ${r.held}${r.held ? ` "${r.banner}"` : ''}`, `kept ${r.kept ?? '-'}`, `box ${JSON.stringify(r.box ?? null)} -> ${JSON.stringify(r.boxAfter ?? null)}`];
+const line = (r) => [r.control, r.moved ? 'after slk moved the channel' : 'no move', `sent ${JSON.stringify(r.sent)}`, `said before his click ${JSON.stringify(r.saidBefore)}`, `said after ${JSON.stringify(r.said)}`, `the box's note ${JSON.stringify(r.note)}`, `kept ${r.kept ?? '-'}`, `box ${JSON.stringify(r.box ?? null)} -> ${JSON.stringify(r.boxAfter ?? null)} -> ${JSON.stringify(r.boxEnd ?? null)}`];
 check(`(listed for reading) every click (${rows.length})`, true, rows.map((r) => (r.error ? [r.control, r.moved, 'ERROR ' + r.error] : line(r))));
 const twins = ran.filter((r) => !r.moved);
-const twinBad = twins.filter((r) => r.held || r.sent.length !== 1 || r.sent[0].type !== controls[r.control].sends || r.sent[0].channel !== 'C1' || (controls[r.control].draft && !String(r.sent[0].text).includes(TYPED)));
-check(`no move: Send sends his draft to #kiosk, the star stars #kiosk, once, nothing held (${twins.length})`, twins.length === 2 && !twinBad.length, twinBad.map(line));
+const twinBad = twins.filter((r) => r.saidBefore.length || r.said.length || r.sent.length !== 1 || r.sent[0].type !== controls[r.control].sends || r.sent[0].channel !== 'C1' || (controls[r.control].draft && !String(r.sent[0].text).includes(TYPED)));
+check(`no move: Send sends his draft to #kiosk, the star stars #kiosk, once, nothing said (${twins.length})`, twins.length === 2 && !twinBad.length, twinBad.map(line));
 const moved = ran.filter((r) => r.moved);
-const movedBad = moved.filter((r) => !r.kept || !r.heldBefore || r.sent.length || !r.held || !r.banner.includes('#launches') || (controls[r.control].draft && !String(r.boxAfter).includes('launches')));
-check(`slk moved the channel under a kept control: the hold stands before his click, which sends and stars nothing, and it names #launches (${moved.length})`, moved.length === 2 && !movedBad.length, movedBad.map(line));
+const movedBad = moved.filter((r) => !r.kept || r.saidBefore.length || (controls[r.control].draft
+  ? r.sent.length || r.note !== 'Not sent: this box now sends to #launches. Click Send again.' || !String(r.boxAfter).includes('launches') || r.boxEnd !== r.boxAfter
+  : r.said.length || r.sent.length !== 1 || r.sent[0].type !== 'star' || r.sent[0].channel !== 'C2'));
+check(`slk moved the channel under a kept control: nothing is said before his click; Send is not sent, the box says so naming #launches and keeps its text; the star stars #launches, the channel its header shows, once (${moved.length})`, moved.length === 2 && !movedBad.length, movedBad.map(line));
 check(`no cell errors (${rows.filter((r) => r.error).length} of ${rows.length})`, !rows.some((r) => r.error), rows.filter((r) => r.error).map((r) => [r.control, r.moved, r.error]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

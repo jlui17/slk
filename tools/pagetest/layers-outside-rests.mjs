@@ -48,29 +48,17 @@
 // owed at a press at once, or the still time was over at a press at once
 // on what moved.
 //
-// The paint guard has cells of its own, before the paint by
-// construction: for each layer slk's answer opens (More by M, Remove
-// preview by x; D's question opens in the page with no request, so it
-// has none) and each pointer (mouse, pen), the stub answers his key with
-// the page's frames held, so the layer is open and its paint owed; his
-// press outside it holds with the true cause and sends nothing; once the
-// frames run and the hold ends, the layer has the cursor, and the same
-// press after the wait does the row's outcome. hold-answer-layer.mjs
-// holds x's question to a mouse press the same way, but not More, not a
-// pen, and not the press after the hold.
-//
 // Before, the cell opened the layer with the opener's select and key at
 // once, so a press at once came inside or outside the still time of the
 // select's own scroll and the question's by chance, and before or after
 // the answer's paint by chance: More and Remove preview at once failed in
-// some rounds and not in others, and the paint guard held a varying count.
+// some rounds and not in others.
 //
 // Headless Chrome makes no frame for seconds after a tab the page opened
 // is closed (a link's): each cell waits for a frame before it starts.
 import { check, done, deadlineIn, sleep } from './lib.mjs';
 import { reset, caughtUp } from './holdwalk/table.mjs';
 import { page, js, state, s, sel, press, until, P, M } from './layers/setup.mjs';
-import { paintHeld } from './paint/held.mjs';
 
 deadlineIn(3_600_000);
 state.refuse = () => false;
@@ -102,7 +90,6 @@ const ways = [
   { name: 'at once, quick', rest: 0, waits: false },
   { name: 'at once, his y during it', rest: 160, key: 'y', waits: false },
 ];
-const notShown = "Keys held · The page had not shown slk's answer to your request yet.";
 const aFrame = () => js("new Promise((r) => { requestAnimationFrame(() => r(true)); setTimeout(() => r(false), 10000); })");
 const quiet = new Set(['look', 'draft', 'draft-preview', 'seen', 'read', 'typing', 'older']);
 const mouseAt = (type, xy, buttons, pointerType = 'mouse') => page.cdp('Input.dispatchMouseEvent', { type, x: xy[0], y: xy[1], button: type === 'mouseMoved' ? 'none' : 'left', buttons, clickCount: type === 'mouseMoved' ? 0 : 1, pointerType });
@@ -119,8 +106,8 @@ const closeOtherTabs = async () => {
 const MOVED = 'The page moved. Click again.';
 // scrolls is each stream's scroll position, by id.
 const scrolls = () => js("Object.fromEntries([...document.querySelectorAll('.stream')].map((s) => [s.id, s.scrollTop]))");
-const groups = { 'nothing changed': 0, 'the question fit, its stream still': 0, 'its stream scrolled, pressed at once': 0, 'its stream scrolled, pressed after the wait': 0, 'pressed before the paint': 0 };
-// held: the cells whose press the page held (only the paint guard's).
+const groups = { 'nothing changed': 0, 'the question fit, its stream still': 0, 'its stream scrolled, pressed at once': 0, 'its stream scrolled, pressed after the wait': 0 };
+// held: the cells whose press the page held (none may be).
 let held = 0;
 // pointOn is a point of the first of q's elements the pointer reaches
 // outside the top layer, with its message and stream.
@@ -152,9 +139,6 @@ async function fresh(cell) {
   await reset({ thread: true, w: 1440 });
   await page.endHold();
 }
-// The page's paint held (its frames and the stamp's marker): nothing it
-// draws is painted, or stamped as shown, until releasePaint.
-const { hold: holdPaint, release: releasePaint, owed: paintOwed } = paintHeld(js);
 const selected = (col) =>js(`document.querySelector('${col} article.msg.sel')?.id || ''`);
 const focused = (q) => js(`document.activeElement === document.querySelector(${JSON.stringify(q)})`);
 
@@ -305,123 +289,8 @@ for (let round = 0; round < 2; round++) {
     }
   }
 }
-// The paint guard's cells: the layer slk's answer to his key opens is
-// open and its paint owed (the page's frames held) when he presses on a
-// message outside it, with the mouse or a pen: in the stream the layer's
-// opening does not scroll (More's menu is over the thread, Remove
-// preview's question scrolls the channel), so nothing moves under the
-// press.
-const answered = { more: 'a channel message', 'remove-preview': 'a thread message' };
-const pointers = ['mouse', 'pen'];
-for (let round = 0; round < 2; round++) {
-  for (const [ln, tn] of Object.entries(answered)) for (const pointer of pointers) {
-    const cell = `${ln} | his ${pointer} press on ${tn} before the paint | round ${round + 1}`;
-    const tg = targets[tn];
-    await fresh(cell);
-    const [msg, key] = keyed[ln];
-    await sel(msg);
-    await sleep(500);
-    await page.seen();
-    let req = null;
-    state.answer = (b) => b.type === 'message-more' && !!(req = b);
-    await page.key(key);
-    await until(() => !!req, 3000);
-    state.answer = null;
-    if (!req) {
-      bad.push([cell, `his ${key} sent no message-more`]);
-      continue;
-    }
-    await holdPaint();
-    state.more = { id: req.id, ts: req.message };
-    state.outcomes.push([req.id, 'done']);
-    s.push('more', 'outcomes', { by: req.id });
-    if (!(await until(() => isOpen(ln), 3000))) {
-      bad.push([cell, 'the layer did not open']);
-      await releasePaint();
-      continue;
-    }
-    await caughtUp();
-    await hookToasts();
-    const at = await pointOn(tg.q);
-    if (!at) {
-      bad.push([cell, `no point of ${tn} the pointer reaches outside the layer`]);
-      await releasePaint();
-      continue;
-    }
-    const chanSel = await selected('#col-chan');
-    const threadSel = await selected('#col-main');
-    const n0 = s.posts.length;
-    const tabs0 = (await page.tabs()).length;
-    await mouseAt('mouseMoved', at.xy, 0, pointer);
-    if (!(await paintOwed())) {
-      bad.push([cell, 'the test missed its moment: no paint was owed at the press']);
-      await releasePaint();
-      continue;
-    }
-    const stood = (await scrolls())[at.stream];
-    page.refusedPress("a press before the page painted slk's answer holds at its start");
-    await mouseAt('mousePressed', at.xy, 1, pointer);
-    await mouseAt('mouseReleased', at.xy, 0, pointer);
-    if (!(await paintOwed())) {
-      bad.push([cell, 'the test missed its moment: no paint was owed after the press']);
-      await releasePaint();
-      await page.endHold();
-      continue;
-    }
-    await sleep(150);
-    const r = JSON.parse(await js("JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), held: slk.holding(), banner: slk.holding() ? document.getElementById('held')?.dataset.text.slice(0, 140) : '' })"));
-    await releasePaint();
-    await sleep(200);
-    cells++;
-    groups['pressed before the paint']++;
-    const why = [];
-    const sentSince = (n) => s.posts.slice(n).map((p) => p.type).filter((t) => !quiet.has(t));
-    if (!r.held) why.push('not held');
-    else {
-      held++;
-      if (!r.banner.startsWith(notShown)) why.push(`held: ${r.banner}`);
-    }
-    if (!r.open.includes(ln)) why.push(`the press closed the ${ln}`);
-    if (sentSince(n0).length) why.push(`sent ${JSON.stringify(sentSince(n0))}`);
-    if (r.held) {
-      await page.endHold();
-      if (!(await cursorIn(ln))) why.push(`after the hold the ${ln} is closed or the cursor is outside it`);
-    }
-    // The same press after the wait does the row's outcome.
-    const n1 = s.posts.length;
-    await js('(window.__toasts = [], 0)');
-    await page.seen();
-    if ((await scrolls())[at.stream] !== stood) why.push(`the test missed its moment: the ${at.stream} moved under the press (${stood} to ${(await scrolls())[at.stream]})`);
-    await page.untilClickActs(at.xy);
-    await mouseAt('mouseMoved', at.xy, 0, pointer);
-    await mouseAt('mousePressed', at.xy, 1, pointer);
-    await mouseAt('mouseReleased', at.xy, 0, pointer);
-    await sleep(400);
-    await caughtUp();
-    const r2 = JSON.parse(await js("JSON.stringify({ open: slk.layers.filter((l) => l.open()).map((l) => l.name), held: slk.holding(), banner: slk.holding() ? document.getElementById('held')?.dataset.text.slice(0, 140) : '', toasts: window.__toasts })"));
-    const tabs = (await page.tabs()).length - tabs0;
-    const sent = sentSince(n1);
-    if (r2.held) why.push(`the press after the hold held: ${r2.banner}`);
-    if (r2.toasts.length) why.push(`the press after the hold toasts ${JSON.stringify(r2.toasts)}`);
-    if (r2.open.includes(ln)) why.push(`the ${ln} stayed open after the press after the hold`);
-    if (kinds[ln] === 'closes it') {
-      const chanNow = await selected('#col-chan');
-      const threadNow = await selected('#col-main');
-      if (tabs || sent.length || chanNow !== chanSel || threadNow !== threadSel) why.push(`the press after the hold acted: tabs ${tabs}, sent ${JSON.stringify(sent)}, selected ${chanNow}/${threadNow}`);
-    } else {
-      if (sent.length || tabs) why.push(`the press after the hold sent ${JSON.stringify(sent)}, tabs ${tabs}`);
-      if ((await selected(tg.col)) !== at.msg) why.push(`the press after the hold selected ${JSON.stringify(await selected(tg.col))}, not ${at.msg}`);
-    }
-    await page.blankKey();
-    await page.ended();
-    if (await js('slk.holding()')) why.push(`his next key held: ${await js("document.getElementById('held')?.dataset.text.slice(0, 140)")}`);
-    console.log('CELL', cell, '[pressed before the paint]', why.length ? why.join('; ') : 'ok');
-    if (why.length) bad.push([cell, ...why]);
-  }
-}
 const want = 2 * Object.values(stands).flat().length * Object.keys(targets).length * ways.length;
-const wantBefore = 2 * Object.keys(answered).length * pointers.length;
 console.log('INFO groups', JSON.stringify(groups), 'held', held);
 check(`(listed for reading) the cells by group: ${Object.entries(groups).map(([g, n]) => `${g} ${n}`).join(', ')}; held: ${held}`, true);
-check(`a press outside a layer after the page painted slk's answer, released after 0 to 700 ms or with his y or j during it, after the still time or at once: never holds, does what its outsidePress row says every time (a key during it dropped with "Finish the click first."), and his next key holds nothing; where the layer's opening scrolled the target's stream, a press at once is refused with the toast, sends nothing and leaves the layer open, and the same press after the wait does the row's outcome; before the page painted the layer slk's answer opened (More, Remove preview), his mouse or pen press holds with the true cause, sends nothing, the layer keeps the cursor, and the same press after the hold does the row's outcome (${cells} of ${want + wantBefore} cells; held ${held}, want ${wantBefore})`, !bad.length && cells === want + wantBefore && held === wantBefore, bad.slice(0, 16));
+check(`a press outside a layer after the page painted slk's answer, released after 0 to 700 ms or with his y or j during it, after the still time or at once: never holds, does what its outsidePress row says every time (a key during it dropped with "Finish the click first."), and his next key holds nothing; where the layer's opening scrolled the target's stream, a press at once is refused with the toast, sends nothing and leaves the layer open, and the same press after the wait does the row's outcome (${cells} of ${want} cells)`, !bad.length && cells === want && held === 0, bad.slice(0, 16));
 done();

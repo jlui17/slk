@@ -210,7 +210,7 @@ const cases = {
   // opened on that thread: w, and its "…". The t3 look's only.
   // Its keyboard is outside the place the keys hold on: once its row is
   // gone the keys do not hold (docs/fork.md, "The sidebar on the page").
-  pinned: { t3: true, mark: '#pinned .pn-stop.at', open: () => enterPinned(), part: 'pinned', row: '.pn-row', attr: 'data-key', holds: false },
+  pinned: { t3: true, mark: '#pinned .pn-stop.at', open: () => enterPinned(), part: 'pinned', row: '.pn-row', attr: 'data-key' },
   'pinned snooze': {
     t3: true,
     mark: '.pn-menu[data-menu="snooze"] .pn-si.at',
@@ -297,6 +297,11 @@ const once = {
   more: 'More draws its rows once per open and per view: no part redraws them while it is open',
   palette: 'the list of actions asks what can run once, as it opens, and draws its rows again only for what the reader types: no part redraws them while it is open',
 };
+// Lists whose redraws another check holds, with where. Settings builds
+// its stops from slk's two answers (the themes and the settings), not
+// from a part, and puts the cursor on the tile that took a removed
+// theme's place, where a list here leaves the keyboard on no row.
+const elsewhere = { settings: 'settings.mjs holds where the cursor is after a theme is added, after one is removed and after the fold of broken files opens, and that a read with no act of his leaves the list where it was' };
 
 // enterPinned shows the sidebar and puts the keyboard on its first thread.
 async function enterPinned() {
@@ -306,8 +311,8 @@ async function enterPinned() {
 const t3 = (await js('document.documentElement.dataset.look')) === 't3';
 
 const registered = await js('(slk.rows?.lists || []).map((l) => l.name)');
-check('every list that keeps the keyboard\'s row has a case here, or says why it needs none', registered.length >= 16 && registered.every((n) => cases[n] || once[n]),
-  { missing: registered.filter((n) => !cases[n] && !once[n]) });
+check('every list that keeps the keyboard\'s row has a case here, or says why it needs none', registered.length >= 16 && registered.every((n) => cases[n] || once[n] || elsewhere[n]),
+  { missing: registered.filter((n) => !cases[n] && !once[n] && !elsewhere[n]) });
 
 // kbOf is where the list's keyboard is. Pages older than slk.rows (for
 // the run before a fix, PAGE_TEST_ASSETS) are read by their marked row.
@@ -415,14 +420,14 @@ for (const [name, c] of Object.entries(cases)) {
       await sleep(300);
       const sent = acting(from);
       const did = c.did ? await c.did() : false;
-      // slk took the keyboard's row away: the keys hold until he goes on.
-      const held = await page.endHold();
+      // slk took the keyboard's row away: the page says nothing of it,
+      // and the keyboard is on no row until his next move.
+      const said = await js("document.body.innerText.match(/Keys held|on its own/g) || []");
       await page.key(move);
       await sleep(100);
       const after = await kbOf(name, c.pageAttr || c.attr);
-      const holds = c.holds ?? true;
-      check(`${name}: once its row is gone, no row is the keyboard's, ${holds ? 'the keys hold and ' : ''}Enter does nothing, and ${holds ? 'after Esc ' : ''}the next move lands on a row`,
-        was.el && !now.el && now.key === null && held === holds && !sent.length && !did && after.el, { was, now, held, marked, sent, did, after });
+      check(`${name}: once its row is gone, no row is the keyboard's, the page says nothing of slk moving, Enter does nothing, and the next move lands on a row`,
+        was.el && !now.el && now.key === null && !said.length && !sent.length && !did && after.el, { was, now, said, marked, sent, did, after });
     }
     await closeAll();
   }

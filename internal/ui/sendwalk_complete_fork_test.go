@@ -239,6 +239,9 @@ var sendWalkPageActionsLeftOut = map[string][]string{
 		"start-session", "send-to-session", "answer-session", "continue-session", "interrupt-session", "stop-session",
 		"set-session-option", "read-session-options",
 	},
+	"a setting of slk's, or a theme file in slk's own folder: nothing of it goes to Slack": {
+		"set-setting", "reset-setting", "add-theme", "remove-theme",
+	},
 	"it reads, or moves what slk shows, or changes something that is no text of his": {
 		"activity-open", "activity-read", "activity-unread-only", "apphome-press", "apphome-tab", "auto-rename-thread",
 		"back-jump", "close-thread", "command", "copy", "copy-profile", "delete", "delete-mark", "dm-order",

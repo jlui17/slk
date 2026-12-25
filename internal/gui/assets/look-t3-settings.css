@@ -1,0 +1,11 @@
+/* Settings in the "t3" look (look-t3.css): the same markup as
+   settings.css draws, with the look's tokens. A card is the look's card
+   on the panel, a small button the look's quiet button. */
+[data-look="t3"] {
+  .st-card { background: var(--card); }
+  .st-seg { background: var(--soft); }
+  .st-seg button[aria-pressed="true"] { background: var(--card); }
+  .st-reset, .st-add, .st-remove { background: var(--card); box-shadow: var(--composer-shadow); }
+  .st-reset:hover, .st-add:hover, .st-remove:hover { background: var(--hover); }
+  .pn-settings { font-size: 14px; }
+}

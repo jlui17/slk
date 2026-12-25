@@ -9,6 +9,7 @@ import (
 
 	"github.com/gammons/slk/internal/debuglog"
 	"github.com/gammons/slk/internal/gui"
+	"github.com/gammons/slk/internal/settings"
 	"github.com/gammons/slk/internal/ui/messages"
 )
 
@@ -60,6 +61,9 @@ type threadPage struct {
 	inbox   pageInbox    // the Inbox (threadpage_inbox_fork.go)
 	pinned  pagePinned   // the pinned threads' sidebar (threadpage_pinned_fork.go)
 	preview pagePreviews // the draft preview's conversions (threadpage_draftpreview_fork.go)
+	// settings answers what each setting of the page's Settings is now
+	// and takes its writes (threadpage_settings_fork.go).
+	settings *settings.Resolver
 	// statusFailed is Slack's failures of status changes not yet laid at
 	// one of the page's (threadpage_presence_fork.go).
 	statusFailed []string
@@ -308,6 +312,7 @@ func (a *App) startThreadPage() (tea.Cmd, error) {
 	p.store, p.server = store, server
 	server.SetFiles(p.files.source)
 	server.SetMoves(pageMoves())
+	server.SetSettings(p.settings) // threadpage_settings_fork.go
 	for _, newPart := range threadPageParts {
 		p.parts = append(p.parts, newPart())
 	}

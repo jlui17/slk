@@ -282,7 +282,7 @@
   // thread under the cursor.
   // toPage is the plain keys the preview leaves to the page: the
   // columns' (h, l), All keys, Tab and New thread.
-  const toPage = ['?', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.newThread];
+  const toPage = ['?', ',', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.newThread];
   slk.letsThrough.push(() => (slackLike() && inPreview ? toPage : null));
   addEventListener('keydown', (e) => {
     if (!slackLike() || e.isComposing || e.metaKey || e.altKey || e.ctrlKey || e.defaultPrevented || inField() || slk.top()) return;

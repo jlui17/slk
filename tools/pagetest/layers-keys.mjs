@@ -14,10 +14,12 @@ import { check, done, sleep, deadlineIn } from './lib.mjs';
 import { P, page, js, until, isOpen, sel, press, pageKeys, layers, closeAll, t3, pinnedOnly } from './layers/setup.mjs';
 import { keysOver, layersOf, placeOf } from './layers/keys.mjs';
 
-// About 555 s with every slot of the machine held.
-deadlineIn(900_000);
+// 1,200 s, where the split gave it 900: the walk took 804 s at a load
+// of 21 to 25 with Settings' two layers in it (about 555 s before them,
+// with every slot of the machine held), too near 900 for a busier machine.
+deadlineIn(1_200_000);
 
-check('the page names its keys to press', pageKeys.length > 40 && ['j', 'D', '1', 'Ctrl+P', '?', ':', 'Ctrl+E', 'Ctrl+Y'].every((k) => pageKeys.includes(k)), pageKeys);
+check('the page names its keys to press', pageKeys.length > 40 && ['j', 'D', '1', 'Ctrl+P', '?', ':', 'Ctrl+E', ','].every((k) => pageKeys.includes(k)), pageKeys);
 
 // A key with Cmd (Meta) is the browser's in every layer: Cmd+C copies.
 await js(`(() => {

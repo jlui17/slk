@@ -222,7 +222,7 @@ const { cdp, js, type, mouse, shot, size } = tab;
 // The slk look, whatever the run's: its steps at 760 rely on the open
 // thread standing in the channel's place there (holdwalk/table.mjs,
 // slkLook).
-await cdp('Page.addScriptToEvaluateOnNewDocument', { source: "document.cookie = 'slk.page.look=slk; path=/'" });
+slk.settings['page.look'] = 'slk';
 const key = tab.key;
 const click = (sel) => tab.click(sel, { scroll: true });
 const wait = () => sleep(300);
@@ -401,15 +401,14 @@ await sleep(300);
   b = await boxOf(THREAD_DOCK);
   const refused = b.chips[2];
   const canRetry = await tab.js(`!!document.querySelector('${THREAD_DOCK} .fchip.bad .fretry')`);
-  // His next act: he ends the hold slk's move starts, then presses Retry.
-  await tab.endHold();
+  // His next act is the press on Retry: his choice follows slk's move
+  // there, and names its counter.
   slk.push('box', { by: '', place: slk.place });
   await sleep(300);
-  await tab.endHold();
-  const now = await tab.js('slk.placeChosen()');
   const at = uploads.length;
   if (canRetry) await click(`${THREAD_DOCK} .fchip.bad .fretry`);
   await sleep(600);
+  const now = await tab.js('slk.placeChosen()');
   const again = uploads.slice(at);
   b = await boxOf(THREAD_DOCK);
   check('slk refuses an upload for an old counter: the chip says slk moved, keeps the file and offers Retry', q(refused) === q(['bad', 'field-notes.txt', movedReason, true]) && canRetry && slk.refusedStale.some((x) => x['place.n'] === String(g.n)), { refused, canRetry });
@@ -534,13 +533,13 @@ check('the channel\'s Send sends its own file, with no text', p?.type === 'send'
 finish();
 await wait();
 await size(760, 900);
-// The thread now covers the channel's box he was in: his next key is
-// held, and types nothing there.
+// The thread now covers the channel's box he was in: his next key types
+// nothing there and is the thread's, the page saying nothing of it.
 const chanText = () => js(`document.querySelector('${CHAN_DOCK} textarea').value`);
 const textBefore = await chanText();
 await key('j');
-check('narrowed to 760, the thread over the box he was in: his next key holds, and types nothing', (await js('slk.holding()')) && (await chanText()) === textBefore, { held: await js('slk.holding()'), text: await chanText() });
-await tab.endHold();
+check('narrowed to 760, the thread over the box he was in: his next key types nothing there and selects a message of the thread, the page saying nothing of it',
+  !(await js("/Keys held|on its own|The page's size changed/.test(document.body.innerText)")) && (await chanText()) === textBefore && (await js("!!document.querySelector('#thread .msg.sel')")), { text: await chanText(), line: await keyline() });
 
 // ---------- Alt+Enter ----------
 await click(`${THREAD_DOCK} .fchip .fx`);
@@ -584,12 +583,10 @@ check('the channel\'s box offers no Alt+↵', !(await keyline()).some((h) => h.i
 await key('Escape');
 // His Esc left his keys in the channel (his click put slk's keyboard
 // there), which 760 hides: the width moves them to the thread, and his
-// next key holds to say so (page.js, W7: the width alone starts no
-// hold). He ends that hold.
+// next key acts there, the page saying nothing of it.
 await size(760, 900);
 await key('j');
-check("narrowed to 760, his keys in the channel's column: his next key holds, for the page's size", (await tab.banner())?.cause === 'resize', await tab.banner());
-await tab.endHold();
+check("narrowed to 760, his keys in the channel's column: the page says nothing of it, and his next key selects a message of the thread", !(await js("/Keys held|on its own|The page's size changed/.test(document.body.innerText)")) && (await js("!!document.querySelector('#thread .msg.sel')")), await keyline());
 
 // ---------- the / command list ----------
 await click(`${THREAD_DOCK} textarea`);

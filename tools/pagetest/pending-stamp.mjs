@@ -16,15 +16,14 @@
 //           slk's next commit, by no one, moves its place counter before
 //           that paint's stamp comes. Where he chose is taken when the
 //           stamp comes (choice.firstPaint): at the second commit's
-//           counter, and nothing holds.
+//           counter.
 //
 // Each cell reads the stamp just before its input and again just after it
-// (scroll: the script scroll's stamp; first: firstPaintAt, and apart from
-// it slk.seenPaint), each time with whether the hold is in force. Held,
-// the stamp is pending; one that has come came from no frame, and fails
-// the row as the page's fault, as do a script scroll with no stamp and
-// no paint owed while the first paint's stamp is pending, each in its own
-// words. A read with the hold not in force, or a step that did not come
+// (scroll: the script scroll's stamp; first: whether where he chose is
+// set yet, which the first paint's stamp sets), each time with whether
+// the hold is in force. Held, the stamp is pending; one that has come
+// came from no frame, and fails the row as the page's fault, as does a
+// script scroll with no stamp, each in its own words. A read with the hold not in force, or a step that did not come
 // as staged, fails it as the test missed its moment.
 // Both run under element timing and again with no 'element' entries (the
 // frames clock): paint-held holds either. Invented content.
@@ -39,14 +38,14 @@ const { hold: holdPaint, release: releasePaint } = paintHeld(js);
 const missedIf = (pairs) => pairs.filter(([ok]) => !ok).map(([, what]) => `the test missed its moment: ${what}`)[0] || '';
 // The hold in force: paint-held's sheet adopted and the frames' callbacks
 // its own. A read gives it with each fact apart: { held, pending } and
-// the scroll's stamp taken at all (stamped), or a paint owed (owed).
+// the scroll's stamp taken at all (stamped).
 const HELD = '(!!window.__paintHeld && document.adoptedStyleSheets.includes(window.__paintHeld.sheet) && window.requestAnimationFrame !== window.__paintHeld.own)';
 // The page's fault in a read made while the paint is held, in its words.
-const heldFault = (x, stamp, when) => (!x.held ? '' : x.stamped === false ? `${stamp} was never taken, ${when}` : !x.pending ? `${stamp} came while no frame could show it, ${when}` : x.owed === false ? `no paint was owed while ${stamp} was pending, ${when}` : '');
+const heldFault = (x, stamp, when) => (!x.held ? '' : x.stamped === false ? `${stamp} was never taken, ${when}` : !x.pending ? `${stamp} came while no frame could show it, ${when}` : '');
 const faultIn = (reads, stamp) => reads.map(([x, when]) => heldFault(x, stamp, when)).find(Boolean) || '';
 const stream = "document.getElementById('chan-stream')";
 const scrollPending = () => js(`({ held: ${HELD}, stamped: !!scriptScrolled.get(${stream}), pending: scriptScrolled.get(${stream})?.at === Infinity })`);
-const firstPending = () => js(`({ held: ${HELD}, pending: firstPaintAt === Infinity, owed: !!slk.seenPaint() })`);
+const firstPending = () => js(`({ held: ${HELD}, pending: !choice.chosen() })`);
 const fillers = Array.from({ length: 40 }, (_, i) => `<article class="msg" id="c-${100 + i}.0"><time class="time" title="Today">9:${String(i).padStart(2, '0')}<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Lee Park</span></div><div class="body"><p>Filler line ${i} about the dock.</p></div></div></article>`).join('');
 // A point on the text of the first message wholly in the stream's view
 // whose top is at least `below` px under the stream's, and for which
@@ -135,7 +134,7 @@ async function firstCell() {
   // reload goes: until the new one is there, slk is the old page's.
   await js('(window.__oldPage = true, 0)');
   await page.cdp('Page.reload', {});
-  if (!(await until(() => js("!window.__oldPage && typeof slk !== 'undefined' && !!slk.seenPaint"), 3000))) throw new Error('the page did not load');
+  if (!(await until(() => js("!window.__oldPage && typeof slk !== 'undefined' && !!slk.shownStamp"), 3000))) throw new Error('the page did not load');
   await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier });
   await holdPaint();
   const r = {};
@@ -147,8 +146,8 @@ async function firstCell() {
   if (!(await until(() => js(`choice.counter()?.n === ${s.place}`), 3000))) throw new Error("slk's second commit was not applied");
   r.after = await firstPending();
   await releasePaint();
-  if (!(await until(() => js('firstPaintAt !== Infinity'), 3000))) throw new Error("the first paint's stamp did not come after the release");
-  r.end = await js('({ counter: choice.counter(), gen: choice.chosen()?.gen ?? null, holding: slk.holding(), cause: slk.holding() ? document.getElementById("held")?.dataset.cause || "" : "" })');
+  if (!(await until(() => js('!!choice.chosen()'), 3000))) throw new Error("the first paint's stamp did not come after the release");
+  r.end = await js('({ counter: choice.counter(), gen: choice.chosen()?.gen ?? null })');
   r.missed = missedIf([
     [r.unapplied, 'the first commit came before the paint was held'],
     [r.before.held && r.after.held, 'the paint was not held at every read of the stamp'],
@@ -168,7 +167,7 @@ for (const clock of ['element timing', 'frames']) {
   }
   const f = await firstCell();
   const e = f.end;
-  check(`first, by ${clock}: slk's commit that came between the first paint's ask and its stamp is in where he chose (chosen at its counter), and nothing holds${f.missed ? ': ' + f.missed : f.fault ? ': ' + f.fault : ''}`, !f.missed && !f.fault && JSON.stringify(e.gen) === JSON.stringify(e.counter) && !e.holding, f);
+  check(`first, by ${clock}: slk's commit that came between the first paint's ask and its stamp is in where he chose (chosen at its counter)${f.missed ? ': ' + f.missed : f.fault ? ': ' + f.fault : ''}`, !f.missed && !f.fault && JSON.stringify(e.gen) === JSON.stringify(e.counter), f);
   const r = await scrollCell();
   check(`scroll, by ${clock}: a press on a message his wheel brought into view just after a script scroll not yet on screen does nothing and says "The page moved. Click again."${r.missed ? ': ' + r.missed : r.fault ? ': ' + r.fault : ''}`, !r.missed && !r.fault && r.toasts.includes('The page moved. Click again.') && r.selected !== r.target.id, r);
 }

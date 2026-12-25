@@ -1,10 +1,9 @@
 // press-key-commit: a key on a focused control is a press (page.js,
 // refuse): from its keydown to its keyup it ends in exactly one result.
-// slk's place moved during it, or his control's address changed with the
-// cursor off it (his keys moved, as the same commit with no Space in
-// flight holds): the hold, with its cause; else the control moved,
-// changed or left the page: one toast, "The page moved. Press again.";
-// else it acts. Space clicks at its keyup, so slk's commit given
+// The control moved, changed, lost its address or left the page: one
+// toast, "The page moved. Press again."; else it acts, also when slk's
+// place moved during it and left the control where it was (the page
+// says nothing of that move). Space clicks at its keyup, so slk's commit given
 // between its keydown and its keyup is inside the press; Enter clicks at
 // its keydown, so the same commit comes after the press acted. When the
 // page draws again the message that holds the keyboard focus, the focus
@@ -185,20 +184,26 @@ const target = space.filter((r) => r.kind === 'target');
 const targetBad = target.filter((r) => r.sent.length || refusals(r) !== 1 || !r.toasts.includes(MOVED) || r.held);
 check(`Space, slk changed his control or drew its message again during the press: one toast "${MOVED}", nothing sent, no hold (${target.length})`, target.length && !targetBad.length, targetBad.map(line));
 // His control's address changed: no control of its identity is drawn
-// again, the cursor leaves it, and his keys are no longer where he chose;
-// the same commit with no Space in flight holds at once.
+// again, and the cursor leaves it: refused once, as when slk changed the
+// control, and nothing else is said.
 const cursor = space.filter((r) => r.kind === 'cursor');
-const cursorBad = cursor.filter((r) => r.sent.length || refusals(r) || !r.held || !r.cause);
-check(`Space, slk changed his control's address during the press, the cursor off it: the hold with its cause, nothing sent, no toast (${cursor.length})`, cursor.length && !cursorBad.length, cursorBad.map(line));
+const cursorBad = cursor.filter((r) => r.sent.length || refusals(r) !== 1 || !r.toasts.includes(MOVED) || r.held);
+check(`Space, slk changed his control's address during the press, the cursor off it: one toast "${MOVED}", nothing sent (${cursor.length})`, cursor.length && !cursorBad.length, cursorBad.map(line));
+// slk moved his place during the press (it closed the thread, or moved
+// the channel): the page says nothing of that. Where his control is still
+// there with the cursor on it, Space presses it, once (slk judges the
+// request's place as it does any request's); where the move took or
+// changed his control, the press is refused once.
 const place = space.filter((r) => ['place', 'both'].includes(r.kind));
-const placeBad = place.filter((r) => r.sent.length || refusals(r) || !r.held || !r.cause);
-check(`Space, slk moved his place during the press (alone or with his control): the hold with its cause, nothing sent, no toast (${place.length})`, place.length && !placeBad.length, placeBad.map(line));
+const kept = (r) => r.focusAfter?.[0] === r.focusBefore?.[0] && JSON.stringify(r.focusAfter?.[1]) === JSON.stringify(r.focusBefore?.[1]);
+const placeBad = place.filter((r) => r.held || (kept(r) ? !sends(r) || r.toasts.length : r.sent.length || refusals(r) !== 1 || !r.toasts.includes(MOVED)));
+check(`Space, slk moved his place during the press (alone or with his control): where his control stayed under the cursor it is pressed once and nothing is said; where the move took or changed it, one toast "${MOVED}" and nothing sent (${place.length}, ${place.filter(kept).length} with the control kept)`, place.length && place.some(kept) && place.some((r) => !kept(r)) && !placeBad.length, placeBad.map(line));
 // Enter acted at its keydown, before the commit: what came after is no
 // refusal of it.
 const enter = ran.filter((r) => r.key === 'Enter' && r.kind !== 'none' && r.kind !== 'neither');
 const enterBad = enter.filter((r) => !sends(r) || refusals(r));
 check(`Enter acted at its keydown, before the commit: its request sent once, no "The page moved." (${enter.length})`, enter.length && !enterBad.length, enterBad.map(line));
-check('(listed for reading) Enter with a commit after it: what holds after the press', true, enter.map(line));
+check('(listed for reading) Enter with a commit after it', true, enter.map(line));
 // The focus on a message drawn again: on the control of the same identity
 // in the new element.
 const redrawn = ran.filter((r) => r.kind === 'target' && r.change !== "slk changes the focused control's address" && !(r.control === 'its reaction' && r.change.startsWith('the reaction count')));

@@ -326,9 +326,9 @@ const gone = state.msgs.pop();
 push('thread', 'head');
 await settle();
 check('its message leaving the thread closes the picker', !(await pickerState()).open, await pickerState());
-// slk took the picker away from under his keys: they hold until he goes on.
-check('... and the keys hold', await js('slk.holding()'), await keyline());
-await tab.endHold();
+// slk took the picker away from under his keys: the page says nothing
+// of it, and his keys are the thread's.
+check('... and the page says nothing of slk moving: the key line is the thread\'s', !(await js("/Keys held|on its own/.test(document.body.innerText)")) && (await keyline()).includes('jk Move'), await keyline());
 state.msgs.push(gone);
 push('thread', 'head');
 await settle();

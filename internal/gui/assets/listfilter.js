@@ -139,7 +139,7 @@
   addEventListener('click', released);
   addEventListener('mouseup', () => setTimeout(released));
   field.addEventListener('blur', () => {
-    if (!pressed && !slk.holding()) close(); // the hold gives the cursor back
+    if (!pressed) close();
   });
 
   // After every part the list may have been drawn again: its rows keep

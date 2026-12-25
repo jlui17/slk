@@ -228,7 +228,7 @@ function makeBox(dock, o) {
   // to is where the box sends: { key, team, channel, ts } (ts '' for a
   // channel); cur its draft record, which holds the box's text.
   let to = null;
-  slk.writesTo(area, () => (to ? `${to.team} ${to.key}` : ''));
+  slk.writesTo(area, () => (to ? `${to.team} ${to.key}` : ''), { sends: true });
   let cur = null;
   // The records of threads and conversations the box showed and left
   // while slk had not taken all of their text, by key.
@@ -336,9 +336,8 @@ function makeBox(dock, o) {
   function show(state, key) {
     if (cur) leave();
     // Setting the box's text ends a composition in it, with no
-    // compositionend (nor one the gate lets through while the keys hold):
-    // what it built stays with the box it was for (leave), and the box
-    // shown now is not composing.
+    // compositionend: what it built stays with the box it was for
+    // (leave), and the box shown now is not composing.
     composing = false;
     followLater = null;
     to = null;
@@ -516,9 +515,10 @@ function makeBox(dock, o) {
       text, ...(o.also ? { broadcast: also } : {}), files,
     }, { after: draftChain, field: area });
     if (atOnce) {
-      // The page itself refuses some sends before they leave it (a draft
-      // he had not seen, slk gone): that answer is here already, and the
-      // box keeps its text, as it does for one that waits.
+      // The page itself refuses some sends before they leave it (the
+      // first from a box slk gave another place to send to, slk gone):
+      // that answer is here already, and the box keeps its text, as it
+      // does for one that waits.
       const early = await Promise.race([posted, Promise.resolve()]);
       if (!early) return shownAtOnce({ id, key: target.key, team: target.team, text, also, again }, posted);
     }
