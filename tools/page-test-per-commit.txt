@@ -37,6 +37,7 @@ choice
 press-key-commit
 hold-walk-middle-cells
 button
+keyline-fit
 button-answer
 still-bless
 still-unseen

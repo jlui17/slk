@@ -1194,6 +1194,13 @@ const slk = {
     const kept = (slk.top() || mode?.keepsEsc) && now.at(-1)?.keys.includes('Esc') ? 1 : 0;
     const some = now.some((h) => h.stays);
     const over = () => hints.scrollWidth > hints.clientWidth;
+    // The hints that may go, in the order they do: those that go first,
+    // from the line's start, then the others from its end. One stays when
+    // none says it does: the line's first of those left.
+    const may = now.map((h, i) => i).filter((i) => i < now.length - kept && !now[i].stays);
+    const first = may.filter((i) => now[i].dropFirst).slice(0, now.length - kept - 1);
+    const goes = [...first, ...may.filter((i) => !first.includes(i)).reverse()];
+    if (!some) goes.pop();
     // no-offer says the line has no room for the hints that never go
     // whole beside its end: the end then gives up what it can spare
     // first (palette.css, the offer of the list of actions), and the
@@ -1203,9 +1210,20 @@ const slk = {
       line.classList.toggle('no-offer', noOffer);
       const els = now.map(hintElement);
       hints.replaceChildren(...els);
-      // A hint that goes first leaves the hint after it as the line's first.
-      for (let i = 0; i < now.length - kept && hints.childElementCount > 1 + kept && over(); i++) if (now[i].dropFirst && !now[i].stays) els[i].remove();
-      for (let i = now.length - 1 - kept; i >= 0 && over(); i--) if (some ? !now[i].stays : els[i] !== hints.firstElementChild) els[i].remove();
+      let i = 0;
+      if (over()) {
+        // Those that cannot fit go together: a layout after each is one a
+        // hint. No hint's width depends on the others (page.css). The last
+        // ones to go, within the pixel scrollWidth rounds, go one by one.
+        const boxes = els.map((el) => el.getBoundingClientRect());
+        const gap = boxes.length > 1 ? boxes[1].left - boxes[0].right : 0;
+        let wide = boxes.at(-1).right - boxes[0].left;
+        for (; i < goes.length && wide > hints.clientWidth + 1; i++) wide -= boxes[goes[i]].width + gap;
+        // Too wide with all of them gone: the try with the offer is over.
+        if (!noOffer && wide > hints.clientWidth + 1) continue;
+        for (const n of goes.slice(0, i)) els[n].remove();
+      }
+      for (; i < goes.length && over(); i++) els[goes[i]].remove();
       if (!over()) break;
     }
     line.classList.toggle('tight', some && over());

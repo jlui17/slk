@@ -205,6 +205,7 @@ scenes
 haskeys
 
 [keyline] the key line: the hints that fit at each width, the name of the part with the keys in front of them, and what a toast or a held row leaves of it
+keyline-fit
 channel
 frame
 button
