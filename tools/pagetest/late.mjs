@@ -743,6 +743,23 @@ await page.size(1440, 900);
 // The edit's note shows when it comes: at the foot of the column, in a
 // window too short for the box under the message, it is not left under
 // the box below the fold.
+// The form's cell above pressed the app's button and Slack took the
+// press: 10 s later a line under the app's message says the app has not
+// answered (press.js). That line coming in the middle of a cell moved
+// what the cell reads: before the click, the message to click went
+// under the channel's header; after the edit's answer, the edit's note
+// went under the fold, pushed by a line that came after it. The reader
+// waits for the line first.
+await until(() => js("!!document.querySelector('#c-7\\\\.0 .note')"), 12_000);
+// seenOther is a message other than his own whose body's middle he sees
+// in the channel's column: the one the cells above click (B), or in a
+// window too short for it, where it is under the channel's header, the
+// first one down the column.
+const seenOther = () => js(`(() => {
+  const seen = (m) => { const b = m?.querySelector('.body'); const r = b?.getBoundingClientRect(); return !!r && b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); };
+  const all = [document.getElementById('${B}'), ...document.querySelectorAll('#col-chan article.msg')];
+  return all.find((m) => m && m.id !== '${OWN}' && seen(m))?.id || '';
+})()`);
 const editNotes = {};
 for (const [w, h] of [[1440, 900], [1440, 560], [760, 560]]) {
   await page.size(w, h);
@@ -752,11 +769,20 @@ for (const [w, h] of [[1440, 900], [1440, 560], [760, 560]]) {
     await things.edit.ask();
     const open = holdAnswer(who);
     await stopWaiting();
-    await readers[who]();
+    // He clicks a message he sees, and the click selects it: a click
+    // that selected nothing is no click on another message.
+    let missed = '';
+    if (who === 'clicked another message') {
+      const id = await seenOther();
+      if (id) await page.click(`#${id.replaceAll('.', '\\.')} .body`, { scroll: false });
+      const on = await js("slk.selected()?.id || ''");
+      if (on !== id) missed = `the click on ${id || 'no message in view'} missed: the selection is on ${on || 'nothing'}`;
+      console.log('INFO', `${w}x${h}: the message he clicks is ${id || 'none'}`);
+    } else await readers[who]();
     const early = earlyOf(idsSince(n));
     open();
     await sleep(900);
-    editNotes[`${w}x${h}, ${who}`] = early || (await noteOn(OWN));
+    editNotes[`${w}x${h}, ${who}`] = early || missed || (await noteOn(OWN));
   }
 }
 await page.size(1440, 900);
