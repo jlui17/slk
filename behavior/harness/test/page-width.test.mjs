@@ -15,7 +15,7 @@ test('the window of the page is made narrower and wider while it is open, and wh
   await page.until((s) => /^#general$/m.test(s) && s.includes(oldest), '#general with its messages');
   // The bar of the message under the pointer sits at the message's right
   // end: in a window 1400 wide that is right of 1000.
-  const more = async () => (await page.buttons()).find((b) => b.label === 'More' && b.near.includes(oldest));
+  const more = async () => (await page.buttons()).find((b) => b.label === 'More for this message…' && b.near.includes(oldest));
   const furthest = async () => Math.max(...(await page.buttons()).map((b) => b.x));
   await page.hover(oldest);
   await page.until(async () => (await more())?.x > 1000, 'More on the message under the pointer, right of 1000 in a window 1400 wide');

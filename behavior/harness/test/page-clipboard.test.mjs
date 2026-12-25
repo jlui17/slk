@@ -39,12 +39,13 @@ test('what the page copies is read back from the test\'s own clipboard, a paste 
   assert.equal(await page.copied(), '', 'nothing is copied before the page copies');
 
   // y copies the text of the selected message. The selected message is
-  // the one whose bar of buttons shows while the pointer is on none: G
+  // the one whose bar of buttons shows while the pointer is on none (the
+  // bar's last button is labelled "More for this message…"): G
   // selects the newest, k the one above, j the one below. A key acts only
   // on a page that has been still for a moment, so the next key is
   // chosen from what the page shows now, until the copy is there.
   const selected = async () => {
-    const near = (await page.buttons()).filter((b) => b.label === 'More').map((b) => b.near);
+    const near = (await page.buttons()).filter((b) => b.label === 'More for this message…').map((b) => b.near);
     return general.findIndex((m) => near.some((n) => n.includes(m.text)));
   };
   await untouched('the page\'s copy of a message\'s text', async (time) => {

@@ -13,9 +13,10 @@ test('a pointer rested on a message of the page shows that message\'s bar of but
   const page = await chrome.open(w, app);
   const [oldest, asked] = ['The kiosk screens arrive on Thursday.', 'Who is on site to sign for the delivery?'];
   await page.until((s) => /^#general$/m.test(s) && s.includes(oldest) && s.includes(asked), '#general with its messages');
-  // The bar of the message under the pointer has More; a message's own
+  // The bar of the message under the pointer has More (its label is
+  // "More for this message…"); a message's own
   // text does not show it.
-  const more = async (near) => (await page.buttons()).filter((b) => b.label === 'More' && b.near.includes(near)).length;
+  const more = async (near) => (await page.buttons()).filter((b) => b.label === 'More for this message…' && b.near.includes(near)).length;
   assert.equal(await more(oldest), 0, 'no bar on a message the pointer is not on');
 
   await page.hover(oldest);
