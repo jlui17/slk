@@ -310,7 +310,10 @@ run:
    any address of the network: from each, a connection to a port nothing
    listens on is refused at the two and left unanswered at every other
    address, so no gateway is there for a port that another container
-   publishes to answer at. A run makes no container with a route out and
+   publishes to answer at. On a busy machine a refusal can come late: a
+   scan that lacks one of the two proves nothing, so it is made again
+   with a longer wait, twice at most, and the line fails if the last
+   still lacks it, or if any scan found another address. A run makes no container with a route out and
    publishes no port, at any moment.
 4. **Names**: Slack's seven names resolve to the fake's container, and so
    does a host the test named beside them, which may be neither Slack's nor

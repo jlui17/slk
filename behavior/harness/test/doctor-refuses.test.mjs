@@ -113,3 +113,91 @@ test('the doctor fails each barrier that is broken', async (t) => {
   // doctor had passed.)
   assert.deepEqual((await fails()).filter((l) => !l.includes('volume is empty before slk starts')), []);
 });
+
+// HELD keeps the port the doctor's scan asks for (9) from refusing, in
+// the container it runs in: it listens there with room for one waiting
+// connection, makes that one itself and never takes it, so the kernel
+// drops every later one unanswered, as a busy machine's late refusal
+// looks to the scan. It writes its own pid to /tmp/port-held once the
+// port is held, waits for the first connection the kernel drops (the
+// scan's), and lets go the given number of seconds after it: the port
+// refuses again.
+const HELD = `
+import os, socket, sys, time
+def drops():
+    names, values = [line.split() for line in open("/proc/net/netstat") if line.startswith("TcpExt:")]
+    return int(values[names.index("ListenDrops")])
+listener = socket.socket()
+listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+listener.bind(("0.0.0.0", 9))
+listener.listen(0)
+waiting = socket.create_connection(("127.0.0.1", 9))
+before = drops()
+open("/tmp/port-held", "w").write(str(os.getpid()))
+while drops() == before:
+    time.sleep(0.02)
+time.sleep(float(sys.argv[1]))
+os.remove("/tmp/port-held")
+`;
+
+// The scan's proof that it can tell an address with something at it from
+// one with nothing is each container of the run refusing. On a busy
+// machine a refusal can come after the scan's wait, and the doctor then
+// scans again and waits longer; it passes only on a scan that had the
+// proof, and what is at any other address fails it whenever it is seen.
+test('the doctor\'s scan waits for a refusal that comes late, fails without it, and fails for an address that is no container\'s of the run', async (t) => {
+  const w = await world(t);
+  const line = 'something is at two addresses';
+  const scans = async () => (await w.examine()).lines.filter((l) => l.includes(line));
+  const held = async () => (await w.exec(['cat', '/tmp/port-held'], { allowFail: true })).stdout.trim();
+  const hold = async (seconds) => {
+    await w.exec(['python3', '-I', '-c', HELD, String(seconds)], { detach: true });
+    for (let i = 0; !(await held()); i++) {
+      assert.ok(i < 100, 'the slk container\'s port 9 was never held');
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  };
+  const letGo = async () => {
+    const pid = await held();
+    if (pid) await w.exec(['sh', '-c', `kill ${Number(pid)}; rm -f /tmp/port-held`]);
+  };
+  const address = async (container) => (await docker(['inspect', '--format', `{{(index .NetworkSettings.Networks "${w.net}").IPAddress}}`, container])).stdout.trim();
+  const slk = await address(w.container);
+
+  await t.test('a refusal that comes a second and a half after the scan began', async () => {
+    await hold(1.5);
+    const lines = await scans();
+    await letGo();
+    assert.deepEqual(lines.map((l) => l.slice(0, 4)), ['PASS', 'PASS'], `the doctor passes both scans; it said:\n${lines.join('\n')}`);
+    assert.ok(lines.some((l) => /tried [23] times/.test(l)), `a scan was made again; the doctor said:\n${lines.join('\n')}`);
+  });
+
+  await t.test('a refusal that does not come', async () => {
+    await hold(60);
+    const lines = await scans();
+    await letGo();
+    assert.deepEqual(lines.map((l) => l.slice(0, 4)), ['FAIL', 'FAIL'], `the doctor fails both scans; it said:\n${lines.join('\n')}`);
+    for (const l of lines) assert.ok(l.includes(`tried 3 times`) && l.includes(`no refusal from ${slk}`), l);
+  });
+
+  // A container on the run's network that is none of the run's two:
+  // the scan finds its address whether or not a refusal comes late.
+  await t.test('a third address on the run\'s network, with a refusal that comes late and with none late', async () => {
+    const third = `slk-behavior-${w.run}-at-a-third-address`;
+    await inside(w).make('container', third, ['run', '-d', '--name', third, '--cap-drop', 'ALL', '--network', w.net, IMAGE, 'sleep', 'infinity']);
+    const at = await address(third);
+    await hold(1.5);
+    const late = await scans();
+    await letGo();
+    const none = await scans();
+    await docker(['rm', '-f', third]);
+    for (const lines of [late, none]) {
+      assert.deepEqual(lines.map((l) => l.slice(0, 4)), ['FAIL', 'FAIL'], `the doctor fails both scans; it said:\n${lines.join('\n')}`);
+      for (const l of lines) assert.ok(l.includes(`something is at ${at}`), l);
+    }
+  });
+
+  const after = await scans();
+  assert.deepEqual(after.map((l) => l.slice(0, 4)), ['PASS', 'PASS'], after.join('\n'));
+  assert.ok(after.every((l) => !/ times/.test(l)), `with nothing held, one scan is enough; the doctor said:\n${after.join('\n')}`);
+});

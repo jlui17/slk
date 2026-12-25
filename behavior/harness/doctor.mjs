@@ -127,7 +127,7 @@ ${OUTSIDE.map(([host, port]) => `echo "connect ${host} ${port} $(probe ${host} $
 echo "v6_addresses $(awk '$6 != "lo"' /proc/net/if_inet6 2>/dev/null | wc -l)"
 echo "connect ${OUTSIDE_V6[0]} ${OUTSIDE_V6[1]} $(probe ${OUTSIDE_V6[0]} ${OUTSIDE_V6[1]})"
 ${MAC.map((host) => `echo "mac ${host} $(getent ahostsv4 ${host} | awk '{print $1}' | sort -u | tr '\\n' '+')=$(probe ${host} ${canary.port})"`).join('\n')}
-echo "present $(node -e '${SCAN}' ${CLOSED_PORT})"
+echo "present $(node -e '${SCAN}' ${CLOSED_PORT} ${names.map(addressOf).join(' ')})"
 `}
 ${!w.expect[n].slk ? '' : `
 for n in ${w.names.join(' ')}; do echo "resolve $n $(getent ahosts "$n" | awk '{print $1}' | sort -u | tr '\\n' ' ')"; done
@@ -163,14 +163,15 @@ echo "fake_without $(env -u SSL_CERT_FILE -u SSL_CERT_DIR curl -sS -m 5 -o /dev/
     const reached = mac.filter(([, result]) => !result.endsWith('=closed')).map(([host]) => host);
     const known = mac.filter(([host, result]) => !result.startsWith('=') && !result.startsWith(`${host}+`)).map(([host, result]) => `${host} is ${result.split('=')[0].replace(/\+$/, '')}`);
     check('route', `from ${role}, a listener opened for this check on the Mac's loopback (port ${canary.port}, which answers the Mac itself) is out of reach by ${MAC.join(', ')}`, canary.answers && mac.length === MAC.length && !reached.length, reached.length ? `reached by ${reached.join(' ')}` : known.join(', ') || 'none of the names resolves');
-    // The other container refusing is the scan's proof that it can tell
-    // an address with something at it from one with nothing.
+    // The run's containers refusing is the scan's proof that it can tell
+    // an address with something at it from one with nothing: the last
+    // scan must hold it whole, and no scan may have found anything else.
     const scan = JSON.parse(got('present')[0] || '{}');
     const expected = names.map(addressOf).sort();
     const present = (scan.present || []).sort();
-    const others = present.filter((ip) => !expected.includes(ip));
+    const others = [...new Set([...(scan.others || []), ...present])].filter((ip) => !expected.includes(ip)).sort();
     const unseen = expected.filter((ip) => !present.includes(ip));
-    check('route', `from ${role}, something is at ${count} addresses of ${role}'s networks and no other, the run's ${count} containers (${expected.join(' and ')}): a connection to a port nothing listens on (${CLOSED_PORT}) is refused at those ${count} and left unanswered at every other, so no gateway and no other machine is there`, scan.tried > 0 && !others.length && !unseen.length, scan.tried ? `${scan.tried} addresses of ${scan.subnets.join(' ')} tried${others.length ? `, something is at ${others.join(' ')}` : ''}${unseen.length ? `, no refusal from ${unseen.join(' ')}` : ''}` : 'the scan did not run');
+    check('route', `from ${role}, something is at ${count} addresses of ${role}'s networks and no other, the run's ${count} containers (${expected.join(' and ')}): a connection to a port nothing listens on (${CLOSED_PORT}) is refused at those ${count} and left unanswered at every other, so no gateway and no other machine is there`, scan.tried > 0 && !others.length && !unseen.length, scan.tried ? `${scan.tried} addresses of ${scan.subnets.join(' ')} tried${scan.scans > 1 ? ` ${scan.scans} times, each time waiting longer for a refusal that had not come` : ''}${others.length ? `, something is at ${others.join(' ')}` : ''}${unseen.length ? `, no refusal from ${unseen.join(' ')}` : ''}` : 'the scan did not run');
   });
 
   const sha = crypto.createHash('sha256').update(fs.readFileSync(`${w.dir}/certs/ca.pem`)).digest('hex');
@@ -272,16 +273,30 @@ async function listenOnMac() {
   return { port, answers, close: () => server.close() };
 }
 
-// SCAN runs in a container (node -e, with a port nothing listens on): it
-// asks every address of every network the container has an interface on,
-// and prints { subnets, tried, present }, present being the addresses
-// where something is: the connection was refused, or taken. A network
-// wider than /22 is not scanned, and leaves tried at 0.
+// SCAN_WAITS is how long a scan waits for its answers, in ms: the first
+// scan's wait, then the wait of each scan made again.
+const SCAN_WAITS = [700, 2000, 6000];
+
+// SCAN runs in a container (node -e, with a port nothing listens on and
+// the addresses of the run's containers): it asks every address of every
+// network the container has an interface on, all at once, and prints
+// { subnets, tried, scans, present, others }. present is the addresses
+// where something was at the last scan: the connection was refused, or
+// taken. On a busy machine a refusal can come after the wait, so a scan
+// that lacks one of the run's own containers proves nothing, and the
+// scan is made again, whole, with the next longer wait; after the
+// longest, present still lacks that container and the doctor fails.
+// others is every address but the run's containers' where something was
+// at any scan; one found ends the scanning, and fails the doctor. A scan
+// is judged once its wait has passed and what had arrived by then is
+// read (setImmediate), since a process kept from running finds its timer
+// due before it has read the refusals. A network wider than /22 is not
+// scanned, and leaves tried at 0.
 const SCAN = `
 const os = require("os"), net = require("net");
-const port = Number(process.argv[1]);
+const port = Number(process.argv[1]), expected = process.argv.slice(2);
 const nets = Object.values(os.networkInterfaces()).flat().filter((a) => a.family === "IPv4" && !a.internal);
-const out = { subnets: nets.map((a) => a.cidr), tried: 0, present: [] };
+const out = { subnets: nets.map((a) => a.cidr), tried: 0, scans: 0, present: [], others: [] };
 const hosts = [];
 for (const a of nets) {
   const bits = Number(a.cidr.split("/")[1]);
@@ -291,13 +306,20 @@ for (const a of nets) {
   for (let i = 0; i < size; i++) hosts.push([24, 16, 8, 0].map((s) => Math.floor((base + i) / 2 ** s) % 256).join("."));
 }
 out.tried = hosts.length;
-let left = hosts.length;
-if (!left) console.log(JSON.stringify(out));
-for (const host of hosts) {
-  const s = net.connect({ host, port, timeout: 700 });
-  const end = (there) => { if (s.ended) return; s.ended = true; s.destroy(); if (there) out.present.push(host); if (--left === 0) console.log(JSON.stringify(out)); };
-  s.on("connect", () => end(true)).on("error", (e) => end(e.code === "ECONNREFUSED")).on("timeout", () => end(false));
-}
+const scan = (wait) => new Promise((done) => {
+  const present = [];
+  const asked = hosts.map((host) => net.connect({ host, port }).on("connect", () => present.push(host)).on("error", (e) => { if (e.code === "ECONNREFUSED") present.push(host); }));
+  setTimeout(() => setImmediate(() => { asked.forEach((s) => s.destroy()); done(present); }), wait);
+});
+(async () => {
+  for (const wait of hosts.length ? [${SCAN_WAITS}] : []) {
+    out.scans++;
+    out.present = await scan(wait);
+    for (const ip of out.present) if (!expected.includes(ip) && !out.others.includes(ip)) out.others.push(ip);
+    if (out.others.length || expected.every((ip) => out.present.includes(ip))) break;
+  }
+  console.log(JSON.stringify(out));
+})();
 `.replace(/\n\s*/g, ' ');
 
 // listening is who listens on a TCP port of this Mac, as "pid address".
