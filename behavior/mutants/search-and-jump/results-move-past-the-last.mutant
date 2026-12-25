@@ -1,0 +1,7 @@
+breaks: the keyboard's result moves past the last result
+kills: search-and-jump/search-keys | after five ArrowDown, which stop at the last result
+file: internal/gui/assets/search.js
+--- find
+i = Math.max(0, Math.min(hits().length - 1, i + d));
+--- replace
+    i = Math.max(0, i + d);

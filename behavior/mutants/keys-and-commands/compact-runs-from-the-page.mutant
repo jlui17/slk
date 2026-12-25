@@ -1,0 +1,12 @@
+breaks: the page's command line runs :compact through the terminal's handler
+kills: keys-and-commands/every-slk-command-has-a-decision | the line "compact" changes nothing in the terminal above its status bar
+file: internal/ui/threadpage_cmdline_fork.go
+--- find
+r, ok := pageCommandRules[name]
+switch {
+--- replace
+	r, ok := pageCommandRules[name]
+	if name == "compact" {
+		return commands[name](a, args), saying("")
+	}
+	switch {

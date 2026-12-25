@@ -1,0 +1,7 @@
+breaks: an open-direct-message is taken though the page's name for a person is not slk's
+kills: list/open-direct-message-refusals | the open-direct-message for a name that is not slk's name for that id was not refused
+file: internal/ui/threadpage_people_fork.go
+--- find
+case name != names[i]:
+--- replace
+		case false && name != names[i]:

@@ -1,0 +1,7 @@
+breaks: a press that sends a choice for a button is taken as the button's click
+kills: views/home-press-refused | a choice sent for a button was not refused
+file: internal/ui/apphome/page_fork.go
+--- find
+case value != "":
+--- replace
+	case value != "" && false:

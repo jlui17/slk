@@ -1,0 +1,7 @@
+breaks: an open-conversation for a conversation slk does not have is taken
+kills: list/open-conversation-refused-unknown | the open-conversation naming a conversation slk does not have
+file: internal/ui/threadpage_openconversation_fork.go
+--- find
+if _, ok := a.sidebarItem(t.ChannelID); !ok {
+--- replace
+	if _, ok := a.sidebarItem(t.ChannelID); !ok && false {

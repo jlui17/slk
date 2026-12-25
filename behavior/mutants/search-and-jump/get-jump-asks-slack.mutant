@@ -1,0 +1,7 @@
+breaks: a GET /jump with remote=1 in its query has slk ask Slack, as the page's own POST does
+kills: search-and-jump/jump-ask-of-slack-is-a-guarded-post | GET /jump?q=dock&remote=1 answers from slk's own list
+file: internal/gui/jump.go
+--- find
+rows := idx.Find(q, remote && q != "")
+--- replace
+	rows := idx.Find(q, (remote || r.URL.Query().Get("remote") == "1") && q != "")

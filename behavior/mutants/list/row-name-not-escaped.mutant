@@ -1,0 +1,7 @@
+breaks: a conversation's name is written into the list as Slack sent it, not escaped
+kills: list/escapes-slack-text | the direct message's row in the list
+file: internal/gui/list.go
+--- find
+fmt.Fprintf(b, `<button type="button" class="%s" tabindex="-1" data-id="%s"%s>%s<span class="nm">%s</span>`, class, esc(r.ID), attrs, rowShape(r), esc(r.Name))
+--- replace
+	fmt.Fprintf(b, `<button type="button" class="%s" tabindex="-1" data-id="%s"%s>%s<span class="nm">%s</span>`, class, esc(r.ID), attrs, rowShape(r), r.Name)

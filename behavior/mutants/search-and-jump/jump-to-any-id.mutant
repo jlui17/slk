@@ -1,0 +1,10 @@
+breaks: a jump opens, and so joins, a conversation neither slk's finder nor the page's search found
+kills: search-and-jump/jump-opens-only-what-slk-or-its-search-found | the jump naming a channel Slack knows but the page never searched for
+file: internal/ui/threadpage_jump_fork.go
+--- find
+if j := partOf[*jumpPart](&a.threadPage); j != nil && j.found != nil {
+return j.found.get(id)
+}
+return core.ChannelFinderItem{}, false
+--- replace
+	return core.ChannelFinderItem{ID: id, Name: id, Type: "channel"}, true

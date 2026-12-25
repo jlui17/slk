@@ -1,0 +1,7 @@
+breaks: an inbox-done marks the row done whatever ask the page's row showed
+kills: inbox/done-refused-when-row-changed | the inbox-done naming the older ask
+file: internal/ui/threadpage_inbox_fork.go
+--- find
+if row.Ask != act.Args.(*gui.InboxPick).Ask {
+--- replace
+	if row.Ask != act.Args.(*gui.InboxPick).Ask && false {

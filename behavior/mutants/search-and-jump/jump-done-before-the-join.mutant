@@ -1,0 +1,7 @@
+breaks: a jump that joins a channel is done before Slack answers the join
+kills: search-and-jump/jump-joins-a-channel-the-reader-is-not-in | the jump's outcome while Slack has not answered the join
+file: internal/ui/threadpage_jump_fork.go
+--- find
+}, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: joinKey(r.ID)}
+--- replace
+	}, pageOutcome{Outcome: gui.Outcome{State: gui.Done}, awaits: joinKey(r.ID)}

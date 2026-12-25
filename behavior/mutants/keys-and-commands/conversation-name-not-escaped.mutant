@@ -1,0 +1,7 @@
+breaks: the commands part writes the conversation's name into the page as it is
+kills: keys-and-commands/commands-part-carries-names-as-text | the commands part
+file: internal/gui/commands.go
+--- find
+esc(c.TeamID+" "+c.ChannelID+"/"), esc(c.ChannelWhere), dataFlag(c.Starred, "starred"))
+--- replace
+			esc(c.TeamID+" "+c.ChannelID+"/"), c.ChannelWhere, dataFlag(c.Starred, "starred"))

@@ -1,0 +1,7 @@
+breaks: a snooze chosen from the page asks Slack for a minute more than its row says
+kills: list/presence-choice-acts-as-the-terminal | a snooze of 20 minutes
+file: internal/ui/threadpage_presence_fork.go
+--- find
+a.applyPresenceAction(action, minutes)
+--- replace
+		a.applyPresenceAction(action, minutes+1)

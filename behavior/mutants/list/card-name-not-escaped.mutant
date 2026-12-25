@@ -1,0 +1,7 @@
+breaks: a person's name is written into the card as Slack sent it, not escaped
+kills: list/profile-escapes | the name shows on the card as typed
+file: internal/gui/people.go
+--- find
+b.WriteString(`<div class="pc-head"><h2 class="pc-name">` + esc(c.Heading) + `</h2>`)
+--- replace
+	b.WriteString(`<div class="pc-head"><h2 class="pc-name">` + c.Heading + `</h2>`)

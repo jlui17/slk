@@ -1,0 +1,7 @@
+breaks: a command runs on the thread slk shows, whatever place the page named
+kills: keys-and-commands/command-refuses-a-place-slk-no-longer-shows | the save-thread for another thread of the conversation was not refused
+file: internal/ui/threadpage_commands_fork.go
+--- find
+gui.CommandSave:    {threadTargets, (*App).pageSaveThread},
+--- replace
+	gui.CommandSave:    {herdrTargets, (*App).pageSaveThread},

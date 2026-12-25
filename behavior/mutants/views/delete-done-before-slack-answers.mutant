@@ -1,0 +1,7 @@
+breaks: a draft's delete is done before Slack has answered
+kills: views/drafts-delete | the delete's outcome while Slack has not answered is not pending
+file: internal/ui/threadpage_draftsview_fork.go
+--- find
+return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: draftDeleteAwaits(a.activeTeamID, d.ID)}
+--- replace
+	return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Done}}

@@ -1,0 +1,7 @@
+breaks: the Drafts view writes a draft's text into the page as HTML
+kills: views/strings-escaped | the view-drafts part showing as text: the channel's name, the draft
+file: internal/gui/draftsview.go
+--- find
+b.WriteString(`</div><div class="body"><p>` + esc(d.Text) + `</p></div></article>`)
+--- replace
+		b.WriteString(`</div><div class="body"><p>` + d.Text + `</p></div></article>`)

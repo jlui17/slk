@@ -1,0 +1,9 @@
+breaks: an open-mentioned-channel opens a channel the message it names does not mention
+kills: search-and-jump/a-mention-opens-only-a-channel-the-message-names | the open-mentioned-channel for a channel another message mentions
+file: internal/ui/threadpage_channelmention_fork.go
+--- find
+name, ok := gui.MentionedChannel(msg, a.channelNames, id)
+if !ok {
+--- replace
+	name, ok := gui.MentionedChannel(msg, a.channelNames, id)
+	if !ok && false {

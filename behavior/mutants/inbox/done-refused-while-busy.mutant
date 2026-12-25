@@ -1,0 +1,12 @@
+breaks: an inbox-done is refused while the terminal is busy
+kills: inbox/done-taken-while-terminal-busy | writing: the done is taken
+file: internal/ui/threadpage_inbox_fork.go
+--- find
+p := &a.threadPage.inbox
+if row.Ask == "" {
+--- replace
+	p := &a.threadPage.inbox
+	if why := a.pageTerminalBusy(true); why != "" {
+		return nil, refused(why)
+	}
+	if row.Ask == "" {

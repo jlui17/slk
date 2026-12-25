@@ -1,0 +1,7 @@
+breaks: a page's look never counts as someone looking
+kills: conversation/looked-at-arrival-marked-read | one read mark for the arrival in the conversation a page looks at
+file: internal/ui/threadpage_look_fork.go
+--- find
+seen = seen || (p.team == a.activeTeamID && slices.Contains(p.seen, place))
+--- replace
+		seen = seen || (p.team == a.activeTeamID && slices.Contains(p.seen, place) && false)

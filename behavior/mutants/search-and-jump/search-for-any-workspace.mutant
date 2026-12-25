@@ -1,0 +1,7 @@
+breaks: a search that names another workspace than the one slk shows is run
+kills: search-and-jump/search-is-a-guarded-post | a search naming another workspace
+file: internal/gui/search.go
+--- find
+case req.Team != srch.TeamID:
+--- replace
+	case false && req.Team != srch.TeamID:

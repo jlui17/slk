@@ -1,0 +1,7 @@
+breaks: a control character past ASCII (U+0085) is let into a theme's css
+kills: themes-and-looks/css-control-character-refused | only the css with tab, newline and carriage return is offered
+file: internal/gui/pagethemes.go
+--- find
+return unicode.IsControl(r) && r != '\t' && r != '\n' && r != '\r'
+--- replace
+	return unicode.IsControl(r) && r < 0x80 && r != '\t' && r != '\n' && r != '\r'

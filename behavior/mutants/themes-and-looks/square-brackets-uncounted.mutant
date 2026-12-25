@@ -1,0 +1,7 @@
+breaks: a theme's css may hold any number of [ characters
+kills: themes-and-looks/css-bracket-and-size-caps | the css at the size and the css with exactly 2000 of each bracket are offered
+file: internal/gui/pagethemes.go
+--- find
+for _, bracket := range []string{"{", "(", "["} {
+--- replace
+	for _, bracket := range []string{"{", "("} {

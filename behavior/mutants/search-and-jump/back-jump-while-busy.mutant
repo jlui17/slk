@@ -1,0 +1,9 @@
+breaks: a back-jump from the page is taken while the terminal is busy
+kills: search-and-jump/busy-terminal-refuses-every-move | the back-jump while the terminal is writing
+file: internal/ui/threadpage_marks_fork.go
+--- find
+func (a *App) pageBackJump(act gui.Action) (tea.Cmd, pageOutcome) {
+if why := a.pageTerminalBusy(true); why != "" {
+--- replace
+func (a *App) pageBackJump(act gui.Action) (tea.Cmd, pageOutcome) {
+	if why := a.pageTerminalBusy(true); why != "" && false {

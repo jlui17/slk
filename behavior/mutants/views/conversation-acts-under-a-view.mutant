@@ -1,0 +1,7 @@
+breaks: an action that names the conversation is taken while slk shows a view in its place
+kills: views/conversation-acts-refused-under-view | the send naming #general while slk shows its threads view is refused as no longer open
+file: internal/ui/threadpage_channel_fork.go
+--- find
+case a.pageNotice() != "" || t.ChannelID == "" || t.ChannelID != a.activeChannelID:
+--- replace
+	case t.ChannelID == "" || t.ChannelID != a.activeChannelID:

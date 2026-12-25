@@ -1,0 +1,7 @@
+breaks: an inbox-done is taken from a page that names another workspace than the one slk shows
+kills: inbox/one-workspace | the inbox-done naming the workspace "T0ELSEWHERE"
+file: internal/ui/threadpage_actions_fork.go
+--- find
+gui.ActionInboxDone:  {do: (*App).pageInboxDone, targets: workspaceTargets},
+--- replace
+	gui.ActionInboxDone:  {do: (*App).pageInboxDone, targets: herdrTargets},

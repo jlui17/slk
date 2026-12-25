@@ -1,0 +1,7 @@
+breaks: a jump to a mark switches conversation in the step after the one that checked the terminal
+kills: search-and-jump/mark-jump-switches-in-the-step-that-checked-the-terminal | slk is on the marked conversation in the commit that says the jump is done
+file: internal/ui/threadpage_marks_fork.go
+--- find
+cmd, _ = a.landPageSwitch(msg.ChannelSelectedMsg)
+--- replace
+			cmd = func() tea.Msg { return msg }

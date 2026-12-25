@@ -1,0 +1,7 @@
+breaks: a key line hint of the Inbox acts on its row when the row is off screen
+kills: inbox/hint-acts-only-on-its-row | nothing sent to slk after a click on Open with its row off screen
+file: internal/gui/assets/inbox.js
+--- find
+return now && now.dataset.key === drawn.dataset.key && slk.ask.onScreen(now) ? now : null;
+--- replace
+    return now && now.dataset.key === drawn.dataset.key ? now : null;

@@ -1,0 +1,7 @@
+breaks: the typing line is written into the page as Slack sent it, not escaped
+kills: conversation/text-is-never-markup | the typing line shows the name as the characters it is
+file: internal/gui/live.go
+--- find
+esc(l.TeamID+" "+l.ChannelID+"/"), esc(l.Channel),
+--- replace
+		esc(l.TeamID+" "+l.ChannelID+"/"), l.Channel,

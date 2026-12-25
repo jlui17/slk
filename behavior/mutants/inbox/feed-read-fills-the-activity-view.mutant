@@ -1,0 +1,8 @@
+breaks: the page's read of the Activity feed replaces the list of the terminal's Activity view
+kills: inbox/feed-read-leaves-terminal-alone | the terminal's Activity view as it was
+file: internal/ui/threadpage_inbox_fork.go
+--- find
+p.feedGen++
+--- replace
+		p.feedGen++
+		a.activityView.SetItems(m.items)

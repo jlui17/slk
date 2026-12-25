@@ -1,0 +1,9 @@
+breaks: an open-conversation from the page is taken while the terminal is busy
+kills: list/open-conversation-refused-while-terminal-busy | the open-conversation while the terminal is writing
+file: internal/ui/threadpage_openconversation_fork.go
+--- find
+func (a *App) pageOpenConversation(act gui.Action) (tea.Cmd, pageOutcome) {
+if why := a.pageTerminalBusy(true); why != "" {
+--- replace
+func (a *App) pageOpenConversation(act gui.Action) (tea.Cmd, pageOutcome) {
+	if why := a.pageTerminalBusy(true); why != "" && false {

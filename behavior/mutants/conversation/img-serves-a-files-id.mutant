@@ -1,0 +1,7 @@
+breaks: GET /img/<id> serves an id the page holds as a file
+kills: conversation/image-route-serves-only-shown | an id no shown part holds as a picture: 404
+file: internal/gui/server.go
+--- find
+if !ok || s.images == nil || ref.File != "" {
+--- replace
+	if !ok || s.images == nil {

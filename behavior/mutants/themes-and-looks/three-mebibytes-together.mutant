@@ -1,0 +1,7 @@
+breaks: the theme files together may pass 2 MiB
+kills: themes-and-looks/folder-caps | the file that would pass 2 MiB is skipped
+file: internal/gui/pagethemes.go
+--- find
+maxThemesBytes = 2 << 20             // every accepted file together
+--- replace
+	maxThemesBytes = 3 << 20             // every accepted file together

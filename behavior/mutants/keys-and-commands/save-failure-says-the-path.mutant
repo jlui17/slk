@@ -1,0 +1,7 @@
+breaks: a failed save tells the page the whole error, with the folder's path
+kills: keys-and-commands/save-failure-names-no-path | a save that finds a file where its folder should be fails with the cause alone
+file: internal/ui/threadpage_commands_fork.go
+--- find
+func saveFailure(reason string) string { return couldNot("save the thread", reason) }
+--- replace
+func saveFailure(reason string) string { return "slk could not save the thread (" + reason + ")." }

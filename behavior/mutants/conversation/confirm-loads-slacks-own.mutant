@@ -1,0 +1,7 @@
+breaks: image_loading = confirm loads the images Slack hosts without asking
+kills: conversation/held-image-line | image_loading = "confirm": the line in the picture's place
+file: internal/image/policy.go
+--- find
+if p.mode == LoadTrusted && u.Scheme == "https" &&
+--- replace
+	if u.Scheme == "https" &&

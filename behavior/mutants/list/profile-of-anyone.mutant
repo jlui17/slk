@@ -1,0 +1,7 @@
+breaks: a profile action shows the card of a person the message neither is by nor mentions
+kills: list/profile-only-for-a-person-the-message-shows | the profile action for someone the message neither is by nor mentions
+file: internal/ui/threadpage_people_fork.go
+--- find
+} else if !hasProfile(user) || (user != msg.UserID && !gui.MentionedPerson(msg, user)) {
+--- replace
+	} else if !hasProfile(user) {

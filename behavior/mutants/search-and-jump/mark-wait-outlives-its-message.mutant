@@ -1,0 +1,8 @@
+breaks: a wait for a mark's letter stays open, and says nothing, when the message it would mark is gone
+kills: search-and-jump/marks-layers-when-slk-moves-under-them | "Not marked." and no wait for a letter, once slk showed another conversation under the wait
+file: internal/gui/assets/marks.js
+--- find
+function lostWait() {
+--- replace
+  function lostWait() {
+    return;

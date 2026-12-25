@@ -1,0 +1,7 @@
+breaks: a look counts whatever place and workspace it names
+kills: conversation/no-look-waits-for-focus | no read mark for an arrival no look names
+file: internal/ui/threadpage_look_fork.go
+--- find
+seen = seen || (p.team == a.activeTeamID && slices.Contains(p.seen, place))
+--- replace
+		seen = seen || p.team != "" || slices.Contains(p.seen, place)

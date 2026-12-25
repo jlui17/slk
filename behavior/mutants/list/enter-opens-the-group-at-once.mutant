@@ -1,0 +1,7 @@
+breaks: with two or more people picked, Enter in New message's field opens the group at once
+kills: list/new-message-group-needs-the-open-button | nothing sent to slk and no conversation asked of Slack by the first Enter
+file: internal/gui/assets/people.js
+--- find
+if (pick.picked.length > 1) {
+--- replace
+    if (pick.picked.length > 99) {

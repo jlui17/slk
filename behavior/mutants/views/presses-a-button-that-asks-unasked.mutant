@@ -1,0 +1,7 @@
+breaks: a button of a Home that asks first is pressed though the page did not ask
+kills: views/home-press-confirm | the press of "close" not marked confirmed was not refused
+file: internal/ui/apphome/page_fork.go
+--- find
+case e.Confirm != nil && !confirmed:
+--- replace
+	case e.Confirm != nil && !confirmed && false:

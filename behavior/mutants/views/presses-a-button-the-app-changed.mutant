@@ -1,0 +1,7 @@
+breaks: a button of a Home is pressed though the app changed it since the page drew it
+kills: views/home-press-carries-drawn | the press of the button whose label changed, as drawn before, is refused as changed
+file: internal/ui/apphome/page_fork.go
+--- find
+case drawn != m.drawn(s, e):
+--- replace
+	case drawn != m.drawn(s, e) && false:

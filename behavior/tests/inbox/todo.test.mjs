@@ -1,0 +1,6 @@
+// inbox: entries no door reaches yet.
+import { behavior } from '../../harness/behavior.mjs';
+
+behavior.todo('inbox/feed-read-dropped-after-workspace-switch', 'when slk switches to another workspace before Slack answers a read of the Activity feed, the answer is dropped: the Inbox of the workspace now shown keeps the mentions its own last read brought and gains none of the other\'s, even for a channel the two workspaces share', 'no door: two workspaces. A world signs slk in to one.');
+behavior.todo('inbox/done-not-on-a-row-less-than-half-on-screen', 'with the selected waiting row of the Inbox scrolled so that some of it, but less than half, is on screen, e and the key line\'s Mark done post nothing and the selection stays; with half of it or more on screen the same press marks it done', 'no door: the wheel. The door puts a row off screen only by making the window lower, which takes the whole row off; a row partly on screen takes a scroll by a number of px.');
+behavior.todo('inbox/redraw-leaves-typing-and-unchanged-rows-alone', 'when slk draws the Inbox again while the reader types in the reply box beside it, what he types goes on into the box he typed in, and the rows that did not change are not drawn again', 'no door: whether an element of the page is the element it was. The door reads text, buttons and fields, which a row drawn again shows the same.');

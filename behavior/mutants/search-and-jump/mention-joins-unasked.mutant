@@ -1,0 +1,7 @@
+breaks: a mention of a channel the reader is not in joins it though the page carries no join
+kills: search-and-jump/a-mention-joins-nothing-until-the-reader-says-join | the open-mentioned-channel with no join flag
+file: internal/ui/threadpage_channelmention_fork.go
+--- find
+if !args.Join {
+--- replace
+	if !args.Join && false {

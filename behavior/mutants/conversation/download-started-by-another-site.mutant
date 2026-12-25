@@ -1,0 +1,7 @@
+breaks: a download another site started is served
+kills: conversation/file-route-refusals | Sec-Fetch-Site: cross-site: 403
+file: internal/gui/files.go
+--- find
+if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" {
+--- replace
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" && site != "none" && site != "cross-site" {

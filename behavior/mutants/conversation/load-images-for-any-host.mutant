@@ -1,0 +1,7 @@
+breaks: a load-images is taken whatever hosts it names
+kills: conversation/load-images-refused | the load-images for another host than the one slk holds back
+file: internal/ui/threadpage_files_fork.go
+--- find
+if !ok || !slices.Equal(slices.Compact(asked), hosts) {
+--- replace
+	if !ok {

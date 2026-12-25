@@ -1,0 +1,8 @@
+breaks: the page's click of a Home's button goes to Slack without the state of the Home's other controls
+kills: views/home-press-button | the click carries the state of the Home's menu
+file: internal/ui/threadpage_apphome_fork.go
+--- find
+key, app := landKey(act.ID), s.model.AppName()
+--- replace
+	key, app := landKey(act.ID), s.model.AppName()
+	in.State = []byte(`{"values":{}}`)

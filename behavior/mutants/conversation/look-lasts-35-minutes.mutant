@@ -1,0 +1,7 @@
+breaks: a look that is not renewed counts for 35 minutes, not 35 seconds
+kills: conversation/look-lapses | no read mark for an arrival after the look was not renewed for 35 s
+file: internal/ui/threadpage_look_fork.go
+--- find
+const pageLookLasts = 35 * time.Second
+--- replace
+const pageLookLasts = 35 * time.Minute

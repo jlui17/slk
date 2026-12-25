@@ -1,0 +1,7 @@
+breaks: results stay the keyboard's after the field changed, so Enter opens one found for another text
+kills: search-and-jump/search-results-name-the-query-they-are-for | the key line back to Search, with no result to open, once the field changed
+file: internal/gui/assets/search.js
+--- find
+if (st === 'results' || st === 'error') st = 'input';
+--- replace
+    if (st === 'error') st = 'input';

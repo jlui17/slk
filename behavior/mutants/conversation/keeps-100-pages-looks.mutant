@@ -1,0 +1,7 @@
+breaks: slk counts 100 pages' reports at once, not 8
+kills: conversation/crafted-look-bounded | no read mark once eight newer pages have reported
+file: internal/ui/threadpage_look_fork.go
+--- find
+const pageLooksKept = 8
+--- replace
+const pageLooksKept = 100

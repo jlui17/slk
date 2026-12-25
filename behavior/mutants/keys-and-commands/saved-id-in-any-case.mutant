@@ -1,0 +1,7 @@
+breaks: a saved file is served under its id in any letter case
+kills: keys-and-commands/saved-file-download | the id in another letter case answers 404
+file: internal/gui/commands.go
+--- find
+if s.id == id {
+--- replace
+		if strings.EqualFold(s.id, id) {

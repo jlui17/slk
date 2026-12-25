@@ -1,0 +1,7 @@
+breaks: a theme's css reaches the page without the blank it ends with
+kills: themes-and-looks/css-sent-as-written | the css is the file's text, character for character
+file: internal/gui/pagethemes.go
+--- find
+return PageTheme{ID: id, Name: name, Appearance: appearance, Vars: vars, CSS: css, RedGreen: redGreenOf(vars)}, ""
+--- replace
+	return PageTheme{ID: id, Name: name, Appearance: appearance, Vars: vars, CSS: strings.TrimSpace(css), RedGreen: redGreenOf(vars)}, ""

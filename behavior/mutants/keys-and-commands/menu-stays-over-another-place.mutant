@@ -1,0 +1,7 @@
+breaks: a header's menu stays open when slk shows another place in its column
+kills: keys-and-commands/header-menu-is-for-the-place-it-opened-on | the menu that opened on #general closed over #launch
+file: internal/gui/assets/header.js
+--- find
+if (!menu.el.hidden && entry(menu.col)?.place !== menu.place) closeMenu();
+--- replace
+      if (false) closeMenu();

@@ -1,0 +1,7 @@
+breaks: a message only the reader sees is not refused a thread
+kills: conversation/open-thread-refused | the open-thread for a message only the reader sees
+file: internal/ui/threadpage_threadnav_fork.go
+--- find
+case msg.Ephemeral:
+--- replace
+	case msg.Ephemeral && false:

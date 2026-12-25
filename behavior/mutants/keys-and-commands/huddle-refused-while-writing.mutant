@@ -1,0 +1,10 @@
+breaks: a command from the page is refused while the terminal writes
+kills: keys-and-commands/commands-run-while-the-terminal-writes | huddle is not refused for a busy terminal
+file: internal/ui/threadpage_commands_fork.go
+--- find
+a.threadPage.header.commandsGen++ // its state may have moved (an agent mark)
+--- replace
+	if why := a.pageTerminalBusy(true); why != "" {
+		return nil, refused(why)
+	}
+	a.threadPage.header.commandsGen++ // its state may have moved (an agent mark)

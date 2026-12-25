@@ -1,0 +1,7 @@
+breaks: All keys, open, does not count as a layer over the page, so the keys go to what is under it
+kills: keys-and-commands/all-keys-takes-every-key | the page as it was, the cursor in no field and nothing sent to slk after r, D, E, Enter and j under All keys
+file: internal/gui/assets/allkeys.js
+--- find
+open: () => !shade.hidden,
+--- replace
+    open: () => false,

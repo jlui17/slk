@@ -1,0 +1,7 @@
+breaks: the Inbox keeps its selection by place, so a row that arrives above takes it
+kills: inbox/redraw-keeps-selection | slk showing #launch after Enter: the row that was selected, not the row that arrived above it
+file: internal/gui/assets/inbox.js
+--- find
+const kb = slk.rows('view inbox', rows, (r) => r.dataset.key);
+--- replace
+  const kb = slk.rows('view inbox', rows, (r) => 'row');

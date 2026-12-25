@@ -1,0 +1,7 @@
+breaks: a look counts for the conversation while slk shows a view in its place
+kills: conversation/look-in-a-view-marks-nothing | no read mark for the conversation while slk shows Threads
+file: internal/ui/threadpage_look_fork.go
+--- find
+if threadTS == "" && (a.view != ViewChannels || a.mode == ModeWorkspaceSearch) {
+--- replace
+	if threadTS == "" && a.mode == ModeWorkspaceSearch {

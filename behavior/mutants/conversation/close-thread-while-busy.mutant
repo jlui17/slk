@@ -1,0 +1,9 @@
+breaks: a close-thread from the page is taken while the terminal is busy
+kills: conversation/close-thread-refused | the close-thread while the terminal is editing
+file: internal/ui/threadpage_threadnav_fork.go
+--- find
+func (a *App) pageCloseThread(gui.Action) (tea.Cmd, pageOutcome) {
+if why := a.pageThreadBusy(); why != "" {
+--- replace
+func (a *App) pageCloseThread(gui.Action) (tea.Cmd, pageOutcome) {
+	if why := a.pageThreadBusy(); why != "" && false {

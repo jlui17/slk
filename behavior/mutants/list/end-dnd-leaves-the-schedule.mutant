@@ -1,0 +1,7 @@
+breaks: "End snooze / DND" ends the snooze and leaves a do-not-disturb schedule running
+kills: list/presence-choice-acts-as-the-terminal | slk asking Slack to end the snooze and then the schedule
+file: cmd/slk/main.go
+--- find
+dndErr := wctx.Client.EndDND(ctx)
+--- replace
+				var dndErr error

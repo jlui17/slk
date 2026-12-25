@@ -1,0 +1,7 @@
+breaks: Jump's keyboard row stays where it is when the pointer moves onto another row
+kills: search-and-jump/jump-row-follows-the-mouse-only-when-it-moves | Enter opened the row the pointer moved onto
+file: internal/gui/assets/jump.js
+--- find
+if (b && b !== kb.el() && slk.pointerMoved()) {
+--- replace
+    if (b && b !== kb.el() && !slk.pointerMoved()) {

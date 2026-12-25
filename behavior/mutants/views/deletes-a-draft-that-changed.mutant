@@ -1,0 +1,7 @@
+breaks: a draft is deleted whatever its row showed when the page asked
+kills: views/drafts-delete-refused-when-changed | the drafts-delete naming what the row showed before its text changed was not refused
+file: internal/ui/threadpage_draftsview_fork.go
+--- find
+if rows := a.draftsView.Rows(); row >= len(rows) || draftShown(rows[row]) != args.Shown {
+--- replace
+	if rows := a.draftsView.Rows(); row >= len(rows) {

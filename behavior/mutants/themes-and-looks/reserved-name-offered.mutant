@@ -1,0 +1,7 @@
+breaks: a theme file under a name T3 Code keeps for its own themes is offered
+kills: themes-and-looks/broken-file-skipped-others-load | the two good files are offered
+file: internal/gui/pagethemes.go
+--- find
+if reservedThemeIDs[id] {
+--- replace
+	if reservedThemeIDs[id] && false {

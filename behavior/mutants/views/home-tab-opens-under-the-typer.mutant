@@ -1,0 +1,11 @@
+breaks: an app's Home tab opens while the terminal is writing a message
+kills: views/moves-refused-while-terminal-busy | the apphome-tab while the terminal is writing was not refused
+file: internal/ui/threadpage_apphome_fork.go
+--- find
+return nil, refused("slk has a question open on the Home in the terminal. Answer it there first.")
+}
+if why := a.pageTerminalBusy(true); why != "" {
+--- replace
+		return nil, refused("slk has a question open on the Home in the terminal. Answer it there first.")
+	}
+	if why := a.pageTerminalBusy(false); why != "" {

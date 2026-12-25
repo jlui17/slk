@@ -1,0 +1,7 @@
+breaks: a join from a mention is taken under a name that is not slk's own for the channel
+kills: search-and-jump/the-join-question-names-the-channel-by-slks-name | the join under the label the author wrote
+file: internal/ui/threadpage_channelmention_fork.go
+--- find
+if own != args.Name {
+--- replace
+	if own != args.Name && false {

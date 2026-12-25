@@ -1,0 +1,7 @@
+breaks: a theme's css keeps its rules on real elements and its other at-rules
+kills: themes-and-looks/css-touches-no-real-element | every text, button and field of the page where the theme with only its picture has it
+file: internal/gui/assets/themes.js
+--- find
+if (!keep) owner.deleteRule(i);
+--- replace
+      if (!keep && false) owner.deleteRule(i);

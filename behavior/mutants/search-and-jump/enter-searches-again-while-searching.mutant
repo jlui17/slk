@@ -1,0 +1,7 @@
+breaks: Enter while a search is on its way starts another
+kills: search-and-jump/results-are-not-acted-on-before-they-answer-the-text | nothing more asked of Slack, no result opened and the count still Searching… after Enter twice while the search is on its way
+file: internal/gui/assets/search.js
+--- find
+if (st === 'loading') {
+--- replace
+    if (false) {

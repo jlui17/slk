@@ -1,0 +1,7 @@
+breaks: a link in the theme folder is followed to the file it names
+kills: themes-and-looks/link-folder-device-not-read | the link, the folder and the pipe are each skipped
+file: internal/gui/pagethemes.go
+--- find
+info, err := os.Lstat(path)
+--- replace
+	info, err := os.Stat(path)

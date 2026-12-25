@@ -1,0 +1,7 @@
+breaks: e on a row that does not wait asks slk to mark it done
+kills: inbox/done-only-on-a-row-the-reader-sees | nothing sent to slk and nothing marked done after e on a row that does not wait
+file: internal/gui/assets/inbox.js
+--- find
+else if (k === 'e') fn = () => row?.hasAttribute('data-waits') && done(row);
+--- replace
+    else if (k === 'e') fn = () => row && done(row);

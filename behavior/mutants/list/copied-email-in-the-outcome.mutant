@@ -1,0 +1,8 @@
+breaks: copying a card's email puts the email in the action's outcome
+kills: list/profile-email-only-on-the-card | the outcomes part holds the email
+file: internal/ui/threadpage_people_fork.go
+--- find
+write = tea.Batch(a.clipboardWrite(email), toastWithClear(a, "Copied email", 2*time.Second))
+--- replace
+		write = tea.Batch(a.clipboardWrite(email), toastWithClear(a, "Copied email", 2*time.Second))
+		copied = email

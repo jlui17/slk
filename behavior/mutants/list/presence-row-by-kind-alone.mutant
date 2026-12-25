@@ -1,0 +1,7 @@
+breaks: a presence action is matched to a row of the menu by its kind alone, whatever label the page shows
+kills: list/presence-stale-row-refused | the presence action for one row's kind under another row's label
+file: internal/ui/threadpage_presence_fork.go
+--- find
+i := slices.IndexFunc(rows, func(r presencemenu.PageRow) bool { return r.Kind == c.Kind && r.Label == c.Label })
+--- replace
+	i := slices.IndexFunc(rows, func(r presencemenu.PageRow) bool { return r.Kind == c.Kind })

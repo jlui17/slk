@@ -1,0 +1,7 @@
+breaks: the Inbox's keys act with Alt held
+kills: inbox/keys-stand-aside | no row opened and none marked done after e and Enter with Ctrl, Alt or Cmd held
+file: internal/gui/assets/inbox.js
+--- find
+if (!here() || slk.top() || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey || e.ctrlKey) {
+--- replace
+    if (!here() || slk.top() || e.defaultPrevented || e.isComposing || e.metaKey || e.ctrlKey) {

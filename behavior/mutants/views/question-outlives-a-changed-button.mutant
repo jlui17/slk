@@ -1,0 +1,7 @@
+breaks: a question on the page stays open when what it was asked about is drawn again in other words
+kills: views/home-question-ends-on-redraw | the Home drawn again with the button changed, and no question
+file: internal/gui/assets/ask.js
+--- find
+if (q.host.dataset?.drawn !== q.drawn) return false;
+--- replace
+    if (false) return false;

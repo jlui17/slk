@@ -1,0 +1,7 @@
+breaks: a wait for a mark's letter that ends because its message left says nothing
+kills: search-and-jump/mark-wait-ends-when-what-it-marks-is-gone | "Not marked." once the message left the screen in the lower window
+file: internal/gui/assets/marks.js
+--- find
+slk.toast('Not marked.');
+--- replace
+    void 0;

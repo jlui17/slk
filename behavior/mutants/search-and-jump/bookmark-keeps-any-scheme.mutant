@@ -1,0 +1,7 @@
+breaks: a bookmark's link is kept for the page to open whatever its scheme
+kills: search-and-jump/pins-rows-show-as-text | whose scheme is not a safe one
+file: internal/gui/pins.go
+--- find
+if !r.InApp && linkscheme.HasPrefix(r.Link) {
+--- replace
+			if !r.InApp {

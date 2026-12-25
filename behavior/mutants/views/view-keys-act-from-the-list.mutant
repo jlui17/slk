@@ -1,0 +1,7 @@
+breaks: a view's keys act while the keyboard is in the channel list
+kills: views/keys-only-while-keyboard-in-view | no question, no delete and slk still on Drafts with both drafts after d and Enter with the keyboard
+file: internal/gui/assets/views.js
+--- find
+return !!shown && slk.col === channel && !slk.list?.active() && !slk.pinnedList?.active() && !hidden;
+--- replace
+    return !!shown && !hidden;

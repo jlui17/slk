@@ -1,0 +1,7 @@
+breaks: a join that lands while the reader is writing in the terminal goes on to the switch, as on a free terminal
+kills: search-and-jump/a-join-that-lands-on-a-busy-terminal-does-not-switch | a join from Jump that landed on a busy terminal is done, saying slk did not open the channel
+file: internal/ui/threadpage_jump_fork.go
+--- find
+if a.pageTerminalBusy(true) != "" {
+--- replace
+	if a.pageTerminalBusy(true) != "" && false {

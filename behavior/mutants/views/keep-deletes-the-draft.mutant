@@ -1,0 +1,7 @@
+breaks: Keep, Esc and every key that keeps a draft at the page's question delete it
+kills: views/drafts-delete-asks-first | no delete asked of Slack after Esc
+file: internal/gui/assets/views.js
+--- find
+dismiss: { label: 'Keep', button: el.querySelector('.no') },
+--- replace
+      dismiss: { label: 'Keep', button: el.querySelector('.no'), run: q.run },

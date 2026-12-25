@@ -1,0 +1,7 @@
+breaks: a switch-workspace to a workspace slk is not signed in to is not refused as such
+kills: list/switch-refused | the switch-workspace to a workspace slk is not signed in to was not refused
+file: internal/ui/threadpage_workspaces_fork.go
+--- find
+case !slices.ContainsFunc(a.workspaceRail.Items(), func(w workspace.WorkspaceItem) bool { return w.ID == to }):
+--- replace
+	case false && !slices.ContainsFunc(a.workspaceRail.Items(), func(w workspace.WorkspaceItem) bool { return w.ID == to }):

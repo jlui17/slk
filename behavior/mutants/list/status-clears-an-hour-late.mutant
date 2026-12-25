@@ -1,0 +1,7 @@
+breaks: a status set from the page clears an hour later than the choice says
+kills: list/set-status-acts-as-the-dialog | clearing after 30 minutes: the end time
+file: internal/ui/threadpage_presence_fork.go
+--- find
+text, emo, expiration, ok := d.Submit(time.Now())
+--- replace
+	text, emo, expiration, ok := d.Submit(time.Now().Add(time.Hour))

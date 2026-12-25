@@ -1,0 +1,7 @@
+breaks: y at the page's Load images question trusts the image's host for the session
+kills: conversation/load-images-ask | the next picture from the same host held back after a y
+file: internal/gui/assets/files.js
+--- find
+{ key: 'y', label: 'Load', button: yes, sends: 'load-images', run: () => load(msg, false, names) },
+--- replace
+        { key: 'y', label: 'Load', button: yes, sends: 'load-images', run: () => load(msg, true, names) },

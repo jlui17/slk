@@ -1,0 +1,7 @@
+breaks: a delete-mark deletes the letter's mark whatever place the page's row showed
+kills: search-and-jump/mark-delete-names-the-place-its-row-showed | the delete of mark A at the place the row showed before it was set again
+file: internal/ui/threadpage_marks_fork.go
+--- find
+case pageTarget(m.Location) != args.Shown:
+--- replace
+	case false && pageTarget(m.Location) != args.Shown:

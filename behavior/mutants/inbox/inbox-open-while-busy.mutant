@@ -1,0 +1,9 @@
+breaks: an Inbox row is opened while the terminal is busy
+kills: inbox/open-refused-while-terminal-busy | the inbox-open of a row in another conversation while the terminal is writing
+file: internal/ui/threadpage_search_fork.go
+--- find
+func (a *App) pageOpenSearchResult(act gui.Action) (tea.Cmd, pageOutcome) {
+if why := a.pageTerminalBusy(true); why != "" {
+--- replace
+func (a *App) pageOpenSearchResult(act gui.Action) (tea.Cmd, pageOutcome) {
+	if why := a.pageTerminalBusy(true); why != "" && false {

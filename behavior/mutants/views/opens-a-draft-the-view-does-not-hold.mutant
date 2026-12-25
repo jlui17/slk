@@ -1,0 +1,7 @@
+breaks: a draft slk's Drafts view does not hold is taken for the view's first draft
+kills: views/drafts-open | a drafts-open of a draft slk does not hold was not refused
+file: internal/ui/threadpage_draftsview_fork.go
+--- find
+return core.Draft{}, 0, "That draft is no longer in slk's Drafts view, so nothing was done."
+--- replace
+	return a.draftListItems[0], 0, ""

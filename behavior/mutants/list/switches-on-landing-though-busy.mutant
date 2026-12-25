@@ -1,0 +1,7 @@
+breaks: slk switches to a conversation Slack opened for the page though the reader is writing in the terminal
+kills: list/open-direct-message-busy-on-landing | the open that landed on a busy terminal is done, saying slk did not switch
+file: internal/ui/threadpage_people_fork.go
+--- find
+if a.pageTerminalBusy(true) != "" {
+--- replace
+	if a.pageTerminalBusy(true) != "" && false {

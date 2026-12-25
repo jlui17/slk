@@ -1,0 +1,7 @@
+breaks: a click on a mention in a view's row does nothing, where it opens the row
+kills: search-and-jump/a-mention-outside-the-two-columns-does-nothing | the thread of the row open in slk after a click on the mention in the row
+file: internal/gui/assets/views.js
+--- find
+if (!row || !shown || e.target.closest('a, button:not(.mention), .vask')) return;
+--- replace
+    if (!row || !shown || e.target.closest('a, button, .vask')) return;
