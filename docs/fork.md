@@ -7797,6 +7797,16 @@ The frame (`index.html`, `page.css`, `page.js`):
     click and one his wheel alone brings under the pointer
     (wheel-brings-unseen) act at once.
 
+    What a fold shows waits the 400 ms when the page or slk's redraw
+    opened the fold, and acts at once when his own press or key did
+    (`hisFolds`). Chrome lays out what a shut fold hides, so it has a box
+    in the window all along: judged by that box alone, a click acted
+    about 10 ms after a redraw opened the fold under the pointer
+    (`still-folds.mjs`). The page cannot see who opened a fold, only when:
+    one it opens itself from the moment he lets the button go to the end
+    of that click, or up to 100 ms after a key of his goes down, counts
+    as his. slk's redraw never does.
+
     What comes back. A control the measure saw in view and a later one
     out of view or hidden (display, the hidden attribute, a look whose
     rules make it no control) has left (`left`), and the box it stood

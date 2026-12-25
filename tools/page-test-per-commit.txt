@@ -117,6 +117,7 @@ logo
 shortaddress
 reach
 still-clock
+still-folds
 session-options
 session-composer
 session-stop-keys

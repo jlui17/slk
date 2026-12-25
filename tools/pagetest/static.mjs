@@ -1639,6 +1639,7 @@ rule('a key during a press that began with a layer open is dropped until its cli
 // the sleeps the rule allows, by file and line, each with its reason; a
 // line it lists that the rule does not find fails too.
 const stillSleeps = {
+  'still-folds.mjs:73': 'what a shut fold hides has to have lain under the pointer for longer than the still time, and is no control a click acts on meanwhile',
   // Long still on purpose: the cell needs what lies under the pointer to
   // have held still past the still time before slk moves it.
   'still-bless.mjs:63': 'the twin under the pointer long still before his 1 px move and the script\'s move',

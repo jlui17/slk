@@ -1678,6 +1678,12 @@ const ownMoved = new WeakMap(); // a scroller -> [dx, dy] the page scrolled it i
 let readerScrolls = -Infinity; // until when a scroll is the reader's (his wheel, a key, a drag)
 let hisScroll = false; // he scrolled since the last measure
 let changedSince = false; // something asked for a measure since the last (measureSoon)
+// The folds his press or key opened since the last measure. Chrome lays out
+// what a shut fold hides, so it has a box and counts as still there all
+// along: what a fold of his shows acts at once, and what any other fold
+// shows (the page's, slk's redraw) came now.
+let hisFolds = new Set();
+const inHisFold = (el) => [...hisFolds].some((d) => d.contains(el));
 let layerBoxes = new Map(); // each open layer, and the completion list shown, at the last measure -> { box, of }
 let measures = 0;
 let measureMs = 0;
@@ -1823,12 +1829,15 @@ function measure(t) {
   for (const el of els) {
     const box = boxOf(el);
     if (!inView(box)) continue;
+    const visible = el.checkVisibility();
+    const foldShowed = (r) => visible && r.shown === false && !inHisFold(el);
     const id = recordId(el);
     let r = records.get(el);
     const out = !shows(el, box);
     if (r && r.id === id) {
-      if ((left.has(el) || (unseen.has(el) && !out)) && !(hisAlone && !scrolledByScript(el, t) && !seen(el, cameFrom(el, box, r)))) {
-        // Out of view or hidden at a measure since it was last in view,
+      if (foldShowed(r) || (left.has(el) || (unseen.has(el) && !out)) && !(hisAlone && !scrolledByScript(el, t) && !seen(el, cameFrom(el, box, r)))) {
+        // A fold he did not open shows it now (hisFolds). Or it was
+        // out of view or hidden at a measure since it was last in view,
         // or outside what its stream shows, and back: it came now,
         // wherever it stands, as one drawn anew does (another stood in its
         // old box meanwhile, or something covered it), unless his own
@@ -1847,7 +1856,7 @@ function measure(t) {
       // edit, a reaction in it) is the same message by its name: one whose
       // box changed moved as in place, and its still box holds.
       const olds = was.get(id) || [];
-      const old = olds.find((o) => sameBox(o.box, box));
+      const old = olds.find((o) => sameBox(o.box, box) && !foldShowed(o));
       const msg = !old && isMsg(el) && olds.length === 1 ? olds[0] : null;
       r = old ? { ...old } : msg ? { box, moved: movedNow(), still: t - msg.moved.at >= clickStill ? msg.box : msg.still, id } : { box, moved: movedNow(), still: null, id };
     } else {
@@ -1864,6 +1873,7 @@ function measure(t) {
     // The sticky box a record names holds the control, or is read anew:
     // slk drawing the list's header again leaves the old one gone.
     if (r.pin === undefined || (r.pin && !r.pin.contains(el))) r.pin = pinOf(el, pins);
+    r.shown = visible;
     records.set(el, r);
     left.delete(el);
     // In the window but outside what its stream shows (clipped where the
@@ -1947,6 +1957,7 @@ function measure(t) {
     } else scrollers.delete(s);
   }
   fresh = new Set();
+  hisFolds = new Set();
   hisScroll = false;
   measures++;
   measureMs += performance.now() - t0;
@@ -2032,6 +2043,11 @@ const measureFor = (list, cause) => {
 // keeps its aim (clickChangedAim).
 const changed = (list, cause) => {
   clickChangedAim(list);
+  // A press opens a fold only once its button is up: while he holds it
+  // down, a fold that opens is the page's.
+  if (act && act.admitted && !act.closed && !act.judged && act.kind !== 'hover' && (act.kind !== 'press' || act.released)) {
+    for (const m of list) if (m.attributeName === 'open' && m.target.open) hisFolds.add(m.target);
+  }
   measureFor(list, cause);
 };
 const domWatch = new MutationObserver((list) => changed(list));
