@@ -135,9 +135,8 @@ behavior('session-host/one-session-per-key', 'while a session runs for a key, a 
     assert.deepEqual({ ok: fresh.ok, error: fresh.error }, { ok: false, error: `a session already runs for ${key(1)}` }, `a second start from ${who}`);
     const resumed = await client.ask({ ...again, resume: sessionId(2) });
     assert.deepEqual({ ok: resumed.ok, error: resumed.error }, { ok: false, error: `a session already runs for ${key(1)}` }, `a start from ${who} that resumes an ended session under the key`);
-    // Waits on slk: a start that resumes the very session that runs for the key is refused with "This session runs in another Claude Code ..., so it was not continued", where the entry's words are "a session already runs for <key>"; either is taken here, and no other refusal.
     const own = await client.ask({ ...again, resume: sessionId(1) });
-    assert.ok(own.ok === false && (own.error === `a session already runs for ${key(1)}` || /^This session runs in another Claude Code .*, so it was not continued$/.test(own.error)), `a start from ${who} that resumes the session that runs is refused because it runs: ${JSON.stringify(own)}`);
+    assert.deepEqual({ ok: own.ok, error: own.error }, { ok: false, error: `a session already runs for ${key(1)}` }, `a start from ${who} that resumes the session that runs`);
   }
   assert.deepEqual((await c.ask({ op: 'status' })).sessions, before, 'the running session is as it was: one claude, the same one, its ask still open');
   assert.equal((await claudes(w)).length, 1);

@@ -69,15 +69,14 @@ behavior('session-host/one-host-per-folder', 'when a second host is started for 
   assert.equal(await w.read(`${dir}.log`).then((log) => log.split('\n').filter((l) => l.includes('starts, code')).length), 1, 'one host said it starts');
 });
 
-behavior('session-host/host-refuses-a-claude-that-is-no-executable', 'a host started with --claude naming something that is not an absolute path to an executable file (the bare word claude, a missing file) exits with a status that is not 0, says "claude-host: <path> is not an executable" on stderr, and makes no folder, secret or socket', async (t) => {
+behavior('session-host/host-refuses-a-claude-that-is-no-executable', 'a host started with --claude naming something that is not an absolute path to an executable file (the bare word claude, a missing file, a folder) exits with a status that is not 0, says "claude-host: <path> is not an executable" on stderr, and makes no folder, secret or socket', async (t) => {
   const w = await world(t, { claude: true });
   const dir = `${WORK}/hosts/never`;
   const notExecutable = `${WORK}/not-executable`;
   await w.write(notExecutable, '#!/bin/sh\n');
-  // Waits on slk: the host takes a folder as --claude (it starts and serves), where the entry wants an executable file, so a folder is not among the cases here.
   // --idle-exit has a host that took what it was given come back in a
   // second, with status 0.
-  for (const claude of ['claude', '/no/such/claude', 'fake_claude.py', `../..${w.claude.at}/fake_claude.py`, notExecutable, '']) {
+  for (const claude of ['claude', '/no/such/claude', 'fake_claude.py', `../..${w.claude.at}/fake_claude.py`, notExecutable, WORK, '']) {
     const got = await w.exec(['python3', '-I', await hostFile(w), '--dir', dir, '--idle-exit', '1', '--claude', claude], { allowFail: true });
     assert.notEqual(got.code, 0, `--claude ${JSON.stringify(claude)} is refused`);
     assert.equal(got.stderr, `claude-host: ${claude} is not an executable\n`);
