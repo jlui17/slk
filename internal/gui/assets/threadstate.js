@@ -76,30 +76,46 @@
   // scrolledFor is the thread and New line the view last scrolled to.
   let scrolledFor = '';
 
+  // placeControls puts controls (the part's, or null for none) in the
+  // thread's header inner. The ones there stay through a redraw of the
+  // marks when the part words them as it did when they were put there
+  // (placed: the page sets the Snooze control's aria-expanded on the
+  // ones in the header), as header.js leaves its ⋯: a press a commit of
+  // slk's spans keeps its click.
+  let placed = null;
+  function placeControls(controls, inner) {
+    const was = head.querySelector('.ts-controls');
+    if (!controls) return void was?.remove();
+    if (was && placed?.isEqualNode(controls)) return;
+    placed = controls.cloneNode(true);
+    if (was) was.replaceWith(controls);
+    else inner.insertBefore(controls, inner.querySelector(':scope > .zoom, :scope > .cmd-more, :scope > .x'));
+  }
+
   const mark = {
     clear() {
-      for (const el of document.querySelectorAll('.ts-title, .ts-controls, .ts-new')) el.remove();
+      for (const el of document.querySelectorAll('.ts-title, .ts-new')) el.remove();
       sentenceRow.replaceChildren();
       lineRow.replaceChildren();
       noneRow.replaceChildren();
     },
     apply() {
+      const k = drawn() ? root.dataset.thread : '';
+      const inner = head.firstElementChild;
+      const controls = k && inner ? slot('controls') : null;
+      if (controls) {
+        controls.dataset.for = k;
+        caps(controls);
+      }
+      placeControls(controls, inner);
       if (!drawn()) return;
-      const k = root.dataset.thread;
       if (!k) {
         const none = slot('none');
         if (none) noneRow.append(none);
         return;
       }
-      const inner = head.firstElementChild;
       const title = slot('title');
-      const controls = slot('controls');
       if (inner && title) inner.prepend(title);
-      if (inner && controls) {
-        controls.dataset.for = k;
-        caps(controls);
-        inner.insertBefore(controls, inner.querySelector(':scope > .cmd-more, :scope > .x'));
-      }
       const sentence = slot('sentence');
       if (sentence) {
         sentence.dataset.for = k;

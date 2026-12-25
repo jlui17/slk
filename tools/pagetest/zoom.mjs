@@ -77,6 +77,16 @@ await shot('zoom-1440.png');
 await page.click('#head .zoom');
 z = await L();
 check('the header button goes back to the columns', !z.zoom && z.chan && z.list && z.button === 'false', z);
+// The button stays in the header when the zoom turns (zoom.js), and it
+// gives the cursor up as it acts: his click leaves the cursor on the
+// body and his keys in the thread, so a Space after it turns nothing.
+const cursorAt = () => page.js("document.activeElement === document.body ? 'body' : document.activeElement.tagName.toLowerCase() + '.' + document.activeElement.className");
+const afterClick = await cursorAt();
+await page.key(' ');
+await sleep(200);
+z = await L();
+check('a click on the button leaves the cursor off it (on the body, his keys in the thread), and a Space after it does not turn the zoom', afterClick === 'body' && z.col === 'thread' && !z.zoom, { afterClick, after: await cursorAt(), z });
+if (z.zoom) await page.key('t');
 await page.key('t');
 await page.key('t');
 check('t again goes back too', !(await L()).zoom && (await L()).list, await L());

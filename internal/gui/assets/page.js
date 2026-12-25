@@ -660,8 +660,8 @@ function actEnded(e) {
   // let go of his box at its mousedown and the click selected nothing (a
   // press on the title or the empty ground, a drag over the text to copy
   // it, a release off the message or off its author's name), or the
-  // control his click took the cursor to went as it acted (the thread's
-  // Back to the columns).
+  // control his click took the cursor to gave it up as it acted (the
+  // thread's Full screen and Back to the columns, zoom.js).
   if (a.pressedIn && !a.closedLayer && (e.type === 'mouseup' || e.type === 'click') && document.activeElement === document.body) keysToColumn(a.pressedIn);
   // His keys never go to a column the page hides: an act that leaves the
   // cursor on the body while slk's keyboard is on one (the channel, at a
@@ -1537,8 +1537,9 @@ new MutationObserver((records) => {
   const on = pressAim?.on;
   if (on && !pressAim.detached && gone(on)) pressAim.detached = true;
   if (pressAim?.under && !pressAim.underGone && gone(pressAim.under)) pressAim.underGone = true;
-  // A Space's control taken out and put back under the key (the headers'
-  // star and ⋯ at every redraw of the marks) gets no click at its keyup.
+  // A Space's control taken out and put back under the key (what the
+  // marks draw on a message, at a redraw of them) gets no click at its
+  // keyup.
   if (keyAim?.el && !keyAim.detached && gone(keyAim.el)) keyAim.detached = true;
 }).observe(document.documentElement, { subtree: true, childList: true });
 // A pointercancel (a touch that turns into a scroll) ends his press as
@@ -2265,7 +2266,7 @@ function scrollsSeen(t) {
 // The shown streams' places through a batch that takes what the page
 // draws in and round the messages off and puts it back: a commit's parts
 // and the marks (slk.marksOff, slk.marksOn), which take out the thread's
-// state line, the header's controls and the New line. A layout read in
+// state line, its title in the header and the New line. A layout read in
 // between (columns.js's keepPlaces, a bar's place, any measure) lays a
 // stream out without them, taller or with its content shorter, and the
 // browser pulls its scroll back into that range. By the next frame the
@@ -5175,12 +5176,36 @@ function paintFirst() {
   whenShown(() => choice.firstPaint(lastSeen));
 }
 
+// slk.drawHead draws slk's header html in el, a column's header. The
+// header on the page always differs from slk's: the marks leave their
+// buttons in it (header.js, columns.js, zoom.js, threadstate.js). Where
+// a header stands, slk's words are drawn anew inside it and those
+// buttons stay where they are, each still an element of the page: a
+// press on one keeps its click when slk words the header anew under it
+// (a reply lands and the thread's count goes up). A button is for the
+// place it names (data-for), so in another thread's header it is
+// another control.
+slk.drawHead = (el, html) => {
+  const was = el.firstElementChild;
+  const next = html.firstElementChild;
+  if (!was || !next) return void el.replaceChildren(html);
+  for (const n of [...was.childNodes]) if (!n.matches?.('.cmd-ctl, .x, .zoom, .ts-controls')) n.remove();
+  for (const a of [...was.attributes]) was.removeAttribute(a.name);
+  for (const a of next.attributes) was.setAttribute(a.name, a.value);
+  was.prepend(...next.childNodes);
+};
+
 // The column's header: what the thread is. Its data-title is the
-// page's title.
+// page's title. It is drawn again when slk's HTML for it is another
+// than slk last gave (headSent), so a snapshot that words it as before
+// changes nothing in it.
 const head = document.getElementById('head');
+let headSent = '';
 slk.part('head', (html) => {
   const next = html.firstElementChild;
-  if (!head.firstElementChild?.isEqualNode(next)) head.replaceChildren(html);
+  const sent = next?.outerHTML || '';
+  if (sent !== headSent) slk.drawHead(head, html);
+  headSent = sent;
   document.title = next?.dataset.title || 'slk';
 });
 

@@ -439,6 +439,39 @@ check('slk unstars the conversation by itself: the header\'s star shows it at on
 const st = await js(`(() => { const s = document.querySelector('#m-10\\\\.1 .who .pstatus'); return s && [s.textContent, s.getAttribute('aria-label'), Math.round(s.getBoundingClientRect().height)]; })()`);
 check("a person's status shows after their name, its words as its label", st && st[0] === '🚲' && st[1] === 'Riding the Harbor Loop', st);
 await shot('commands-1440.png');
+// slk turns the star while his button is down on it. The star stays in
+// the page through slk's commit (header.js: the marks leave it where it
+// is), and it is another control than the one he pressed (its identity:
+// pressed or not, its label), under the cursor his press put on it. So
+// his release is refused: at the mouseup the control under the pointer
+// is not the one his press aimed at (page.js, releasedOffAim and isAim),
+// so no click reaches the star, nothing is sent, and the page says "The
+// page moved. Click again." once (read at slk.toast: each look shows
+// it its own way). The press is 6 px right of the star's centre, where the row
+// above clicked: a press at that same point inside half a second would
+// be the next click of a multi-click (page.js, nextClickOf), which the
+// page refuses at its start once the star changed in between.
+{
+  const xy = await js(`(() => { const b = document.querySelector('#chan-head .cmd-star'); window.__star = b; window.__starClicks = 0; b.addEventListener('click', () => window.__starClicks++); const r = b.getBoundingClientRect(); return [Math.round(r.left + r.width / 2) + 6, Math.round(r.top + r.height / 2)]; })()`);
+  const shownWas = await js(`window.__star.getAttribute('aria-pressed')`);
+  const n = posted().length;
+  await js(`(() => { window.__said = []; const t = slk.toast; slk.toast = (x, k) => (window.__said.push(String(x)), t.call(slk, x, k)); return 0; })()`);
+  await tab.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: xy[0], y: xy[1] });
+  await tab.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: xy[0], y: xy[1], button: 'left', clickCount: 1 });
+  state.starred = shownWas !== 'true';
+  slk.push('commands');
+  await settle();
+  const turned = await js(`[document.querySelector('#chan-head .cmd-star') === window.__star, window.__star.getAttribute('aria-pressed')]`);
+  await tab.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: xy[0], y: xy[1], button: 'left', clickCount: 1 });
+  await settle();
+  const end = await js(`({ clicks: window.__starClicks, said: window.__said })`);
+  check('slk turns the star while his button is down on it: the same button shows the new state, and his release is refused (no click on the star, nothing sent, "The page moved. Click again." once)',
+    turned[0] && turned[1] === String(shownWas !== 'true') && end.clicks === 0 && posted().length === n && JSON.stringify(end.said) === JSON.stringify(['The page moved. Click again.']), { shownWas, turned, sent: posted().slice(n), end });
+  // The star as it was, for the rows and pictures below.
+  state.starred = shownWas === 'true';
+  slk.push('commands');
+  await settle();
+}
 await size(760, 900);
 await settle();
 await shot('status-760-thread.png');

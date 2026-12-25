@@ -7,8 +7,13 @@ const chanHead = document.getElementById('chan-head');
 const chanStream = document.getElementById('chan-stream');
 const channel = document.getElementById('channel');
 
+// As the thread's header (page.js, headSent): drawn again when slk's
+// HTML for it is another than slk last gave.
+let chanHeadSent = '';
 slk.part('channel-head', (html) => {
-  if (!chanHead.firstElementChild?.isEqualNode(html.firstElementChild)) chanHead.replaceChildren(html);
+  const sent = html.firstElementChild?.outerHTML || '';
+  if (sent !== chanHeadSent) slk.drawHead(chanHead, html);
+  chanHeadSent = sent;
 });
 
 // askedOlder: the page asked slk for older messages and has not had the

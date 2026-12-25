@@ -92,22 +92,27 @@ async function begin(sn, typed, pick = '') {
   await sleep(150);
 }
 // pressKeyRelease presses down on the first of qs that shows, presses
-// key (a key's name, or a function that presses it) and lets go.
-async function pressKeyRelease(qs, key) {
+// key (a key's name, or a function that presses it) and lets go. With
+// drawn it lets go only once the page has drawn a commit slk made after
+// the key (slk's answer to what the key posted), so the press spans a
+// redraw of the marks; its third value says whether one came.
+async function pressKeyRelease(qs, key, drawn = false) {
   let xy = null;
   for (const q of qs) xy ||= await center(q);
   if (!xy) throw new Error('nothing at ' + qs.join(', '));
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: xy[0], y: xy[1] });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: xy[0], y: xy[1], button: 'left', clickCount: 1 });
   await sleep(60);
+  const v = s.version;
   if (typeof key === 'function') await key();
   else await page.key(key);
+  const drew = drawn && (await until(() => s.version > v, 3000)) && (await until(() => js(`version >= ${s.version}`), 3000));
   await sleep(150);
   const atKey = await now();
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: xy[0], y: xy[1], button: 'left', clickCount: 1 });
   await sleep(250);
   await caughtUp();
-  return [atKey, await now()];
+  return [atKey, await now(), drew];
 }
 
 const bad = [];
@@ -154,26 +159,25 @@ check(`a key while his button is down on the other column lands the press first,
 
 // Down on a button of the other column (the page prevents its mousedown,
 // so the cursor stays in his box): the letter goes into his box, nothing
-// holds, and the button's click runs at the release (its menu or list opens).
+// holds, and the button's click runs at the release (its menu opens).
+// The button is the ⋯ of the other column's header, and the release
+// waits for the page to draw slk's answer to the letter (the box's ask
+// of how its text will read, its draft): the redraw of the marks that
+// follows every commit leaves the header's buttons in place (header.js),
+// where it took each out and put it back and the browser gave the
+// release no click.
 const buttonBad = [];
 for (const [sn, st] of Object.entries(starts)) {
-  // In the channel, the React button on the bar of the message under the
-  // pointer: typing in the reply box draws the channel's header again, so
-  // a press on its buttons gets no click from the browser.
-  const q = st.other === 'thread' ? '#head button.cmd-more' : '#channel [id="c-5.0"] .acts button[data-action="react"]';
+  const q = st.other === 'thread' ? '#head button.cmd-more' : '#chan-head button.cmd-more';
   try {
     await begin(sn, false);
-    if (st.other === 'channel') {
-      const m = await center('#channel [id="c-5.0"] .body p');
-      if (m) await page.mouse(m[0], m[1]);
-      await sleep(150);
-    }
     if (!(await center(q))) { buttonBad.push([sn, `no button at ${q}`]); continue; }
     const was = await now();
     const n = s.posts.length;
-    const [k, up] = await pressKeyRelease([q], 'x');
+    const [k, up, drew] = await pressKeyRelease([q], 'x', true);
     const hisBox = sn === 'channel box' ? 'chanBox' : 'replyBox';
     const why = [];
+    if (!drew) why.push('the page drew no commit of slk\'s while his button was down: the press spanned no redraw');
     if (k.held || up.held) why.push(`it holds: ${k.banner || up.banner}`);
     if (k[hisBox] !== was[hisBox] + 'x') why.push(`the letter did not go into his box: ${JSON.stringify(k[hisBox])}`);
     if (k.cursor !== sn) why.push(`at the key the cursor is on ${k.cursor}`);

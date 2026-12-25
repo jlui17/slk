@@ -155,22 +155,40 @@
     menuBtns[col] = b;
   }
 
+  // A redraw of the marks leaves the star and ⋯ where they are: clear
+  // takes neither out, and apply moves one only when it is not in its
+  // place (slk drew the header again) or its header has none. A press or
+  // a Space that a commit of slk's spans is then still on the button it
+  // began on, and the browser gives it its click. Each says the place it
+  // acts on (data-for, as the pinned thread's controls do): the button
+  // for another conversation or thread is another control (slk.identity),
+  // though it is the same element in the same spot.
   slk.marks.push({
-    clear() {
-      for (const el of document.querySelectorAll('.cmd-ctl')) el.remove();
-    },
+    clear() {},
     apply() {
       for (const col of Object.keys(cols)) {
         const e = entry(col);
-        const inner = cols[col].head.firstElementChild;
-        if (!e || !inner) continue;
+        const inner = e ? cols[col].head.firstElementChild : null;
         if (col === 'channel') {
-          starBtn.setAttribute('aria-pressed', String(e.starred));
-          starBtn.title = e.starred ? 'Starred. Click to unstar' : 'Star this conversation';
-          starBtn.setAttribute('aria-label', e.starred ? 'Starred' : 'Star this conversation');
-          inner.querySelector(':scope > .chan')?.after(starBtn);
+          const chan = inner?.querySelector(':scope > .chan');
+          if (!chan) starBtn.remove();
+          else {
+            if (starBtn.dataset.for !== e.place) starBtn.dataset.for = e.place;
+            if (starBtn.getAttribute('aria-pressed') !== String(e.starred)) {
+              starBtn.setAttribute('aria-pressed', String(e.starred));
+              starBtn.title = e.starred ? 'Starred. Click to unstar' : 'Star this conversation';
+              starBtn.setAttribute('aria-label', e.starred ? 'Starred' : 'Star this conversation');
+            }
+            if (chan.nextElementSibling !== starBtn) chan.after(starBtn);
+          }
         }
-        inner.insertBefore(menuBtns[col], inner.querySelector(':scope > .x'));
+        const b = menuBtns[col];
+        const x = inner?.querySelector(':scope > .x') || null;
+        if (!inner) b.remove();
+        else {
+          if (b.dataset.for !== e.place) b.dataset.for = e.place;
+          if (b.parentElement !== inner || b.nextElementSibling !== x) inner.insertBefore(b, x);
+        }
       }
       if (savedFor && cmds.saved) {
         tell(savedFor, `Saved ${cmds.savedName}.`, 'info', { href: `saved/${cmds.saved}`, name: cmds.savedName, text: 'Download' });

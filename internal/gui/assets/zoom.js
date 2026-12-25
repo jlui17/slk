@@ -25,6 +25,9 @@
       frameEl.classList.toggle('list-hidden', listWasHidden);
     }
     frameEl.classList.toggle('thread-zoom', on);
+    // The button that turns is another control: the cursor leaves it, so
+    // a Space after his click does not turn the zoom back.
+    b.blur();
     // Every batch's end, as a cover does: the header's buttons, the
     // keyboard's column and the look report follow.
     slk.redrawMarks();
@@ -37,23 +40,31 @@
   const grow = svg('M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5 9 7M2.5 13.5 7 9');
   const shrink = svg('M13 7H9V3M3 9h4v4M9 7l4.5-4.5M7 9l-4.5 4.5');
 
+  // One button, left in the header through a redraw of the marks (as
+  // header.js leaves its ⋯): a press a commit of slk's spans keeps its
+  // click. It changes only when the zoom does, or the thread it is for
+  // (data-for: the button for another thread is another control).
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'zoom';
   slk.marks.push({
-    clear() {
-      for (const el of head.querySelectorAll('.zoom')) el.remove();
-    },
+    clear() {},
     apply() {
       if (zoomed && !hasThread()) set(false); // the thread closed, or a view took its place
-      if (!hasThread()) return;
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'zoom';
-      b.title = zoomed ? 'Back to the columns   t' : 'Full screen   t';
-      b.setAttribute('aria-label', zoomed ? 'Back to the columns' : 'Full screen');
-      b.setAttribute('aria-pressed', String(zoomed));
-      b.innerHTML = zoomed ? shrink : grow;
-      const x = head.querySelector('.head-in > .cmd-more') || head.querySelector('.head-in > .x');
+      const inner = hasThread() ? head.firstElementChild : null;
+      if (!inner) return void b.remove();
+      const place = slk.place(thread.firstElementChild);
+      if (b.dataset.for !== place) b.dataset.for = place;
+      if (b.getAttribute('aria-pressed') !== String(zoomed)) {
+        b.title = zoomed ? 'Back to the columns   t' : 'Full screen   t';
+        b.setAttribute('aria-label', zoomed ? 'Back to the columns' : 'Full screen');
+        b.setAttribute('aria-pressed', String(zoomed));
+        b.innerHTML = zoomed ? shrink : grow;
+      }
+      if (b.parentElement === inner) return;
+      const x = inner.querySelector(':scope > .cmd-more') || inner.querySelector(':scope > .x');
       if (x) x.before(b);
-      else head.firstElementChild?.append(b);
+      else inner.append(b);
     },
   });
   head.addEventListener('click', (e) => {

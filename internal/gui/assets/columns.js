@@ -79,11 +79,19 @@ function keepPlaces(change, cols) {
 slk.keepPlaces = (change) => keepPlaces(change, [[channel, chanStream], [thread, stream]]);
 
 // The frame's classes, the page's title, and the thread header's back
-// link and close button follow every batch of parts.
+// link and close button follow every batch of parts. The close button is
+// one element, left in the header through a redraw of the marks (as
+// header.js leaves its ⋯): a press a commit of slk's spans keeps its
+// click. It says the thread it closes (data-for), so the button for
+// another thread is another control.
+const closeButton = document.createElement('button');
+closeButton.type = 'button';
+closeButton.className = 'x';
+closeButton.title = 'Close thread   q';
+closeButton.setAttribute('aria-label', 'Close thread');
+closeButton.innerHTML = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>';
 const columns = {
-  clear() {
-    for (const el of head.querySelectorAll('.x')) el.remove();
-  },
+  clear() {},
   apply() {
     const s = shown();
     const opened = s.thread !== '' && s.thread !== lastThread;
@@ -100,29 +108,31 @@ const columns = {
     }, [[channel, chanStream]]);
     slk.focusColumn(keyboardColumn(s, opened), opened ? threadOpened.since() : closed ? threadClosed.since() : null);
     if (!slk.picker?.hidesThread()) lastThread = s.thread; // the thread hidden under the picker is no new one after it
+    const inner = s.channel && s.thread ? head.firstElementChild : null;
+    const place = slk.place(thread.firstElementChild);
+    if (!inner) closeButton.remove();
+    else {
+      if (closeButton.dataset.for !== place) closeButton.dataset.for = place;
+      if (closeButton.parentElement !== inner) inner.append(closeButton);
+    }
     if (!s.channel) return;
     const title = (s.thread ? head : chanHead).firstElementChild?.dataset.title;
     document.title = title || 'slk';
     // The back link names where q goes back to: the view slk shows in the
     // channel column (a thread opened from Threads), else the channel,
-    // which its tooltip calls what slk's header does (data-back).
+    // which its tooltip calls what slk's header does (data-back). In a
+    // narrow window it closes the thread, so it names its thread as the
+    // close button does (data-for): slk leaves it in the page when
+    // another thread's header reads the same.
     const where = head.querySelector('.where');
     if (where) {
       where.dataset.channel ??= where.textContent;
       const view = slk.viewTitle?.();
       where.textContent = view || where.dataset.channel;
       where.setAttribute('role', 'button');
+      if (where.dataset.for !== place) where.dataset.for = place;
       const back = view || head.firstElementChild.dataset.back;
       where.title = back ? `Back to ${back}   q` : '';
-    }
-    if (s.thread) {
-      const x = document.createElement('button');
-      x.type = 'button';
-      x.className = 'x';
-      x.title = 'Close thread   q';
-      x.setAttribute('aria-label', 'Close thread');
-      x.innerHTML = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>';
-      head.firstElementChild?.append(x);
     }
   },
 };

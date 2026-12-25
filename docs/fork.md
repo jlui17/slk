@@ -7665,22 +7665,70 @@ The frame (`index.html`, `page.css`, `page.js`):
     key acts where his keys then are (the page's own selection in that
     column, as after his own delete). Where slk drew the control again
     and the page gave the cursor back to one of the same identity, his
-    keys are on it (W8, `givenBack`). The star and each
-    header's commands button (⋯) are taken out and put back at every
-    commit of any part (`header.js`), and the cursor comes back by
-    itself; a Space or a mouse press on one of them at the moment a
-    commit lands gets no click (for Space, Chrome clicks nothing at the
-    keyup once the control has left the page, even if put back:
-    `detached`, `spaceOff`) and says "Press again." or "Click again."
-    once. The press must overlap the commit: with a message every 10
-    seconds and a press of about 100 ms, that is about 1 press in 100.
+    keys are on it (W8, `givenBack`). The buttons the
+    page puts in the two headers stay in the page through a commit of
+    any part: the star and each header's commands button (⋯,
+    `header.js`), the thread header's close button (`columns.js`), its
+    full-screen button (`zoom.js`) and a pinned thread's controls
+    (`threadstate.js`). The marks' `clear` takes none of them out, and
+    `apply` moves one only when it is not in its place; each header is
+    drawn again only when slk's HTML for it is another than slk last
+    gave (`headSent`, `chanHeadSent`), and then in place
+    (`slk.drawHead`): slk's words go into the header that stands and
+    the buttons stay in it, so the thread header's count going up with
+    a reply takes no button out. The pinned thread's controls are drawn
+    again only when the part words them another way. So a Space or a
+    mouse press on one of them while a commit lands gets its click: the
+    star is sent, the ⋯ opens its menu, the thread goes full screen,
+    with no toast. Since the element stays, what it acts on must be
+    part of what it is: each button names its conversation or thread
+    (`data-for`, read by `slk.identity`), so the star of another
+    conversation whose header reads the same (same name and topic) is
+    another control, and a press that began on the first sends nothing
+    for the second (`press-removed-held.mjs`: a key during the press,
+    then slk shows the other place, for the star and for the close
+    button; and for the thread's back link, which closes the thread in
+    a window under 1280 px and names its thread the same way). A button
+    that changed under the press is refused the same
+    way: when slk turns the star while his button is down on it, the
+    control under the pointer at the mouseup is not the one the press
+    aimed at (`releasedOffAim`, `isAim`: the identity holds its pressed
+    state and its label), so `refuse` runs, no click reaches the star,
+    nothing is sent and the page says "Click again." once
+    (`header.mjs`). The price of
+    `data-for`: after a switch to another conversation or thread the
+    buttons are new controls and wait the still time (400 ms) before a
+    press acts, his own switch included, where the ⋯, close and
+    full-screen buttons, standing in the same spot, took a press at
+    once. Sparing his own switch was looked at and left out: the still
+    rule times a changed control from when it changed, whoever changed
+    it (`measure`), and `slkApplies` tells the answer to his own
+    request from slk's own change only for the scrolls. The full-screen
+    button
+    gives the cursor up when it turns (`zoom.js`), as it did when it
+    was drawn anew, so a Space after his click does not turn it back.
+    Before, each was taken out and put back at every commit, and such a
+    press got no click
+    (for Space, Chrome clicks nothing at the keyup once the control has
+    left the page, even if put back: `detached`, `spaceOff`) and said
+    "Press again." or "Click again." once. That was about 1 press in
+    100 with a message every 10 seconds, and every press with a letter
+    typed in the other column's box under it once a box asked slk how
+    its text will read at each change: slk's answer is a commit.
+    Rejected: bending the check round it (a press on a message's
+    button in its place), which leaves the lost click. Still taken out
+    and put back at every commit: the pinned thread's sentence under
+    the header and its line above the box, with their controls
+    (`threadstate.js`).
     A mouse press that ends anywhere still gets a click, on the element
     its press and its release share, so it has no end with no click:
     released outside the window, below the page, on the list and on the
     key line, each was clicked. `press-removed-held.mjs` has a cell for
     each end (refused with its toast, acted, clicked, a Space whose
-    keydown acted), each followed by j, which acts. A multi-click's
-    next press is the same
+    keydown acted), each followed by j, which acts;
+    `hold-gate-press-key.mjs` presses each header's ⋯, types a letter
+    in the other column's box and lets go after slk's answer is drawn,
+    and the menu opens. A multi-click's next press is the same
     act: `press-double.mjs` lands a row above the one he double clicks,
     in the workspace menu (whose rows have number keys) and in the
     channel list, during the second press and between the clicks, and

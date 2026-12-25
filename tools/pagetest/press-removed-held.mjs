@@ -5,16 +5,22 @@
 // refused one says its toast once and sends nothing, and his next key
 // (j) acts where his keys then are.
 // Refused, with the toast: the control he pressed taken out, drawn again
-// or put back (his selected message or another one selected; the channel
-// header's star and ⋯, which every commit takes out and puts back, with
-// a message landing or his selected message or thread reply taken out;
-// a press on c-990's link while a message lands, c-990 is drawn again,
+// or put back (his selected message or another one selected; a press on
+// c-990's link while a message lands, c-990 is drawn again,
 // taken out, or slk shows another channel on its own; with his keys in
 // the command line before the press); the app form's text field and
 // radio with the form drawn again, the cursor in the form.
 // Acted, with no toast: a press that put his keys where he pressed, off
 // what slk took out (the presence button, whose dialog gives the cursor
-// back to it; the channel column).
+// back to it; the channel column), and a press or a Space on a header's
+// button, which slk's commit leaves in the page (header.js, columns.js,
+// zoom.js): the star with his selected message or thread reply taken
+// out, the star and ⋯ while a message lands, the thread's ⋯ and full
+// screen while a reply lands and slk words the thread's header anew (its
+// count), drawn in place round the buttons (page.js, slk.drawHead).
+// A key in the press, then slk shows another conversation or thread
+// whose header reads the same: the button is the same element, for
+// another place (data-for), so the release sends nothing.
 // Clicked: a message landing under the app's form changes nothing he
 // pressed. No mouse press ends with no click: a press that keeps its
 // element gets its click on the common ancestor (released outside the
@@ -69,6 +75,10 @@ const controls = {
   "c-989's button": '#col-chan [id="c-989.0"] button.press',
   "the channel header's star": '#chan-head .cmd-star',
   "the channel header's ⋯": '#chan-head .cmd-more',
+  "the thread header's ⋯": '#head .cmd-more',
+  "the thread header's close": '#head .x',
+  "the thread header's full screen": '#head .zoom',
+  "the thread header's back link": '#head .where',
   'the presence button': '.me-pick',
   "the confirm question's Ship": '#col-chan [id="c-990.0"] .notice.confirm [data-answer="ok"]',
   "the confirm question's Not yet": '#col-chan [id="c-990.0"] .notice.confirm [data-answer="dismiss"]',
@@ -89,18 +99,25 @@ const cells = [
   { name: 'refused: a mouse press on the button, its message selected', act: 'mouse', sel: '990', on: "c-990's button", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
   { name: 'refused: a held press on the button, its message selected', act: 'held', sel: '990', on: "c-990's button", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
   { name: "refused: a mouse press on c-989's button, the selected message taken out (slk draws c-989 again)", act: 'mouse', sel: '990', on: "c-989's button", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
-  { name: 'refused: a mouse press on the star, the selected message taken out (the star put back)', act: 'mouse', sel: '990', on: "the channel header's star", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
-  { name: 'refused: Space on the star, the selected message taken out (the star put back, the cursor off it)', act: 'Space', sel: '990', on: "the channel header's star", change: 'out', toast: KEY_TOAST, next: 'c-991.0' },
+  { name: 'acted: a mouse press on the star, the selected message taken out (the star stays)', act: 'mouse', sel: '990', on: "the channel header's star", change: 'out', end: 'acted', sends: 'star' },
+  { name: 'acted: Space on the star, the selected message taken out (the star stays, the cursor on it)', act: 'Space', sel: '990', on: "the channel header's star", change: 'out', end: 'acted', sends: 'star' },
   { name: 'acted: a mouse press on the presence button, the selected message taken out, then Esc closes its dialog', act: 'mouse', sel: '990', on: 'the presence button', change: 'out', end: 'acted', sends: 'presence-open', then: 'Esc' },
-  { name: 'refused: a mouse press on the star, his selected thread reply taken out (the star put back)', act: 'mouse', sel: 't-995', on: "the channel header's star", change: 'thread-out', toast: CLICK_TOAST, next: 'c-991.0' },
+  { name: 'acted: a mouse press on the star, his selected thread reply taken out (the star stays)', act: 'mouse', sel: 't-995', on: "the channel header's star", change: 'thread-out', end: 'acted', sends: 'star' },
   { name: "acted: a mouse press on c-989's button, his selected thread reply taken out", act: 'mouse', sel: 't-995', on: "c-989's button", change: 'thread-out', end: 'acted', sends: 'press' },
   { name: 'twin: a mouse press on the button, another message selected', act: 'mouse', sel: '989', on: "c-990's button", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
   { name: 'twin: a held press on the button, another message selected', act: 'held', sel: '989', on: "c-990's button", change: 'out', toast: CLICK_TOAST, next: 'c-991.0' },
   { name: 'drawn again: Space on the button, its message drawn again', act: 'Space', sel: '990', on: "c-990's button", change: 'again', toast: KEY_TOAST, next: 'c-991.0' },
-  { name: 'lands: Space on the star, a message lands in the channel', act: 'Space', sel: '990', on: "the channel header's star", change: 'lands', toast: KEY_TOAST },
-  { name: 'lands: Space on the ⋯, a message lands in the channel', act: 'Space', sel: '990', on: "the channel header's ⋯", change: 'lands', toast: KEY_TOAST },
-  { name: 'lands: a mouse press on the star, a message lands in the channel', act: 'mouse', sel: '990', on: "the channel header's star", change: 'lands', toast: CLICK_TOAST },
-  { name: 'lands: a mouse press on the ⋯, a message lands in the channel', act: 'mouse', sel: '990', on: "the channel header's ⋯", change: 'lands', toast: CLICK_TOAST },
+  { name: 'lands: Space on the star, a message lands in the channel', act: 'Space', sel: '990', on: "the channel header's star", change: 'lands', end: 'acted', sends: 'star', next: 'c-991.0' },
+  { name: 'lands: Space on the ⋯, a message lands in the channel, then Esc closes its menu', act: 'Space', sel: '990', on: "the channel header's ⋯", change: 'lands', end: 'acted', sends: '', opens: 'commands', then: 'Esc', next: 'c-991.0' },
+  { name: 'lands: a mouse press on the star, a message lands in the channel', act: 'mouse', sel: '990', on: "the channel header's star", change: 'lands', end: 'acted', sends: 'star', next: 'c-991.0' },
+  { name: 'lands: a mouse press on the ⋯, a message lands in the channel, then Esc closes its menu', act: 'mouse', sel: '990', on: "the channel header's ⋯", change: 'lands', end: 'acted', sends: '', opens: 'commands', then: 'Esc', next: 'c-991.0' },
+  { name: "lands: a mouse press on the thread's ⋯, a reply lands in the thread and its header counts it, then Esc closes its menu", act: 'mouse', sel: 't-995', on: "the thread header's ⋯", change: 'reply lands', end: 'acted', sends: '', opens: 'commands', then: 'Esc', next: 't-996.0' },
+  { name: "lands: Space on the thread's ⋯, a reply lands in the thread and its header counts it, then Esc closes its menu", act: 'Space', sel: 't-995', on: "the thread header's ⋯", change: 'reply lands', end: 'acted', sends: '', opens: 'commands', then: 'Esc', next: 't-996.0' },
+  { name: "lands: a mouse press on the thread's full screen, a reply lands in the thread and its header counts it", act: 'mouse', sel: 't-995', on: "the thread header's full screen", change: 'reply lands', end: 'acted', sends: '', zooms: true, next: 't-996.0' },
+  { name: "lands: Space on the thread's full screen, a reply lands in the thread and its header counts it", act: 'Space', sel: 't-995', on: "the thread header's full screen", change: 'reply lands', end: 'acted', sends: '', zooms: true, next: 't-996.0' },
+  { name: 'a key in the press: his button down on the star, j, slk shows another conversation whose header reads the same, his release', act: 'mouse+key', sel: '990', on: "the channel header's star", change: 'switch, same header', never: 'star' },
+  { name: "a key in the press: his button down on the thread's close button, j, slk shows another thread whose header reads the same, his release", act: 'mouse+key', sel: '990', on: "the thread header's close", change: 'thread switch, same header', never: 'close-thread' },
+  { name: "a key in the press: at 1100 wide, his button down on the thread's back link (under 1280 it closes the thread), j, slk shows another thread whose header reads the same, his release", act: 'mouse+key', w: 1100, sel: 't-995', on: "the thread header's back link", change: 'thread switch, same header', never: 'close-thread' },
   { name: "lands: a mouse press on c-990's link, a message lands in the channel", act: 'mouse', link: true, sel: '990', on: "c-990's link", change: 'lands', toast: CLICK_TOAST },
   { name: "drawn again: a mouse press on c-990's link, its message drawn again", act: 'mouse', link: true, sel: '990', on: "c-990's link", change: 'again', toast: CLICK_TOAST },
   { name: "refused: a mouse press on c-990's link, slk shows another channel on its own", act: 'mouse', link: true, sel: '990', on: "c-990's link", change: 'switch', toast: CLICK_TOAST, next: 'c-1.0' },
@@ -118,7 +135,7 @@ const cells = [
   { name: 'at the keyup: Space on the button, its message selected and taken out, his window away and back before the keyup', act: 'Space', away: true, sel: '990', on: "c-990's button", change: 'out', end: 'at the keyup', sends: '' },
   { name: 'at the keyup: Space on the button, his window away and back before the keyup, nothing taken out', act: 'Space', away: true, sel: '990', on: "c-990's button", change: 'none', end: 'at the keyup', sends: '' },
 ];
-const times = { Space: { change: 60, release: 150 }, mouse: { change: 20, release: 80 }, held: { change: 300, release: 600 } };
+const times = { Space: { change: 60, release: 150 }, mouse: { change: 20, release: 80 }, held: { change: 300, release: 600 }, 'mouse+key': {} };
 const PICK = process.env.RH_CELLS ? process.env.RH_CELLS.split(';') : null;
 
 const initSource = `(() => {
@@ -173,6 +190,9 @@ async function fresh() {
   if ((await js('innerWidth + "x" + innerHeight')) !== `${W}x${H}`) await page.size(W, H);
   state.extra = { channel: channel(''), thread: thread('') };
   state.conv = 'C1';
+  state.th = '';
+  state.sameHead = false;
+  state.headCount = 2;
   state.form = '';
   await reload();
   state.drop = new Set();
@@ -187,10 +207,24 @@ async function fresh() {
 async function holdCommit(change) {
   await js('(window.__holdCommits = true, window.__held = [], 0)');
   const v0 = s.version;
-  // 'switch': slk shows #launches on its own, as its jump does.
+  // 'switch': slk shows #launches on its own, as its jump does; 'switch,
+  // same header': a conversation whose header reads as #kiosk-app's (the
+  // same name and topic), the thread left open.
   if (change === 'switch') {
     Object.assign(state, { conv: 'C2', thread: false, view: '' });
     s.push('channel-head', 'channel', 'channel-box', 'head', 'thread', 'box', { by: '' });
+  } else if (change === 'switch, same header') {
+    Object.assign(state, { conv: 'C2', sameHead: true });
+    s.push('channel-head', 'channel', 'channel-box', { by: '' });
+  } else if (change === 'thread switch, same header') {
+    // slk shows another thread of #kiosk-app, its header the same words.
+    state.th = 'other';
+    s.push('head', 'thread', 'box', { by: '' });
+  } else if (change === 'reply lands') {
+    // A reply lands in the open thread, and its header counts it.
+    state.extra = { channel: channel(''), thread: thread('') + reply('997') };
+    state.headCount = 3;
+    s.push('head', 'thread', { by: '' });
   } else if (change === 'form again') {
     // 'form again': the app updates its form, only its gen new.
     state.form = state.form.replace('data-gen="7"', 'data-gen="8"');
@@ -242,6 +276,12 @@ async function run(c) {
         await page.key(':');
         await sleep(400);
       }
+      // w: the window's width for the cell, set once his message is
+      // selected (fresh puts the next cell's back).
+      if (c.w) {
+        await page.size(c.w, H);
+        await sleep(600);
+      }
       const b = await center(q);
       if (!b) throw new Error(`${c.on} is not on screen`);
       if (c.act !== 'Space') await mouse('mouseMoved', b);
@@ -253,17 +293,37 @@ async function run(c) {
       await js('(window.__rh = [], 0)');
       const n0 = s.posts.length;
       const t0 = await pageNow();
-      await (c.act === 'Space' ? key('keyDown', { ...SPACE, text: ' ' }) : mouse('mousePressed', b));
-      await at(t0, tm.change);
-      await js('(window.__releaseCommits(), 0)');
-      await at(t0, tm.release);
-      if (c.away) await windowAway(page, js);
-      await (c.act === 'Space' ? key('keyUp', SPACE) : mouse('mouseReleased', b));
+      if (c.act === 'mouse+key') {
+        // His button down on the control, a key of his while it is down
+        // (j), then slk's commit, applied at the end of a task that runs
+        // 300 ms, and his release inside that task: it is handled right
+        // after the apply, before any timer the apply set.
+        await mouse('mousePressed', b);
+        await sleep(40);
+        await key('keyDown', J);
+        await sleep(30);
+        await key('keyUp', J);
+        await sleep(100);
+        const busy = js('(window.__releaseCommits(), (() => { const t = performance.now(); while (performance.now() - t < 300); })(), 0)');
+        await sleep(100);
+        const up = mouse('mouseReleased', b);
+        await busy;
+        await up;
+      } else {
+        await (c.act === 'Space' ? key('keyDown', { ...SPACE, text: ' ' }) : mouse('mousePressed', b));
+        await at(t0, tm.change);
+        await js('(window.__releaseCommits(), 0)');
+        await at(t0, tm.release);
+        if (c.away) await windowAway(page, js);
+        await (c.act === 'Space' ? key('keyUp', SPACE) : mouse('mouseReleased', b));
+      }
       await sleep(500);
       const ev = await js('window.__rh');
       r.order = ev.join(' ');
       r.end = await state0(n0);
       r.cursorBack = await js(`document.activeElement === document.querySelector(${JSON.stringify(q)})`);
+      r.zoomed = await js("document.getElementById('frame').classList.contains('thread-zoom')");
+      r.posted = s.posts.slice(n0).filter((x) => !QUIET.includes(x.type)).map((x) => `${x.type} ${x.channel || ''}/${x.thread || ''}`);
       r.checked = await js(`document.querySelector(${JSON.stringify(q)})?.checked ?? null`);
       // Esc closes the layer his act opened.
       if (c.then === 'Esc') {
@@ -306,15 +366,32 @@ const ran = rows.filter(([, r]) => !r.error && r.came);
 // Into the presence dialog: the cursor goes back to the
 // presence button when Esc closes it, and nothing in the channel moves or
 // is typed; on c-989's button: his keys in the channel column, where j
-// selects.
+// selects. And on a header's button, which stays in the page through
+// slk's commit: the star is sent once, the ⋯ opens its menu (opens) and
+// Esc closes it with the cursor back on the ⋯, the thread fills the page
+// (zooms), no toast, and j selects (next: the message it selects, where
+// the cell names one).
 const acted = ran.filter(([c]) => c.end === 'acted');
-const actedBad = acted.filter(([c, r]) => r.end.sent.join() !== c.sends || r.end.held || r.end.toasts.length || r.next.held || r.next.toasts.length
-  || (c.then === 'Esc' ? !r.esc || r.esc.held || r.esc.toasts.length || r.esc.sent.length || r.esc.layers.length || !r.esc.cursorBack || r.esc.sel !== r.end.sel || r.next.sent.length || r.next.sel !== r.end.sel : !r.next.sel.startsWith('c-')));
-check(`acted: his act's effect sent once and no toast, his keys where he pressed (the presence button when its dialog closes, nothing moved in the channel; the channel column, where j selects) (${acted.length})`, acted.length === 2 && !actedBad.length, actedBad.map(line));
+const actedBad = acted.filter(([c, r]) => r.end.sent.join() !== c.sends || (c.opens !== undefined && r.end.layers.join() !== c.opens) || r.zoomed !== !!c.zooms || r.end.held || r.end.toasts.length || r.next.held || r.next.toasts.length
+  || (c.then === 'Esc' && (!r.esc || r.esc.held || r.esc.toasts.length || r.esc.sent.length || r.esc.layers.length || !r.esc.cursorBack || r.esc.sel !== r.end.sel))
+  || (c.next ? r.next.sent.length || r.next.sel !== c.next : c.then === 'Esc' ? r.next.sent.length || r.next.sel !== r.end.sel : !r.next.sel.startsWith('c-')));
+check(`acted: his act's effect once (what it sends, the layer it opens, the thread at full screen) and no toast, his keys where he pressed (the presence button when its dialog closes, nothing moved in the channel; the channel column, where j selects; a header's star, ⋯ and full screen, which slk's commit leaves in the page, the header worded anew round them or not) (${acted.length})`, acted.length === 13 && !actedBad.length, actedBad.map(line));
+// A key in the press: the key ends the press's landing (page.js,
+// keyEndsPress), so the release is judged by what it lands on alone. slk
+// showing another conversation, or another thread, whose header reads
+// the same leaves the header's HTML as it was and its buttons in place,
+// and each names the place it acts on (data-for), so the button under
+// his release is another control than the one he pressed: nothing is
+// sent for the place slk moved to, nor for the one he pressed in. The
+// thread's back link too, which closes the thread under 1280 px
+// (columns.js).
+const keyed = ran.filter(([c]) => c.act === 'mouse+key');
+const keyedBad = keyed.filter(([c, r]) => r.posted.some((x) => x.startsWith(c.never + ' ')) || r.next.sent.includes(c.never));
+check(`a key in the press, then slk shows another place whose header reads the same: his release on the header's button, or on the back link that closes the thread in a narrow window, sends nothing for either place (no star, no close-thread) (${keyed.length})`, keyed.length === 3 && !keyedBad.length, keyedBad.map((x) => [...line(x), `posted ${JSON.stringify(x[1].posted)}`]));
 // Refused: one toast, nothing sent; j acts where named.
 const toasted = ran.filter(([c]) => c.toast);
 const toastBad = toasted.filter(([c, r]) => r.end.held || JSON.stringify(r.end.toasts) !== JSON.stringify([c.toast]) || r.end.sent.length || r.next.held || (c.next && r.next.sel !== c.next) || r.next.toasts.length);
-check(`refused: what he pressed was taken out, drawn again, put back or changed during his act: one toast, nothing sent and nothing else said, and j acts (${toasted.length})`, toasted.length === 23 && !toastBad.length, toastBad.map(line));
+check(`refused: what he pressed was taken out, drawn again, put back or changed during his act: one toast, nothing sent and nothing else said, and j acts (${toasted.length})`, toasted.length === 16 && !toastBad.length, toastBad.map(line));
 // Clicked: slk's data under his press changed nothing he pressed (a
 // message lands in the channel under the app's form), so his click acts:
 // his keys on the field or the radio, the radio checked, no toast,
