@@ -522,9 +522,14 @@ check(`a commit to the row or message the layer was opened for, his press on the
 // stayed as it was (a row of the list, the other column's box, the
 // control of a layer over the column that stayed), the press does what
 // the same press does with no commit: the same requests, tabs and toasts.
-const placedOk = (r) => refused(r) || actsAsControl(r);
-check(`a commit that moved slk's place: his press is refused where it also moved what he pressed, and where it did not, the press does what it does with no commit, the same requests, tabs and toasts (${placed.length} cells, ${placed.filter(refused).length} refused)`, placed.length > 0 && placed.every(placedOk), placed.filter((r) => !placedOk(r)).map(say));
-check('(listed for reading) the presses a commit that moved slk\'s place did not refuse: what each sent', true, placed.filter((r) => !refused(r)).map((r) => [r.layer, r.target, r.input, r.commit, `sent ${JSON.stringify(r.sent)}`, `tabs ${r.tabs}`, r.toasts]));
+// A refusal here is the toast, nothing sent and no tab, and no selection of
+// his press: slk's commit takes a column's selection with what it takes
+// (the thread it closes, the message it removes), so each column's
+// selection is what it was, or none.
+const refusedThere = (r) => r.toasts.includes(MOVED) && !r.sent.length && !r.tabs && ['chan', 'main'].every((k) => r.released[k] === r.before[k] || r.released[k] === '');
+const placedOk = (r) => refusedThere(r) || actsAsControl(r);
+check(`a commit that moved slk's place: his press is refused where it also moved what he pressed, and where it did not, the press does what it does with no commit, the same requests, tabs and toasts (${placed.length} cells, ${placed.filter(refusedThere).length} refused)`, placed.length > 0 && placed.every(placedOk), placed.filter((r) => !placedOk(r)).map(say));
+check('(listed for reading) the presses a commit that moved slk\'s place did not refuse: what each sent', true, placed.filter((r) => !refusedThere(r)).map((r) => [r.layer, r.target, r.input, r.commit, `sent ${JSON.stringify(r.sent)}`, `tabs ${r.tabs}`, r.toasts]));
 // Where slk's place did not move, nothing differs from its control in
 // silence. Where it moved, the landing is slk's and the page says
 // nothing of it.
