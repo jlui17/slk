@@ -85,18 +85,23 @@ check('the first nav row and the first pinned row sit within 2 px of where they 
 
 // ---------- a redraw of the sidebar ----------
 const rects = () => js(`[...document.querySelectorAll('#pinned .pn-ws, #pinned .pn-nav, #pinned .pn-row')].map((e) => { const r = e.getBoundingClientRect(); return [r.top, r.left, r.width, r.height].map(Math.round).join(' '); })`);
+// The sidebar's rows were first drawn a moment ago, and a press waits out
+// the still time of that drawing (page.js, the press rule): the reader
+// looks first. slk then draws the sidebar again with every row in its
+// place: the rows keep their records, so the redraw costs a press no wait.
+// (Asked 30 to 120 ms after the rows first stood, as this part once did,
+// the same press waits 230 to 330 ms with the redraw and without it: what
+// is left of the first drawing's 400 ms.)
+const firstRow = await js(`(() => { const r = document.querySelector('#pinned .pn-row').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+await page.untilClickActs(firstRow);
 const before = await rects();
 state.pinned = day.replace('data-team="', 'data-redraw="1" data-team="');
 s.push('pinned');
 await until(() => js(`document.querySelector('#pinned .pn')?.dataset.redraw === '1'`));
 await page.seen();
 const after = await rects();
-const firstRow = await js(`(() => { const r = document.querySelector('#pinned .pn-row').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-// The rows are drawn again, so a press on one waits the still time of
-// the redraw (page.js, the press rule) and no longer.
 const waits = await js(`slk.clickWaits(${firstRow[0]}, ${firstRow[1]})`);
-const still = await page.untilClickActs(firstRow);
-check('a redraw of the sidebar moves no row: the top, the nav rows and the pinned rows keep their boxes, and the first row takes a press once the still time of the redraw is over, 400 ms at most', JSON.stringify(before) === JSON.stringify(after) && waits <= 400 && still.left === 0 && still.waited <= 450, { changed: after.filter((r, i) => r !== before[i]), waits, still });
+check('a redraw of the sidebar moves no row: the top, the nav rows and the pinned rows keep their boxes, and the first row takes a press at once, with no still time to wait out', JSON.stringify(before) === JSON.stringify(after) && waits === 0, { changed: after.filter((r, i) => r !== before[i]), waits });
 
 // ---------- themes ----------
 for (const theme of ['light', 'dark']) {
