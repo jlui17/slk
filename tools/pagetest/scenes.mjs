@@ -401,8 +401,13 @@ if (run('states')) {
     await sleep(300);
     await js(`document.querySelector('.editor textarea').value += ' (later)'`);
     autoAnswer = false;
+    // The save is the edit; the edit box's ask of how the saved text
+    // will read (draft-preview, edit.js) is posted after it.
+    const edits = () => posts.filter((p) => p.type === 'edit');
+    const saved = edits().length;
     await key('Enter');
-    answer(posts.at(-1).id, 'pending');
+    for (let i = 0; i < 100 && edits().length === saved; i++) await sleep(20);
+    answer(edits().at(-1).id, 'pending');
     await sleep(300);
     // The press confirm.
     await click(`${by('c', ids.bot)} button.btn.press.main`);
@@ -433,7 +438,10 @@ if (run('states')) {
     await key('Enter');
     await sleep(200);
     await shot(`${w}-box-sending.png`);
-    answer(posts.at(-1).id, 'failed', 'Slack did not take the message (channel_not_found).');
+    // The send, not the box's ask of how its words will read
+    // (draft-preview), which is posted after it once the ask made as he
+    // typed has run out.
+    answer(posts.filter((p) => p.type === 'send').at(-1).id, 'failed', 'Slack did not take the message (channel_not_found).');
     await sleep(300);
     await shot(`${w}-box-failed.png`);
     autoAnswer = true;

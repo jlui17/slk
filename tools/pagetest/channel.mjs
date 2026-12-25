@@ -133,7 +133,14 @@ const lineStarts = async (want, atLeast) => {
   const got = await keyline();
   return got.length >= atLeast && JSON.stringify(got) === JSON.stringify(want.slice(0, got.length));
 };
-const lastPost = () => posts.at(-1)?.body;
+// A box that shows his send at once asks slk how its words will read
+// (draft-preview, box.js) when slk has not drawn them yet. The ask that
+// follows a send, to the send's own place and with its words, is no act
+// of his: lastPost is the last post but that ask. An ask to another
+// place or with other words is the last post, and fails the row that
+// reads it.
+const asksFor = (ask, sent) => ask?.type === 'draft-preview' && ['send', 'reply'].includes(sent?.type) && ['team', 'channel', 'thread', 'text'].every((k) => ask[k] === sent[k]);
+const lastPost = () => (asksFor(posts.at(-1)?.body, posts.at(-2)?.body) ? posts.at(-2).body : posts.at(-1)?.body);
 
 await size(760, 900);
 await tab.open(pageURL);

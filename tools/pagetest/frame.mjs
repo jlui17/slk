@@ -222,7 +222,13 @@ await type('Ship it');
 answer = { status: 202, body: '', delay: 0 };
 await key('Enter');
 await settle();
-const p0 = posts.at(-1);
+// The box shows his reply at once and asks slk how its words will read
+// (draft-preview, box.js) when slk has not drawn them yet. That ask, to
+// the reply's own thread and with its words, is no act of his: the
+// reply is the last post but it. An ask to another place or with other
+// words is the last post, and fails the row.
+const asked = posts.at(-1)?.body.type === 'draft-preview' && posts.at(-2)?.body.type === 'reply' && ['team', 'channel', 'thread', 'text'].every((k) => posts.at(-1).body[k] === posts.at(-2).body[k]);
+const p0 = posts.at(asked ? -2 : -1);
 check('Enter sends a reply naming the thread, as JSON', p0?.body.type === 'reply' && p0.body.team === 'T1' && p0.body.channel === 'C1' && p0.body.thread === '1.0' && p0.body.text === 'Ship it' && p0.type === 'application/json', p0);
 state.msgs.push(['local:1', 'U2', 'Rafa Linde', '', '', '<p>Ship it</p>']);
 state.outcomes.push([p0.body.id, 'pending']);

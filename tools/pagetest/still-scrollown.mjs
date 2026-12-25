@@ -97,7 +97,9 @@ const h = await setup('still-scrollown');
 const { js, page } = h;
 const REPS = +(process.env.SO_REPS || 1);
 const SAID = 'The page moved. Click again.';
-const QUIET = ['look', 'seen', 'read', 'typing', 'draft', 'older', 'message-more', 'emoji-list'];
+// draft-preview: the box's ask of how its text will read, a read (box.js
+// asks when a key of his changes the box's text, as Space does).
+const QUIET = ['look', 'seen', 'read', 'typing', 'draft', 'draft-preview', 'older', 'message-more', 'emoji-list'];
 const ev = (type, [x, y], o = {}) => page.cdp('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: 0, clickCount: 1, pointerType: 'mouse', ...o });
 const key = (type, k, code) => page.cdp('Input.dispatchKeyEvent', { type, key: k, code, windowsVirtualKeyCode: 27 });
 const untilFast = async (expr, ms) => {

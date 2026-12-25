@@ -732,6 +732,12 @@ await page.endHold();
 await sleep(400);
 const boxNow = () => js("(() => { const b = document.querySelector('#compose textarea'); const a = document.activeElement; return { value: b?.value ?? null, caret: a === b ? [b.selectionStart, b.selectionEnd] : null, menu: [...document.querySelectorAll('.pn-menu')].find((m) => !m.hidden)?.dataset.menu || '' }; })()");
 const headSnooze = [];
+// The reply box asks slk how its draft will read (draft-preview, a
+// read), one ask at a time (box.js, askNow): an ask for this draft can
+// be posted two seconds after he typed it, inside a later turn's keys.
+// To the open thread with the draft's words it is no act of his; any
+// other post counts.
+const draftAsk = (p) => p.type === 'draft-preview' && p.team === 'T1' && p.channel === CH && p.thread === TS && p.text === 'hello world';
 for (const keys of [['Enter'], ['Tab', 'Enter'], ['x']]) {
   await page.asReader("(slk.pinned.view('thread'), slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)");
   await sleep(100);
@@ -752,7 +758,7 @@ for (const keys of [['Enter'], ['Tab', 'Enter'], ['x']]) {
   }
   await sleep(250);
   const after = await boxNow();
-  headSnooze.push({ keys: keys.join('+'), opened: opened.menu, posts: posted(from).map((p) => p.type), ...after });
+  headSnooze.push({ keys: keys.join('+'), opened: opened.menu, posts: posted(from).filter((p) => !draftAsk(p)).map((p) => p.type), ...after });
   for (let i = 0; i < 2; i++) await page.key('Escape');
   await page.endHold();
   await sleep(150);

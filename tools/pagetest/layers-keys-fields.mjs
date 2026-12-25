@@ -77,7 +77,10 @@ for (const b of [
 // place of saving.
 const typed = ' Now with the dates.';
 const walked = [...pageKeys.filter((x) => x !== ' '), 'Alt+O'];
-await js('(() => { window.posted = []; const post = slk.post.bind(slk); slk.post = (a, o) => { if (!["look", "older"].includes(a.type)) posted.push(a.type); return post(a, o); }; })()');
+// draft-preview: the edit box's ask of how its text will read, a read
+// (edit.js asks as he types and once more as he saves, unless the ask
+// for that text is still on its way).
+await js('(() => { window.posted = []; const post = slk.post.bind(slk); slk.post = (a, o) => { if (!["look", "older", "draft-preview"].includes(a.type)) posted.push(a.type); return post(a, o); }; })()');
 const pressAny = (k) => (k === 'Alt+O' ? page.key('o', { alt: true }) : press(k));
 for (const c of [
   { name: 'the thread', msg: `m-${M}` },

@@ -35,7 +35,10 @@ import { done, sleep, deadlineIn, assets } from './lib.mjs';
 deadlineIn(1_500_000);
 state.refuse = () => false;
 const CHAN_BOX = '#col-chan textarea';
-const quiet = ['seen', 'look', 'typing', 'read'];
+// draft-preview: a box's ask of how its text will read, a read (box.js
+// asks as he types, one ask at a time, so the ask for a text can be
+// posted two seconds after he typed it, inside a later cell's press).
+const quiet = ['seen', 'look', 'typing', 'read', 'draft-preview'];
 const posts = (n) => s.posts.slice(n).filter((p) => !quiet.includes(p.type)).map((p) => `${p.type} ${JSON.stringify(p.text ?? p.emoji ?? '')}`);
 // What he typed in his box, sent: his key acted in the column he left.
 const sentHis = (n) => posts(n).filter((p) => /^(send|reply) /.test(p));
