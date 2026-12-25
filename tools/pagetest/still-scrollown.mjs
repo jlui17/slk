@@ -14,7 +14,11 @@
 //   wheel-scrolls-<source>-<ms>: the same, with his wheel scrolling the
 //     stream: up, then back down to its bottom, so his scroll is the last
 //     the page took in before slk's; 300, 600 and 900 ms.
-//   In both, <ms> is on the page's clock: slk's answer waits for a timer
+//   wheel-up-clamp-300: his wheel scrolls the stream 10 px up from its
+//     bottom, and the browser's pull back goes on up inside the window of
+//     that wheel, for that stream and that way (page.js's wheelMs): it
+//     could pass for more of his scroll.
+//   In all, <ms> is on the page's clock: slk's answer waits for a timer
 //   the page sets in his wheel's event (answerAfterWheel).
 //   wheel-scrolls-note-first-moves-later: the scrolls form with slk's
 //     note applied in his wheel's event, before his scroll is taken in;
@@ -261,7 +265,7 @@ const cells = {};
 for (const change of Object.keys(changes)) {
   // His wheel's scroll event comes 90 to 250 ms after his wheel's here:
   // 100 ms after his wheel is before his scroll.
-  for (const [how, ms] of [['at-end', [100, 300, 600, 900]], ['scrolls', [300, 600, 900]]].flatMap(([how, delays]) => delays.map((ms) => [how, ms]))) {
+  for (const [how, ms] of [['at-end', [100, 300, 600, 900]], ['scrolls', [300, 600, 900]], ['up', change === 'clamp' ? [300] : []]].flatMap(([how, delays]) => delays.map((ms) => [how, ms]))) {
     cells[`wheel-${how}-${change}-${ms}`] = async (r) => {
       const [, c1] = await fresh(change);
       await rest(c1);
@@ -275,8 +279,8 @@ for (const change of Object.keys(changes)) {
       await reset();
       await js(answerAfterWheel(ms));
       // His wheel tick at the stream's bottom scrolls nothing; his wheel
-      // from up there scrolls it back to its bottom.
-      await page.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c1[0], y: c1[1], deltaX: 0, deltaY: how === 'scrolls' ? 2000 : 120, pointerType: 'mouse' });
+      // from up there scrolls it back to its bottom; up scrolls it off it.
+      await page.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: c1[0], y: c1[1], deltaX: 0, deltaY: { scrolls: 2000, up: -10, 'at-end': 120 }[how], pointerType: 'mouse' });
       changes[change](true);
       if (!(await untilFast('window.__soAnswer.released !== null', ms + 3000))) throw missed("the page's timer did not let slk's answer through");
       if (!(await untilFast(near(c1), 3000))) throw missed('the mention did not come under the pointer');
@@ -284,8 +288,8 @@ for (const change of Object.keys(changes)) {
       // Whether this is the moment the cell is for, on the page's clock,
       // from readings taken before the click. Its two ends: slk's scroll
       // after his wheel, and after his scroll's last event; and slk's
-      // scroll inside his wheel's second (page.js: a wheel makes the
-      // scrolls of the next 1000 ms his, readerScrolls).
+      // scroll inside the second his wheel once made his (page.js now:
+      // wheelMs, of that scroller and that way).
       const a = await js('window.__soAnswer');
       if (a.wheel == null) throw missed('his wheel did not reach the page');
       const his = a.scrolls.filter(([t]) => t < a.released);
@@ -297,8 +301,8 @@ for (const change of Object.keys(changes)) {
       r.releasedAfterWheel = Math.round(a.released - a.wheel);
       r.hisScrolls = his.length;
       r.hisScrollEnd = his.length ? Math.round(his.at(-1)[0] - a.wheel) : null;
-      if (how === 'scrolls' ? !(his.length && his.at(-1)[1] >= top0) : his.length) throw missed(`his scroll had not ended when slk's answer went through: ${JSON.stringify({ top0, his })}`);
-      if (r.scrollAfterWheel >= 1000) throw missed(`slk's scroll came ${r.scrollAfterWheel} ms after the wheel`);
+      if (how === 'at-end' ? his.length : !his.length || (his.at(-1)[1] >= top0) !== (how === 'scrolls')) throw missed(`his scroll had not ended when slk's answer went through: ${JSON.stringify({ top0, his })}`);
+      if (r.scrollAfterWheel >= (how === 'up' ? 500 : 1000)) throw missed(`slk's scroll came ${r.scrollAfterWheel} ms after the wheel`);
       const so = await clickAt(c1, s + 150, r);
       const [down] = so.downs;
       if (down == null) throw new Error(`his press did not reach the page: ${JSON.stringify(so.downs)}`);

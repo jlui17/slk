@@ -968,7 +968,12 @@ const named = (sites, list) => ({
   unnamed: sites.filter(([f, l]) => !list.some(([lf, ll]) => lf === f && ll === l)).map(([f, l]) => `${f}: ${l}`),
   stale: list.filter(([lf, ll]) => !sites.some(([f, l]) => f === lf && l === ll)).map(([f, l]) => `${f}: ${l}`),
 });
-const writes = named(sitesOf(/\.scrollTop\s*(\+|-)?=(?!=)/), scrollWriters);
+// scrollWrite is a write of a scroll place: =, any op=, ++ or --, after it
+// or before. scrollCall is that, or a call that scrolls, optional
+// (el.focus?.()) or not.
+const scrollWrite = (place) => `\\.${place}\\s*(\\+\\+|--|(\\*\\*|<<|>>>?|&&|\\|\\||\\?\\?|[-+*/%&|^])?=(?!=))|(\\+\\+|--)\\s*[\\w$.?\\[\\]]*\\.${place}\\b`;
+const topWrite = new RegExp(scrollWrite('scrollTop'));
+const writes = named(sitesOf(topWrite), scrollWriters);
 check(`every write of a scrollTop is a named writer (${scrollWriters.length}: ${scrollWriters.map(([f, , why]) => `${f}, ${why}`).join('; ')})`, !writes.unnamed.length && !writes.stale.length, writes);
 // Every scroll the page makes itself goes through slk.ownScroll (page.js),
 // which notes by how much it moved each scroller, so the scroll event
@@ -978,7 +983,10 @@ check(`every write of a scrollTop is a named writer (${scrollWriters.length}: ${
 // A call with no object before it is the window's (the scripts are
 // classic), so scroll, scrollTo and scrollBy count bare too; the one bare
 // call is ownScroll's own of the scroll it is given.
-const scrollCall = /\.scrollIntoView(IfNeeded)?\(|\.scrollBy\(|\.scrollTo\(|\.scroll\(|\.scroll(Top|Left)\s*(\+|-)?=(?!=)|\.focus\(|(^|[^\w$.])scroll(To|By)?\(/;
+const scrollCall = new RegExp(`\\.(scrollIntoView(IfNeeded)?|scrollBy|scrollTo|scroll|focus)(\\?\\.)?\\(|${scrollWrite('scroll(Top|Left)')}|(^|[^\\w$.])scroll(To|By)?(\\?\\.)?\\(`);
+check('the rule below finds a scroll each way it is written, and no read of a scroll place',
+  ['a.scrollIntoView(b)', 'a.scrollIntoView?.(b)', 'a?.scrollTo?.(0, 1)', 'a.scrollBy(b)', 'a.scroll(0, 1)', 'scrollTo(0, 1)', 'a.focus()', 'back.focus?.();', 'a.scrollTop = 1', 'a.scrollTop += 1', 'a.scrollLeft -= 1', 'a.scrollTop ||= 1', 'a.scrollTop++', 'a.scrollTop--', '++a.b.scrollTop', '--a[0].scrollLeft'].every((l) => scrollCall.test(l))
+  && !['if (a.scrollTop === b)', 'a.scrollTop == b', 'a.scrollTop >= b', 'a.scrollTop <= b', 'a.scrollTop !== b', 'a.scrollTop + 1', 'const b = a.scrollTop;', 'i++, a.scrollTop', 'slk.keepScroll(s, b)', 'onscroll(b)'].some((l) => scrollCall.test(l)), '');
 const ownScrollCall = ['page.js', 'scroll(el);'];
 const isOwnScrollCall = ([f, l]) => f === ownScrollCall[0] && l === ownScrollCall[1];
 const ownScrollCalls = sitesOf(scrollCall).filter(isOwnScrollCall).length;
@@ -1653,6 +1661,7 @@ const stillSleeps = {
   'still-folds.mjs:73': 'what a shut fold hides has to have lain under the pointer for longer than the still time, and is no control a click acts on meanwhile',
   // Long still on purpose: the cell needs what lies under the pointer to
   // have held still past the still time before slk moves it.
+  'still-back-in-view.mjs:69': 'what goes out of view or comes back long still before the next scroll or change, so that only that one is judged',
   'still-bless.mjs:63': 'the twin under the pointer long still before his 1 px move and the script\'s move',
   'still-unseen.mjs:177': 'the mention long still before the picture\'s header moves it',
   'row-actions.mjs:327': 'the sidebar long still, the pointer resting off it, before the hover and the press in the same breath (the cell reads clickWaits)',
@@ -2126,17 +2135,19 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   const scrollReads = pageRaw.flatMap((l, i) => (/\bscriptScrolled\b/.test(code(l)) && !/^\s*scriptScrolled\.set\(doc \? document : el, shownStamp\(\)\);$/.test(l) && !/^const scriptScrolled = new WeakMap\(\);/.test(l) && !(sa >= 0 && i > sa && i < sa + 3) ? [`page.js:${i + 1}: ${l.trim()}`] : []));
   if (saGot.join('\n') !== saWant.join('\n')) scrollReads.unshift(`scrolledAt and scrolledByScript are not ${saWant.map((l) => l.trim()).join(' ')}: ${sa < 0 ? 'not found' : saGot.map((l) => l.trim()).join(' ')}`);
   rule("a script scroll's stamp is read only in scrolledAt, as it is, and scrolledByScript compares the newest with t (t - scrolledAt(el) < clickStill)", scrollReads);
-  // A record's moved is read on four lines, each as it is: the test
-  // hook, the measure's two compares that keep a still box (a control
-  // that moved again, a message drawn again), and stillLeft's.
+  // A record's moved is read on five lines, each as it is: the test
+  // hook, the measure's three compares that keep a still box (a control
+  // that moved again, a message drawn again, one more of which shows),
+  // and stillLeft's.
   const movedReadsWant = [
     'slk.movedAt = (el) => records.get(el)?.moved.at ?? null;',
     'if (t - r.moved.at >= clickStill) r.still = r.box;',
     'r = old ? { ...old } : msg ? { box, moved: movedNow(), still: t - msg.moved.at >= clickStill ? msg.box : msg.still, id } : { box, moved: movedNow(), still: null, id };',
+    'const still = t - r.moved.at >= clickStill ? box : r.still;',
     'return inBox(r.still, x, y) ? 0 : Math.max(0, clickStill - (t - Math.min(r.moved.at, t)));',
   ];
   const movedReads = pageRaw.flatMap((l, i) => (/\.moved\.at\b/.test(code(l)) ? [[i, l.trim()]] : []));
-  rule("a record's moved is read only on its four lines, as they are: slk.movedAt, the measure's compares (t - r.moved.at >= clickStill, t - msg.moved.at >= clickStill) and stillLeft's", [
+  rule("a record's moved is read only on its five lines, as they are: slk.movedAt, the measure's compares (t - r.moved.at >= clickStill twice, t - msg.moved.at >= clickStill) and stillLeft's", [
     ...movedReads.filter(([, l]) => !movedReadsWant.includes(l)).map(([i, l]) => `page.js:${i + 1}: ${l}`),
     ...movedReadsWant.filter((w) => !movedReads.some(([, l]) => l === w)).map((w) => `missing: ${w}`),
   ]);

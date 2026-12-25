@@ -8035,8 +8035,8 @@ The frame (`index.html`, `page.css`, `page.js`):
     classic, so a bare call is the window's; the one bare call is
     ownScroll's own of the scroll it is given, named by its text); and
     it fails a write of `location.hash` or of a location with a `#`.
-    This rule carries the lent second of his scroll keys and his wheel
-    (under "His scroll keys"): a scroll the page made and did not mark
+    This rule carries the lent second of his scroll keys (under "His
+    scroll keys") and the window of his wheel ("His wheel"): a scroll the page made and did not mark
     is the one kind that could use it. Not held by it: a scroll through
     a computed name (`el[k] = 0`, `el[name]()`); `select()` and
     `setSelectionRange`, which the focus rule holds to the caret's
@@ -8704,29 +8704,59 @@ The frame (`index.html`, `page.css`, `page.js`):
     rules make it no control) has left (`left`), and the box it stood
     still in goes with it. When it is in view again, wherever it stands,
     it came now and waits the 400 ms, unless his scroll brought it back
-    by the rules above. Before, the measure kept its record from when it
-    was last in view, so a control back in that very box counted as
-    still, though another stood there meanwhile: the Claude Code panel
-    shown and hidden again under the thread, g g then G, a thread taking
-    the conversation's column and q (session.mjs, pinflow.mjs; a message
-    selected and a reaction pill's react posted 40 to 360 ms after). One
-    exception: a measure that sees a control out of view while its
-    stream's keep is due (`slk.keepDue`: the content changed height and
-    `keepPlace` has not run yet) does not count it, and the next measure
-    judges it again. The frame's measure runs before the ResizeObserver
-    that keeps the place, so it can see a message out of view that the
-    reader never sees out: press-still's "a photo above every note
-    loading, X in the middle", where X stays in place. In view means in
-    the window and in what the control's stream shows: one in the window
-    but clipped by its stream (`unseen`) has left too, by the same rules
-    and the same exception. At 500 px the state line's "Waits for you"
-    takes three rows, the thread's top edge goes down 42 px and the
-    messages there stay where they stood, clipped; when the ask ends a
-    reaction pill comes back in its box, and a press on it 40 to 350 ms
-    after posted a react (session.mjs, "what the state line uncovered").
-    What a layer covered comes the same way when the layer closes, and so
-    does what the completion list covered: it is no layer, drawn over the
-    page and taking no room.
+    by the rules above: then it is still wherever it stands, as a
+    control with no record is, and a click acts at once. Its record held
+    where it stood when it left, so until his scroll put it back in that
+    very place it read as moved, and any message, link or line of the
+    Claude Code panel he scrolled away from and back to refused his
+    click for 400 ms (`still-back-in-view.mjs`: his wheel and his
+    PageDown in a channel, his wheel in the panel). A control whose
+    label alone changed while it was out of view (one more reply) comes
+    back the same way (stream-renamed); one that acts on something else
+    by then (its data attributes, its link, whether it is pressed or his)
+    is another control and waits (stream-retargeted), and so does a line
+    of a fold that the page opened out of his sight (panel-fold). What it takes to be his is the table above and nothing less:
+    the page's own scroll waits even in his wheel's window or in the
+    task of his scroll's event (stream-own, stream-newest, panel-own),
+    and so do his scroll within 400 ms of the page's
+    (stream-own-before), his scroll with any change in its frame
+    (stream-change, panel-change), and what a style sheet had hidden in
+    place and shows in that frame (stream-hidden). The panel's j, k and
+    G scroll by the page's own hand (`slk.ownScroll`), so what they
+    bring waits, as before. Before, the measure kept its record from
+    when it was last in view, so a control back in that very box counted
+    as still, though another stood there meanwhile: the Claude Code
+    panel shown and hidden again under the thread, g g then G, a thread
+    taking the conversation's column and q (session.mjs, pinflow.mjs; a
+    message selected and a reaction pill's react posted 40 to 360 ms
+    after). One exception: a measure that sees a control out of view
+    while its stream's keep is due (`slk.keepDue`: the content changed
+    height and `keepPlace` has not run yet) does not count it, and the
+    next measure judges it again. The frame's measure runs before the
+    ResizeObserver that keeps the place, so it can see a message out of
+    view that the reader never sees out: press-still's "a photo above
+    every note loading, X in the middle", where X stays in place. In
+    view means in the window and in what the control's stream, or the
+    Claude Code panel's transcript (`.sp-scroll`), shows: one in the
+    window but clipped there (`unseen`) has left too, by the same rules
+    and the same exception (the transcript has no keep). A card over the
+    panel's box takes room from the transcript and covers its last
+    lines; when slk took the card away, a click at once acted on the
+    line that came under his pointer, where it now waits (panel-card).
+    One the card covered in part waits in that part alone: where a
+    stream or the transcript shows more of a control than at the last
+    measure (`showedIn`), its still box is cut to what showed then, so a
+    click on the part he saw all along acts (panel-card-part,
+    panel-card-seen; thread-line-part for a line over the thread, as the
+    state line is).
+    At 500 px the state line's "Waits for you" takes three rows, the
+    thread's top edge goes down 42 px and the messages there stay where
+    they stood, clipped; when the ask ends a reaction pill comes back in
+    its box, and a press on it 40 to 350 ms after posted a react
+    (session.mjs, "what the state line uncovered"). What a layer covered
+    comes the same way when the layer closes, and so does what the
+    completion list covered: it is no layer, drawn over the page and
+    taking no room.
 
     A pin counts only between the control and the scroller that scrolled
     (`pinned`): a box that is fixed or sticky outside it, or the scroller
@@ -8848,6 +8878,25 @@ The frame (`index.html`, `page.css`, `page.js`):
     change a change of slk's seconds after his wheel gave what it
     brought under the pointer as his).
 
+    His wheel. A wheel makes a scroll his for one scroller and one way
+    (`wheelHeard`): the nearest scroller round the pointer that has room
+    that way, for 500 ms (`wheelMs`) from when the page heard the wheel.
+    A wheel over a pane at its end or over what cannot scroll opens
+    nothing, and an unmarked scroll of another pane, or of that one the
+    other way, is no scroll of his (still-back-in-view.mjs:
+    stream-wheel-header, panel-wheel-top, panel-wheel-thread,
+    stream-wheel-other-way), nor is one 600 ms after it
+    (stream-unmarked). Over a box that stands at its end, the pane round
+    it scrolls, and that is his (stream-over-inner). Before, any wheel anywhere made
+    every scroll of the next 1000 ms his. 500 ms: after one wheel in
+    headless Chrome the last scroll event came 57 to 147 ms after the
+    page heard it, and 300 to 304 ms after with the page busy for 300 ms.
+    A trackpad's momentum needs no more, as it is a run of wheels, and
+    each opens the window again. Not verified: a real trackpad, and a
+    gesture that Chrome keeps on the pane it began in while another
+    scroller comes under the pointer; if Chrome names the new one as the
+    wheel's target, that scroll counts as a move and a click waits.
+
     His scroll keys. A key opens his scroll second when
     `scrollKeyScrolls` says so, asked once at the top of `actEnded`,
     when the key's event is done; nothing else tests a key against the
@@ -8860,16 +8909,13 @@ The frame (`index.html`, `page.css`, `page.js`):
     (a button presses on Space and keeps it). The page does not test
     that a pane really scrolled: a scroll key on a control outside
     every pane, or before his first press, opens the second and scrolls
-    nothing; and his wheel opens the second (the window's wheel
-    listener) for every pane, not only the one under the pointer. The
+    nothing. The
     checker's figures on 360163df, the test's own scroll of the channel
     300 ms after the key: Space or PageDown on a link of the channel's
     header, and PageDown or End on the header's star, each scrolled
     nothing, and the click on what the test's scroll brought acted, 2 of
-    2 each, where with no key it was refused 2 of 2; his wheel over the
-    header (nothing scrolled), over the list (the list scrolled) or over
-    the channel, then the test's scroll of another pane 300 ms later:
-    acted 2 of 2 each, refused 2 of 2 with no wheel. It is left so: only
+    2 each, where with no key it was refused 2 of 2. It is left so for
+    his keys: only
     a scroll that neither he nor the page made, and that the page did
     not mark, can use the lent second, and none is known. The static
     rule holds every scroll the page makes to the mark (`slk.ownScroll`,
@@ -8887,8 +8933,8 @@ The frame (`index.html`, `page.css`, `page.js`):
     back 100 px), wider from 1100 to 1440 px with no thread open, or
     taller with the list at its end (pulled back 200 px): the click on
     what came under the pointer was refused 12 of 12, 2 of 2 in each
-    case with his wheel over the header inside his second and 2 of 2
-    without. Tightening it would lose real scrolls of his: his
+    case with his wheel over the header inside the second it then opened
+    and 2 of 2 without. Tightening it would lose real scrolls of his: his
     PageDown, End and Space on a pane have the body as their target,
     and Chrome scrolls the pane of his last press. Not verified: a real
     trackpad gesture that runs on after the pointer leaves the pane. By

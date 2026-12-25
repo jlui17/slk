@@ -55,7 +55,7 @@
     // go of the cursor now, inside his act: the browser would move it off
     // the hidden button only at its next frame, after his act was judged,
     // and that move would read as slk's.
-    if (back && back !== document.body && !slk.cursor(back)) back.focus?.();
+    if (back && back !== document.body && !slk.cursor(back)) slk.ownScroll(back, (b) => b.focus?.());
     else if ((!back || back === document.body) && view.contains(document.activeElement)) document.activeElement.blur();
     slk.keyline();
   }

@@ -1708,7 +1708,8 @@ document.body.append(toastStack);
 const records = new WeakMap(); // a control -> { box, moved, still, id, pin }
 let measured = []; // the controls in view at the last measure
 const left = new WeakSet(); // controls a measure saw out of view or hidden since they were last in view
-const unseen = new WeakSet(); // controls in the window that a measure saw outside what their stream shows, since it last showed them
+const unseen = new WeakSet(); // controls in the window that a measure saw outside what their stream (or the panel's transcript) shows, since it last showed them
+const showedIn = new WeakMap(); // a stream, or the panel's transcript -> its box at the last measure that drew a control of it
 let unsettled = []; // controls in view at a measure and out at the next while their stream's keep was due: judged again at the next
 let byIdentity = new Map(); // identity -> records at the last measure, to know a control drawn again
 let measureDue = false;
@@ -1720,7 +1721,7 @@ const scrolledTo = new WeakMap(); // a scroller -> its last scroll position, [le
 const scrollers = new Set(); // every scroller scrolledTo holds, to set it at each measure
 const measuredAt = new WeakMap(); // a scroller -> its scroll position at the last measure, [left, top]
 const ownMoved = new WeakMap(); // a scroller -> [dx, dy] the page scrolled it itself since scrolledTo (slk.ownScroll)
-let readerScrolls = -Infinity; // until when a scroll is the reader's (his wheel, a key, a drag)
+let readerScrolls = -Infinity; // until when a scroll is the reader's (a key, a drag; his wheel's: wheeled)
 let hisScroll = false; // he scrolled since the last measure
 let changedSince = false; // something asked for a measure since the last (measureSoon)
 // The folds his press or key opened since the last measure. Chrome lays out
@@ -1751,6 +1752,9 @@ const pressOn = (target) => slk.acting(target) || target?.closest?.('.stream-in 
 // recordId names a record: a control by its identity, a message by its
 // name alone, so a reaction or an edit in it keeps its record.
 const recordId = (el) => (isMsg(el) ? `msg ${el.id}` : slk.identity(el));
+// sameButLabel says whether identities a and b (slk.identity) differ in
+// what the control says alone, its label: it acts on what it did.
+const sameButLabel = (a, b) => JSON.stringify(JSON.parse(a).slice(0, -1)) === JSON.stringify(JSON.parse(b).slice(0, -1));
 const inBox = (b, x, y) => !!b && x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
 const isFresh = (el) => {
   for (let n = el; n; n = n.parentNode) if (fresh.has(n)) return true;
@@ -1848,18 +1852,24 @@ function measure(t) {
   const vw = innerWidth;
   const vh = innerHeight;
   const inView = (b) => b[2] - b[0] > 0 && b[3] - b[1] > 0 && b[3] >= 0 && b[1] <= vh && b[2] >= 0 && b[0] <= vw;
-  // shows says whether box b of el lies in what el's stream shows (its
-  // box), and due whether that stream's keep is due (slk.keepDue).
+  // shows says whether box b of el lies in what el's stream, or the
+  // Claude Code panel's transcript, shows (its box), and due whether that
+  // stream's keep is due (slk.keepDue; the transcript has none). edge is
+  // the stream's box at the last measure.
   const streams = new Map();
   const streamOf = (el) => {
-    const s = el.closest('.stream');
-    if (s && !streams.has(s)) streams.set(s, { box: boxOf(s), due: slk.keepDue(s) });
+    const s = el.closest('.stream, .sp-scroll');
+    if (s && !streams.has(s)) streams.set(s, { box: boxOf(s), due: s.matches('.stream') && slk.keepDue(s), edge: showedIn.get(s) });
     return streams.get(s);
   };
   const shows = (el, b) => {
     const c = streamOf(el)?.box;
     return !c || (b[2] > c[0] && b[0] < c[2] && b[3] > c[1] && b[1] < c[3]);
   };
+  // within is the part of box b in box c, and reaches whether box a lies
+  // past box b on any side.
+  const within = (b, c) => [Math.max(b[0], c[0]), Math.max(b[1], c[1]), Math.min(b[2], c[2]), Math.min(b[3], c[3])];
+  const reaches = (a, b) => a[0] < b[0] - 0.5 || a[1] < b[1] - 0.5 || a[2] > b[2] + 0.5 || a[3] > b[3] + 0.5;
   const seen = (el, b) => inView(b) && shows(el, b);
   // The controls in view: those outside every block (blockSel), and the
   // blocks in view with theirs.
@@ -1878,18 +1888,21 @@ function measure(t) {
     const foldShowed = (r) => visible && r.shown === false && !inHisFold(el);
     const id = recordId(el);
     let r = records.get(el);
+    // What only says something else since it left the view (one more
+    // reply) is no change in place: it comes as one with no record.
+    if (r && r.id !== id && left.has(el) && sameButLabel(r.id, id)) r = undefined;
     const out = !shows(el, box);
     if (r && r.id === id) {
-      if (foldShowed(r) || (left.has(el) || (unseen.has(el) && !out)) && !(hisAlone && !scrolledByScript(el, t) && !seen(el, cameFrom(el, box, r)))) {
+      if (foldShowed(r) || left.has(el) || (unseen.has(el) && !out)) {
         // A fold he did not open shows it now (hisFolds). Or it was
         // out of view or hidden at a measure since it was last in view,
         // or outside what its stream shows, and back: it came now,
         // wherever it stands, as one drawn anew does (another stood in its
-        // old box meanwhile, or something covered it), unless his own
-        // scroll brought it back.
-        r.moved = movedNow();
-        r.still = null;
-        r.box = box;
+        // old box meanwhile, or something covered it). His own scroll that
+        // brought it back leaves it still, as one with no record, below:
+        // where it stood when it left says nothing of a move.
+        const his = !foldShowed(r) && hisAlone && !scrolledByScript(el, t) && !seen(el, cameFrom(el, box, r));
+        Object.assign(r, his ? { box, moved: longAgo, still: box } : { box, moved: movedNow(), still: null });
       } else if (!sameBox(r.box, box)) {
         if (t - r.moved.at >= clickStill) r.still = r.box;
         r.moved = movedNow();
@@ -1914,6 +1927,14 @@ function measure(t) {
       // scrolled (pinned).
       r = { pin: pinOf(el, pins) };
       r = hisAlone && !scrolledByScript(el, t) && !inView(cameFrom(el, box, r)) ? { ...r, box, moved: longAgo, still: box, id } : { ...r, box, moved: movedNow(), still: null, id };
+    }
+    // Its stream shows a part of it that it did not at the last measure (a
+    // card or a line that covered that part went): it came into sight there
+    // now, and is still where it was only in the part seen all along.
+    const edge = streamOf(el)?.edge;
+    if (!out && edge && reaches(within(box, streamOf(el).box), within(box, edge))) {
+      const still = t - r.moved.at >= clickStill ? box : r.still;
+      Object.assign(r, { moved: movedNow(), still: still && within(still, edge) });
     }
     // The sticky box a record names holds the control, or is read anew:
     // slk drawing the list's header again leaves the old one gone.
@@ -1989,6 +2010,7 @@ function measure(t) {
     if (r) r.still = null;
   }
   measured = now;
+  for (const [s, { box }] of streams) showedIn.set(s, box);
   scrollersHeld(now);
   // The boxes are where each scroller stands now: his next scroll moves
   // them by its delta from here. A scroll event never comes for a scroll
@@ -2145,9 +2167,44 @@ document.fonts?.addEventListener('loadingdone', measureSoon);
 // his that scrolls and a drag make. Of a scroll, only what the page did
 // not make itself can be his (scrolledBy).
 addEventListener('wheel', (e) => {
-  if (trusted(e)) readerScrolls = e.timeStamp + 1000;
+  if (trusted(e)) wheelHeard(e);
 }, { capture: true, passive: true });
-// His key whose default scrolls a pane opens his second too, once its
+// What his wheel scrolls: the nearest scroller round the pointer with
+// room that way. wheeled holds, for each way ('1 -1': up), until when a
+// scroll of a scroller that way is his wheel's: wheelMs after the page
+// heard the wheel. A wheel's own scroll is made within 200 ms of it (a
+// mouse's notch is animated for as long as that, a trackpad's step is
+// made at once, and its momentum is wheels of its own), and the rest is
+// for a page too busy to hear of it. A wheel over what cannot scroll that
+// way lends no scroll to anything.
+const wheelMs = 500;
+const wheeled = new WeakMap(); // a scroller -> { way: until }
+function wheelHeard(e) {
+  if (e.ctrlKey) return; // a zoom
+  const now = performance.now();
+  for (const [i, d] of [e.deltaX, e.deltaY].entries()) {
+    if (!d) continue;
+    for (let n = e.target; n instanceof Element; n = n.parentElement) {
+      const [at, size, view] = i ? [n.scrollTop, n.scrollHeight, n.clientHeight] : [n.scrollLeft, n.scrollWidth, n.clientWidth];
+      if (size <= view) continue;
+      const css = getComputedStyle(n);
+      if (!/auto|scroll/.test(i ? css.overflowY : css.overflowX)) continue;
+      // Where it stood before this wheel, which may have moved it already.
+      const from = scrolledTo.get(n)?.[i] ?? at;
+      const room = d < 0 ? Math.max(at, from) > 0 : Math.min(at, from) < size - view - 1;
+      if (room) wheeled.set(n, { ...wheeled.get(n), [`${i} ${Math.sign(d)}`]: now + wheelMs });
+      if (room || (i ? css.overscrollBehaviorY : css.overscrollBehaviorX) !== 'auto') break;
+    }
+  }
+}
+// byWheel says whether a scroll of el by by ([x, y]) at t is his wheel's.
+// One of nothing is a scroll taken in before its event came (scrollsSeen).
+function byWheel(el, by, t) {
+  const on = wheeled.get(el) || {};
+  const ways = by.map((d, i) => Math.abs(d) >= 0.5 && `${i} ${Math.sign(d)}`).filter(Boolean);
+  return ways.length ? ways.every((way) => t < on[way]) : Object.values(on).some((until) => t < until);
+}
+// His key whose default scrolls a pane opens a second of his, once its
 // event is done (actEnded asks scrollKeyScrolls): the browser scrolls
 // after the last listener, and goes on scrolling after the act ends (it
 // animates it). The gate stopped the keys it refused. The arrows are not
@@ -2245,7 +2302,8 @@ function scrolledBy(el, t) {
   // Only what is left can be his, when his wheel, his key or his held
   // pointer is there for it; a scroll that was all the page's or the
   // browser's is not.
-  const his = (!others || left[0] || left[1]) && (t < readerScrolls || (act && act.admitted && !act.closed));
+  const byHand = t < readerScrolls || byWheel(el, left, t);
+  const his = (!others || left[0] || left[1]) && (byHand || (act && act.admitted && !act.closed));
   if (!his) {
     scriptScrolled.set(doc ? document : el, shownStamp());
     return measureSoon();
@@ -2256,7 +2314,7 @@ function scrolledBy(el, t) {
   // does not hold: measured, as his act's (measureSoon). Shifted by the
   // delta, a box left wrong there was taken as moved at the next measure,
   // whenever that came.
-  if (t >= readerScrolls) return measureSoon();
+  if (!byHand) return measureSoon();
   // The page's or the browser's part of it moved what el holds; his part
   // moves the boxes with the content, but those it leaves where they stand
   // (pinned).
