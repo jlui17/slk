@@ -159,10 +159,16 @@
   // commit that did not change the row leaves its buttons in the page.
   // A button is titled for what it does to its row as slk drew it (the
   // key's hint), as the key line names it for the selected row.
+  // The bar of the keyboard's row, drawn again while the keyboard stays
+  // on the row (slk drew the row again, or its keys changed), is no new
+  // thing: it takes its first style marked (data-again), so it shows
+  // whole and does not fade in a second time (motion.css).
+  let barAt = ''; // the view and the keyboard's row when the bars were last drawn
   function mark() {
     frameEl.classList.toggle('view-keys', here());
     if (!shown) {
       for (const el of vin.querySelectorAll('.vacts')) el.remove();
+      barAt = '';
       return;
     }
     shown.def.kb.mark();
@@ -193,7 +199,13 @@
         bar.append(b);
       }
       r.append(bar);
+      if (r.classList.contains('at') && barAt === `${place} ${r.dataset.key}`) {
+        bar.dataset.again = '';
+        void getComputedStyle(bar).opacity;
+        delete bar.dataset.again;
+      }
     }
+    barAt = `${place} ${vin.querySelector('.vrow.at')?.dataset.key}`;
     if (!thread.firstElementChild?.dataset.thread) {
       document.title = vhead.querySelector('.head-in')?.dataset.title || document.title;
     }

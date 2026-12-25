@@ -8,6 +8,7 @@
 # a line.
 
 [sidebar] the pinned threads' sidebar, its rows, menus and toasts, the channel list and the Inbox
+motion
 pinned
 palette
 pinflow
@@ -89,6 +90,7 @@ chosen-races
 press-kept-switch
 
 [thread] the thread and channel columns: reading, scrolling, headers, views, search and jump
+motion
 channel
 frame
 merged

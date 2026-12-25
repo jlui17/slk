@@ -1,0 +1,47 @@
+/* ---------- Motion (docs/fork.md, "Motion on the thread page") ----------
+   What fades, in one file, so the next thing that fades takes the same
+   times. A fade is of opacity, and never of the place or the size of
+   anything: a control is in its place and takes a press from the first
+   frame (page.js, the still rule), and the end of a fade asks the click
+   guard nothing (page.js hears a transition's end but for opacity's).
+   Each is a transition, never an animation, so its end names what it
+   changed. --reveal is the time of what the pointer or the keyboard
+   brings out on a row, a message or a line. Every fade stands inside
+   the media query, so under reduced motion nothing here moves. */
+:root { --reveal: 120ms; --ease: ease-out; }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* A sidebar row's buttons, and a group's (pinned.css): they stand in
+     their place unseen all along, and fade in on the row under the
+     pointer or the keys. The time is on the shown state only, so they go
+     at once: the title takes their room back in that same frame. */
+  .pn-row:hover :is(.pn-more, .pn-act),
+  .pinned-keys .pn-row.at :is(.pn-more, .pn-act),
+  .pn-ghead:hover .pn-more, .pinned-keys .pn-ghead.at .pn-more,
+  :is(.pn-more, .pn-act)[aria-expanded="true"] { transition: opacity var(--reveal) var(--ease); }
+
+  /* The action bar of a message, and of a row of a view (page.css,
+     .acts; views.css, .vacts): it fades in where it stands, on the
+     message or row under the pointer or the keys. A bar that stays as it
+     was is the same element and fades once; one drawn again where a bar
+     was (slk drew its message again under the pointer or the keys) is
+     marked as it takes its first style (data-again: select.js,
+     views.js), and shows whole. */
+  .msg > .acts, .vrow > .vacts { transition: opacity var(--reveal) var(--ease); }
+  @starting-style { :is(.msg > .acts, .vrow > .vacts):not([data-again]) { opacity: 0; } }
+
+  /* The chevron of a line of work in the Claude Code panel
+     (session-tools.css): unseen on a shut line, it fades in under the
+     pointer or the keys and goes at once, as a row's buttons do. Its
+     turn, which it had, is named again beside the fade so the two run
+     together. */
+  [data-look="t3"] #session summary:is(:hover, :focus-visible) > .sp-chev,
+  [data-look="t3"] #session details[open] > summary > .sp-chev { transition: opacity var(--reveal) var(--ease), transform 0.12s; }
+}
+
+/* A fold's chevron turns in its fold's own stylesheet (pinned.css,
+   list.css, workspaces.css; the Claude Code panel's stops in
+   session-tools.css): under reduced motion it turns in one step. */
+@media (prefers-reduced-motion: reduce) {
+  [data-look="t3"] :is(.pn-shead .chev, .pn-ghead .chev, .lhead > svg.i, .ws-pick svg.i) { transition: none; }
+}

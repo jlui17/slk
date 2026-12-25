@@ -2045,7 +2045,9 @@ const slkApplies = (apply, his) => {
 // An element's load never reaches window, even in capture: the document
 // is the top of its path.
 document.addEventListener('load', measureSoon, { capture: true, passive: true });
-for (const type of ['transitionend', 'animationend']) addEventListener(type, measureSoon, { capture: true, passive: true });
+// A transition of opacity alone ends with every control where it was
+// (motion.css): it asks no measure, and marks nothing as changed.
+for (const type of ['transitionend', 'animationend']) addEventListener(type, (e) => e.propertyName !== 'opacity' && measureSoon(e), { capture: true, passive: true });
 addEventListener('resize', measureSoon);
 document.fonts?.addEventListener('loadingdone', measureSoon);
 // The reader's own scrolls, for the still rule: those his wheel, a key of

@@ -648,6 +648,7 @@ const hoverRow = async (key) => {
   const r = await js(`(() => { const el = document.querySelector(${JSON.stringify(rowSel(key))}); el?.scrollIntoView({ block: 'nearest' }); const r = el?.getBoundingClientRect(); return r ? [Math.round(r.left + 40), Math.round(r.top + 10)] : null; })()`);
   if (r) await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r[0], y: r[1] });
   await sleep(120);
+  await page.eased(); // the row's buttons fade in (motion.css)
 };
 const actsLayout = (key) => js(`(() => {
   const row = document.querySelector(${JSON.stringify(rowSel(key))});

@@ -63,5 +63,5 @@
   .rz { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rz::after { transition: none; }
+  [data-look="t3"] .rz::after { transition: none; }
 }

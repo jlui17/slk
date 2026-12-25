@@ -91,6 +91,7 @@ const hover = async (key) => {
   const r = await js(`(() => { const r = document.querySelector(${JSON.stringify(rowSel(key))})?.getBoundingClientRect(); return r ? [Math.round(r.left + 40), Math.round(r.top + 10)] : null; })()`);
   if (r) await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: r[0], y: r[1] });
   await sleep(80);
+  await page.eased(); // the row's buttons fade in (motion.css)
   return r;
 };
 // clickButton clicks row key's button of act as the reader does (he
@@ -223,6 +224,7 @@ await leaveAll();
 await away();
 await page.asReader(`(slk.pinnedList.enter(${JSON.stringify(quiet)}), true)`);
 await sleep(80);
+await page.eased();
 const kb = await buttons(quiet);
 const kbOthers = await js(`[...document.querySelectorAll('#pinned .pn-row:not([data-key="${quiet}"]) .pn-act')].filter((b) => getComputedStyle(b).opacity !== '0').length`);
 await shot('keyboard-row-1440');

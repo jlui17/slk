@@ -20,6 +20,7 @@ const state = {
   refuse: '', // the reason the next action is refused with, if any
   late: 0, // how long slk takes to show what an action changed, when not at once
   filters: false, // slk does what activity-unread-only asks, in the commit that answers it
+  marks: false, // slk does what activity-read asks of the item k1, in the commit that answers it
 };
 const threadKeys = [...fx('view-threads.html').matchAll(/data-channel="([^"]+)" data-thread="([^"]+)"/g)].map((m) => [m[1], m[2]]);
 
@@ -33,7 +34,9 @@ const parts = {
   'view-threads': () => (state.view === 'threads' ? fx('view-threads.html') : ''),
   'view-activity': () => {
     if (state.view !== 'activity') return '';
-    const html = fx(state.unreadOnly ? 'view-activity-unread-only.html' : 'view-activity.html');
+    let html = fx(state.unreadOnly ? 'view-activity-unread-only.html' : 'view-activity.html');
+    // k1Read: slk shows the unread item k1 as read.
+    if (state.k1Read) html = html.replace('class="vrow arow unread" data-key="k1" data-read="false"', 'class="vrow arow" data-key="k1" data-read="true"');
     // k2Unread: slk shows the read item k2 as unread.
     return state.k2Unread ? html.replace('class="vrow arow" data-key="k2" data-read="true"', 'class="vrow arow unread" data-key="k2" data-read="false"') : html;
   },
@@ -70,6 +73,7 @@ const s = await stub({
     if (b.type === 'close-thread') state.thread = null;
     if (b.type === 'drafts-open') state.view = '';
     if (b.type === 'activity-unread-only' && state.filters) state.unreadOnly = b.on;
+    if (b.type === 'activity-read' && state.marks) state.k1Read = b.read;
     setTimeout(() => s.push(...all), state.late || 30);
   },
 });
@@ -262,9 +266,37 @@ const allViews = await page.js(`[...[...document.querySelectorAll('.allkeys sect
 await page.key('Escape');
 check('All keys from Activity lists every view\'s keys: Move, Open, U, u, an app\'s m, Drafts\' d and Threads\' i', JSON.stringify(allViews) === JSON.stringify(['jk Move', '↵ Open', 'U Mark read or unread', 'u Show unread only or all', "m The app's Home or Messages tab", 'd Delete draft…', 'i Reply in the open thread']), allViews);
 const beforeU = s.posts.length;
+// slk's answer to his U draws the item again, read now (state.marks): the
+// bar of the keyboard's row is a new element on a new row and no new
+// thing to him. It shows whole in the first frame, and no fade of it
+// runs (motion.css).
+await page.js(`(() => {
+  const was = document.querySelector('.vin .vrow.at'), bar = was.querySelector(':scope > .vacts');
+  const seen = window.__again = { fades: 0, first: null };
+  addEventListener('transitionrun', (e) => { if (e.target.classList?.contains('vacts')) seen.fades++; }, true);
+  new MutationObserver((_, o) => {
+    const r = document.querySelector('.vin .vrow.at');
+    if (!r || r === was) return;
+    o.disconnect();
+    requestAnimationFrame(() => {
+      const b = r.querySelector(':scope > .vacts'), c = b && getComputedStyle(b);
+      seen.first = { key: r.dataset.key, read: r.dataset.read, bar: !!b, whole: !!b && c.display !== 'none' && c.opacity === '1', again: b !== bar };
+    });
+  }).observe(document.querySelector('.vin'), { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  return 0;
+})()`);
+state.marks = true;
 await page.key('U');
 await settle();
 check('U asks slk to mark the selected item read, and sends nothing else', lastPost().type === 'activity-read' && lastPost().key === 'k1' && lastPost().read === true && s.posts.length === beforeU + 1, s.posts.slice(beforeU));
+{
+  const again = await page.js('window.__again');
+  check('slk draws the item he marked again, read now: the bar of the keyboard\'s row is whole in the first frame, with no second fade', again.first?.key === 'k1' && again.first.read === 'true' && again.first.bar && again.first.whole && again.first.again && again.fades === 0, again);
+  // His U on it again marks it unread: the rows below read it so.
+  await page.key('U');
+  await settle();
+  state.marks = false;
+}
 await page.key('u');
 await settle();
 check('u asks slk for unread items only', lastPost().type === 'activity-unread-only' && lastPost().on === true);

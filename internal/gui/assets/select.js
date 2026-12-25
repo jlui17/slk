@@ -146,8 +146,13 @@ function bar(el) {
 // message under the mouse; else the selected message (the stylesheet
 // shows only the keyboard's column's). A bar that has not changed stays
 // where it is through a redraw, so a click on it finds the button it was
-// pressed on.
+// pressed on. A bar drawn again on a message that had one (slk drew the
+// message again under the pointer or the keys, or its buttons changed)
+// is no new thing: it takes its first style marked (data-again), which
+// placeBar's measure gives it, so it shows whole and does not fade in a
+// second time (motion.css).
 let hovered = null;
+let barred = new Set(); // the ids of the messages that had a bar when the bars were last drawn
 const selection = {
   clear() {
     for (const el of document.querySelectorAll('.msg.sel')) el.classList.remove('sel', 'act');
@@ -164,16 +169,26 @@ const selection = {
       el.classList.toggle('act', col === slk.col && !inField());
     }
     const t = slk.top()?.target?.();
-    const one = (t ? slk.find(t)?.el : null) || (hovered?.isConnected ? hovered : null);
+    // The pointer's message, drawn again by slk, is the one of its id: the
+    // pointer rests where it was.
+    if (hovered && !hovered.isConnected) hovered = document.getElementById(hovered.id);
+    const one = (t ? slk.find(t)?.el : null) || hovered;
     if (one) bars.set(one, bar(one));
     else for (const id of picked.values()) bars.set(document.getElementById(id), bar(document.getElementById(id)));
+    const had = barred;
+    barred = new Set([...bars].filter(([, b]) => b).map(([el]) => el.id));
     for (const old of document.querySelectorAll('.msg > .acts')) {
       const b = bars.get(old.parentElement);
       if (b && old.isEqualNode(b) && old === old.parentElement.lastElementChild) bars.delete(old.parentElement);
       else old.remove();
     }
-    for (const [el, b] of bars) if (b) el.append(b);
+    for (const [el, b] of bars) {
+      if (!b) continue;
+      b.toggleAttribute('data-again', had.has(el.id));
+      el.append(b);
+    }
     for (const el of bars.keys()) placeBar(el);
+    for (const b of bars.values()) b?.removeAttribute('data-again');
   },
 };
 

@@ -455,7 +455,7 @@ await page.mouse(rowAt[0], rowAt[1] + 300);
 await sleep(200);
 const rest = (await calls())[0];
 await page.mouse(rowAt[0], rowAt[1]);
-await sleep(200);
+await sleep(200).then(page.eased);
 const under = (await calls())[0];
 await shot('1440-hover');
 await page.mouse(rowAt[0], rowAt[1] + 300);
@@ -464,7 +464,7 @@ check('the chevron of a line that opens is out of sight until the pointer is on 
   rest.chev === 'end' && !rest.chevShows && under.chevShows && !under.chevTurned && under.det === rest.det && under.height === 20, { rest, under });
 
 // It opens in place: the command whole, said once, and its output.
-await openFold('#session details.sp-call[data-fold="c2"]');
+await openFold('#session details.sp-call[data-fold="c2"]').then(page.eased);
 const open = (await calls())[0];
 await toEnd();
 await shot('1440-long-open');

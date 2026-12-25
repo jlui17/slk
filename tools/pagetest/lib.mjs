@@ -1049,9 +1049,15 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     if (!r) throw new Error('nothing matches ' + selector);
     await b.mouse(r[0], r[1], true, modifiers);
   };
+  // eased waits until every fade the page runs has ended (motion.css: a
+  // transition, which has an end; a spinner is an animation and has
+  // none). A check that reads what a fade brings out waits here and
+  // never for a time, and so does every picture but one of a fade.
+  b.eased = () => b.js('Promise.all(document.getAnimations().filter((a) => a instanceof CSSTransition).map((a) => a.finished.catch(() => 0))).then(() => 0)');
   // fading: the frame is of a motion stopped part way, in which text
   // fades out or in: its contrast is not measured.
   b.shot = async (name, { fading = false } = {}) => {
+    if (!fading) await b.eased();
     const r = await b.cdp('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(shots, name), Buffer.from(r.data, 'base64'));
     await wholeOrGone(b, name);
