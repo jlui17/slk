@@ -5,7 +5,7 @@
 // invented.
 //
 //   node tools/pagetest/header.mjs   (tools/page-test.sh runs every check)
-import { stub, browser, check, done, sleep, esc, clipboardOf, confirmed, confirms } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc, clipboardOf, confirmed, confirms, lookOf } from './lib.mjs';
 
 // ---------- the stub slk ----------
 // msgs: [ts, uid, who, time, ampm, bodyHTML] as internal/gui renders them.
@@ -281,7 +281,9 @@ slk.push('hidden');
 await settle();
 check('the list shows each hidden person in slk\'s words, with a way back', JSON.stringify(await menuItems()) === JSON.stringify(['Rowan Ashby (U2), everywhere Show again']), await menuItems());
 await shot('commands-760-hidden.png');
-check('the menu he opened where that toast showed took the toast away: none covers Show again', !(await confirmed(tab)).length, await confirmed(tab));
+// (The t3 look's toast is a card in the corner the menu opens in. The
+// slk look says it in the key line, which no menu covers.)
+if ((await lookOf(tab)).look === 't3') check('the menu he opened where that toast showed took the toast away: none covers Show again', !(await confirmed(tab)).length, await confirmed(tab));
 await tab.click('.cmd-rule .btn');
 await settle();
 check('Show again removes that rule', has(last(), { type: 'unhide-author', team: 'T1', author: 'U2', in: '' }), last());

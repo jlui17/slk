@@ -162,12 +162,13 @@ await shot('760-channel.png');
 await key('k');
 let s = await sel();
 check('k selects the newest channel message, with the bar', s.ids[0] === 'c-22.0' && s.act[0], s);
-// How many hints fit at 760 in each look's type: the t3 look's line has
-// room for one more.
+// How many hints fit at 760 in each look's type before the line's end
+// ("Ctrl+K Actions", "? All keys"): the t3 look's line has room for two
+// more.
 const openLine = ['jk Move', 'r React', '↵ Open thread', 'i Write', 'M More', 'U Mark unread', 'Y Copy link', 'K Profile'];
 // P1.5: beside the pinned sidebar, in the Slack view, a message's bar and
 // line have Pin (f) after Open thread.
-check('its buttons hold Open thread; the key line names it', JSON.stringify(s.bar[0]) === (side ? '["react","open-thread","pin-here","copy","more"]' : '["react","open-thread","copy","more"]') && (side ? await lineStarts(['jk Move', 'r React', '↵ Open thread', 'f Pin', 'i Write', 'M More'], 4) : JSON.stringify(await keyline()) === JSON.stringify(openLine.slice(0, { slk: 7, t3: 8 }[(await lookOf(tab)).look]))), { s, k: await keyline() });
+check('its buttons hold Open thread; the key line names it', JSON.stringify(s.bar[0]) === (side ? '["react","open-thread","pin-here","copy","more"]' : '["react","open-thread","copy","more"]') && (side ? await lineStarts(['jk Move', 'r React', '↵ Open thread', 'f Pin', 'i Write', 'M More'], 4) : JSON.stringify(await keyline()) === JSON.stringify(openLine.slice(0, { slk: 6, t3: 8 }[(await lookOf(tab)).look]))), { s, k: await keyline() });
 await key('k');
 await key('k');
 check('k moves up in the channel', (await sel()).ids[0] === 'c-20.0', await sel());
@@ -504,7 +505,9 @@ check('the column shrinking under the reader at its newest message asks for no o
 // before it runs the observers). The stream is short of its newest then,
 // by no scroll of his: it asks for nothing. gap stands in for the box and
 // the banner; the view is first made short enough that the stream
-// scrolls by about 150 px, under the 200 where a scroll up asks.
+// scrolls by 150 px or more (in the slk look it scrolls by more with no
+// gap at all), and the view growing pulls it up to under the 200 where
+// a scroll up asks.
 const flux = await js(`(() => {
   const s = document.getElementById('chan-stream');
   const gap = document.createElement('div');
@@ -533,7 +536,7 @@ Object.assign(flux, await js(`(async () => {
 await drawn();
 flux.end = await js(`(() => { const s = document.getElementById('chan-stream'); return s.scrollHeight - s.clientHeight - s.scrollTop; })()`);
 check('the view growing and getting a little shorter again in one task under the reader at its newest message asks for no older ones, and the stream is back at its newest',
-  flux.top >= 100 && flux.top < 200 && flux.clamped < flux.top && flux.short >= 10 && asked().length === flux.before && flux.end <= 4, { ...flux, asked: asked() });
+  flux.top >= 100 && flux.clamped < 200 && flux.clamped < flux.top && flux.short >= 10 && asked().length === flux.before && flux.end <= 4, { ...flux, asked: asked() });
 await js(`document.getElementById('gap').remove()`);
 await drawn();
 push('channel');
