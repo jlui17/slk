@@ -264,7 +264,9 @@ return errors.As(err, &refused) && refused.Err == "thread_not_found"
 ```
 
 `find` must match once in the file, compared line by line without the
-indent. `file:` is a Go file under `cmd/` or `internal/`, or one of the
+indent; every run's static check holds each mutant to that, so a change to
+slk that rewrites those lines fails the next run and the mutant is written
+again for the code as it is. `file:` is a Go file under `cmd/` or `internal/`, or one of the
 claude host's two files, `tools/claude-host/host.py` and
 `tools/claude-host.sh`, and no other file: a break of those builds
 nothing, and each world with a claude host that the named tests make holds

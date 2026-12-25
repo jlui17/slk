@@ -14,7 +14,8 @@
 // id, once in the repo, in its own area's folder; a file of an area loads
 // only the harness, node's assert and files of its own area, so it reads
 // no Go and nothing of another area; it waits on what it can observe, not
-// on a timer; and a mutant is one file under its area's folder.
+// on a timer; and a mutant is one file under its area's folder, whose
+// lines to find stand once in the file it changes.
 //
 // This catches a mistake, not an attack: a name written in pieces gets
 // past it. The doctor (doctor.mjs) is what checks the running container.
@@ -24,6 +25,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { asksForClock, namesTheClock } from './clock.mjs';
 import { declarations } from './declared.mjs';
+import { change, parseMutant } from './mutant-file.mjs';
 import { areaFile, mutantFile, resolved } from './writers-file.mjs';
 
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
@@ -69,6 +71,7 @@ export function findings() {
   const ids = new Map();
   for (const file of files('behavior/tests')) out.push(...testFileFindings(file, fs.readFileSync(path.join(repo, file), 'utf8'), ids));
   if (fs.existsSync(path.join(repo, 'behavior/mutants'))) for (const file of files('behavior/mutants')) if (file.endsWith('.mutant.mjs')) out.push(...mutantFileFindings(file, fs.readFileSync(path.join(repo, file), 'utf8')));
+  if (fs.existsSync(path.join(repo, 'behavior/mutants'))) for (const file of files('behavior/mutants')) if (/^behavior\/mutants\/[a-z-]+\/[a-z0-9-]+\.mutant$/.test(file)) out.push(...mutantChangeFindings(file, fs.readFileSync(path.join(repo, file), 'utf8')));
   if (fs.existsSync(path.join(repo, 'behavior/mutants'))) for (const file of files('behavior/mutants')) if (!/^behavior\/mutants\/[a-z-]+\/[a-z0-9-]+\.mutant(\.mjs)?$/.test(file)) out.push(`${file} is not a mutant: one file each, behavior/mutants/<area>/<name>.mutant or <name>.mutant.mjs`);
   for (const file of [...files('behavior'), 'tools/behavior-test.sh']) {
     if (file === SELF) continue;
@@ -126,6 +129,21 @@ export function mutantFileFindings(file, source) {
   if (facts.error) out.push(`${file} does not read as JavaScript: ${facts.error}`);
   if (facts.loads.length) out.push(`${file} loads a file: a mutant of the fake is given the fake Slack (answer, adjust, http) and loads nothing`);
   return out;
+}
+
+// mutantChangeFindings says when a mutant of slk's source (<name>.mutant)
+// changes nothing: its lines to find stand once in the file it names.
+// A change to slk that rewrites those lines leaves the mutant breaking
+// nothing, and no gate runs the mutants, so this is where it shows. read
+// answers a file of the checkout by its path.
+export function mutantChangeFindings(file, text, read = (name) => fs.readFileSync(path.join(repo, name), 'utf8')) {
+  try {
+    const m = parseMutant(text);
+    change(read(m.file), m.find, m.replace);
+  } catch (e) {
+    return [`${file} changes nothing: ${e.code === 'ENOENT' ? 'the file it names is not in the checkout' : e.message}`];
+  }
+  return [];
 }
 
 // testFileFindings is what one file under behavior/tests breaks of the

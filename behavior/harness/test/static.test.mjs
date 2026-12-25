@@ -39,6 +39,27 @@ test('the check finds each name when a file does hold it', () => {
   }
 });
 
+test('a mutant of slk\'s source whose lines to find do not stand once in the file it names is found: a run of it would break nothing', () => {
+  const FILE = 'behavior/mutants/slack-wire/planted.mutant';
+  const source = 'package x\n\nfunc a() int {\n\treturn 1\n}\n\nfunc b() int {\n\treturn 1\n}\n';
+  const mutant = (find) => `breaks: a answers 2\nkills: slack-wire/a | the answer 1\nfile: internal/x/x.go\n--- find\n${find}\n--- replace\n\treturn 2\n`;
+  const found = (text, read = () => source) => check.mutantChangeFindings(FILE, text, read);
+  assert.deepEqual(found(mutant('func a() int {\nreturn 1')), [], 'lines that stand once, whatever their indent');
+  assert.deepEqual(found(mutant('return 3')), [`${FILE} changes nothing: the lines to find are in the file 0 times, not once`], 'lines a change to slk took away');
+  assert.deepEqual(found(mutant('return 1')), [`${FILE} changes nothing: the lines to find are in the file 2 times, not once`], 'lines that came to stand twice');
+  assert.deepEqual(found(mutant('return 1'), () => { throw Object.assign(new Error('no such file'), { code: 'ENOENT' }); }), [`${FILE} changes nothing: the file it names is not in the checkout`]);
+  assert.deepEqual(found('breaks: nothing\n'), [`${FILE} changes nothing: it needs a "--- find" line and, after it, a "--- replace" line`]);
+  // In the repo: one planted beside the real ones, and taken away.
+  const dir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
+  const planted = `mutants/slack-wire/planted-${process.pid}.mutant`;
+  try {
+    fs.writeFileSync(path.join(dir, planted), 'breaks: nothing\nkills: slack-wire/a | words\nfile: cmd/slk/main.go\n--- find\nno line of slk reads so\n--- replace\nnor so\n');
+    assert.ok(findings().includes(`behavior/${planted} changes nothing: the lines to find are in the file 0 times, not once`));
+  } finally {
+    fs.rmSync(path.join(dir, planted), { force: true });
+  }
+});
+
 test('a file that hands Chrome a file by its path is found, but for the page door, whose pick hands it files the door wrote itself', () => {
   const dir = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
   const planted = path.join(dir, `planted-${process.pid}.txt`);
