@@ -667,6 +667,16 @@ await page.click('.fd-panel [name="matches"]');
 await counts('Matches 11 of 19');
 d = await dialog();
 check('with the pattern unticked the count is back and Save acts again, at full strength', d.saves && d.invalid === '' && d.dim === 1, d);
+// A key held in a field types a letter with each repeat. The dialog asks
+// slk for the count a moment after the last letter, so a held key asks
+// once, after it comes up, however long it is held.
+await page.click('.fd-panel [name="name"]');
+got = { before: sent('fold-rule-preview').length, name: (await dialog()).name };
+await page.key('x', { repeat: 15 });
+await sleep(450);
+got.typed = (await dialog()).name.length - got.name.length;
+got.asked = sent('fold-rule-preview').length - got.before;
+check('a key held in a field for 15 repeats types 16 letters and asks slk for the count once: a held key sends slk no stream of requests', got.typed === 16 && got.asked === 1, got);
 // A rule with no name: Save is off until it has one.
 await page.click('.fd-panel [name="name"]');
 await js("document.querySelector('.fd-panel [name=\"name\"]').select()");

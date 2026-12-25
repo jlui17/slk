@@ -233,8 +233,13 @@ await page.open(s.url);
 
 // What the page sends while a key is pressed, recorded in the page as it
 // calls slk.post, less its housekeeping (again by a check that loads the
-// page again).
-const housekeeping = ['look', 'draft', 'draft-preview', 'jump-list', 'complete-list', 'forward-list', 'message-more', 'people-list'];
+// page again). The rule dialog's count is housekeeping as a draft's
+// preview is: a key that types in one of its fields has the dialog ask
+// slk, 150 ms after the last letter, how many messages the rule would
+// fold (fold-rule-preview, folddialog.js), which keeps nothing at slk
+// and presses nothing. It leaves 150 ms after the key, so it falls in
+// the cell of whichever key the walk presses next.
+const housekeeping = ['look', 'draft', 'draft-preview', 'jump-list', 'complete-list', 'forward-list', 'message-more', 'people-list', 'fold-rule-preview'];
 const recordSent = () => js(`(() => {
   window.sent = [];
   const post = slk.post.bind(slk);
