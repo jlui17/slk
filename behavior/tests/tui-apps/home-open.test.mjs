@@ -59,7 +59,7 @@ behavior('tui-apps/home-tells-app-each-time-shown', 'each time an app\'s Home co
   await stays(() => opens().length === 2, 'two open events for the two times the Home came on screen', 1000);
 });
 
-behavior('tui-apps/home-tabs-m-switches', 'm on an app\'s Home shows its direct message as any direct message, with "Home   Messages" under its header and "m home" at the right of that row; m again shows the Home, whose hint line ends "m messages"', async (t) => {
+behavior('tui-apps/home-tabs-m-switches', 'm on an app\'s Home shows its direct message as any direct message, its message box reading "Message relay..." with no "#", with "Home   Messages" under its header and "m home" at the right of that row; m again shows the Home, whose hint line ends "m messages"', async (t) => {
   const { tui } = await relayHome(t, HOME);
   const home = await shown(tui);
   assert.match(hint(home), /m messages$/, 'on the Home the hint line ends "m messages"');
@@ -67,7 +67,7 @@ behavior('tui-apps/home-tabs-m-switches', 'm on an app\'s Home shows its direct 
   await tui.keys('m');
   const messages = await tui.until((s) => pane(s).includes('Relay is set up for this workspace.'), 'the Messages tab: the app\'s direct message');
   assert.match(pane(messages), /Home   Messages\s+m home\s*[┃│]/, '"Home   Messages" with "m home" at the right');
-  assert.match(pane(messages), /Message #relay\.\.\. \(i to insert\)/, 'with its message box, as any direct message');
+  assert.match(pane(messages), /Message relay\.\.\. \(i to insert\)/, 'with its message box, which names the app with no "#", as any direct message\'s');
   assert.doesNotMatch(pane(messages), /Deliveries/, 'the Home is gone');
 
   await tui.keys('m');
