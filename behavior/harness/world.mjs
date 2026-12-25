@@ -546,11 +546,13 @@ export async function world(t, { workspace, workspaces, config = {}, slks = 1, c
   // recorder puts a program into the volume that does nothing but write
   // down the arguments of each call, and answers { path, calls() }: what
   // a test gives slk where it would run a program of the reader's
-  // (BROWSER, a notify command, a status command).
+  // (BROWSER, a notify command, a status command). A call is written in
+  // one piece, so two slks that run the program at the same moment (each
+  // notifying for one message) leave two whole calls.
   w.recorder = async (name) => {
     const file = `${w.paths.work}/bin/${name}`;
     const calls = `${w.paths.work}/${name}.calls`;
-    await w.write(file, `#!/bin/sh\n{ for a in "$@"; do printf '%s\\037' "$a"; done; printf '\\036'; } >>${calls}\n`);
+    await w.write(file, `#!/bin/sh\ncall=\nfor a in "$@"; do call="$call$a$(printf '\\037')"; done\nprintf '%s\\036' "$call" >>${calls}\n`);
     await w.exec(['chmod', '+x', file]);
     return { path: file, calls: async () => ((await w.read(calls)) || '').split('\x1e').slice(0, -1).map((call) => call.split('\x1f').slice(0, -1)) };
   };
