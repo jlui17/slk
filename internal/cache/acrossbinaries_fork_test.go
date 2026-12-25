@@ -132,9 +132,7 @@ var (
 // failure names in brackets: the sentence and its case. An entry holds
 // for the builds from before its commit, and fails the test once no
 // build of the set shows it any more: take it out then.
-var acrossKnown = map[string]struct{ before, why string }{
-	"Form: a pinned thread with no channel": {"f26844b8", `From f26844b8 a pinned thread, its session and its options with no channel are a thread with no Slack thread, kept under "t3:" and the workspace's id (threadWorkspace), where no older build looks: it lists none, and its write by such a key lands beside the thread (docs/fork.md, "A thread with no Slack thread"; TestOlderSlk_*). No build before that commit stored a pinned thread with no channel.`},
-}
+var acrossKnown = map[string]struct{ before, why string }{}
 
 // acrossAdvice is what a failure of each sentence tells its reader to do.
 var acrossAdvice = map[string]string{
