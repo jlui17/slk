@@ -45,10 +45,26 @@ type SessionStart struct {
 // SessionOption is a set-session-option's own fields: the option
 // ("model", "effort", "mode") and the value's name, which slk and the
 // claude host each check against their own table.
+//
+// For names the panel the reader chose in, since a stopped session slk
+// can continue has two, each with a choice of its own: the session's own
+// row (SessionPanel.For: when it began) and the new session's panel
+// (SessionForNew). slk refuses a name that is not one the thread's panel
+// has now, so a choice made as the panel changed changes nothing, and a
+// choice for one never changes the other: Bypass permissions chosen for
+// a new session does not arm the stopped one's continue, nor the
+// reverse.
 type SessionOption struct {
 	Option string `json:"option"`
 	Value  string `json:"value"`
+	For    string `json:"for"`
 }
+
+// SessionForNew is SessionOption.For, and SessionPanel.For, of a row
+// whose options a new session starts with: before a thread's first
+// session, beside a stopped one slk cannot continue, and in the new
+// session's panel beside one it can.
+const SessionForNew = "new"
 
 // SessionPrompt is a send-to-session's own field: the reader's prompt.
 type SessionPrompt struct {

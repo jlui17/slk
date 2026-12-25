@@ -156,9 +156,9 @@ func TestBypass_TheFixturesSteps(t *testing.T) {
 	if r := mode(s.running); !s.running.Running || !r.Warn || r.Value != "Bypass permissions" {
 		t.Errorf("running: %+v", r)
 	}
-	if r := mode(s.stored); s.stored.Stopped == nil || !s.stored.Stopped.Continue || s.stored.Stopped.Why != "Stopped by you." || !s.stored.Stopped.ContinueBypass || r.Warn || r.Value != "Auto" ||
-		s.stored.Choice != "fable/high/auto/folder/on/fast" || s.stored.Continues != "fable/high/bypassPermissions/folder/on/fast" {
-		t.Errorf("stored: %+v %+v, a new one %q, Continue %q", s.stored.Stopped, r, s.stored.Choice, s.stored.Continues)
+	if r := mode(s.stored); s.stored.Stopped == nil || !s.stored.Stopped.Continue || s.stored.Stopped.Why != "Stopped by you." || !s.stored.Stopped.ByReader || !r.Warn || r.Value != "Bypass permissions" ||
+		s.stored.Continues != "fable/high/bypassPermissions/folder/on/fast" || s.stored.New == nil || s.stored.New.Choice != "fable/high/auto/folder/on/fast" || mode(*s.stored.New).Warn {
+		t.Errorf("stored: %+v %+v, Continue %q, a new one %+v", s.stored.Stopped, r, s.stored.Continues, s.stored.New)
 	}
 	if r := mode(s.next); !s.next.Prestart || r.Warn || r.Value != "Auto" || s.next.Choice != "fable/high/auto/folder/on/fast" {
 		t.Errorf("next: %+v %q", r, s.next.Choice)
@@ -268,9 +268,9 @@ func TestBypass_ANewSessionNeverStartsOnIt(t *testing.T) {
 		followAct(t, app, pageURL, gui.ActionStartSession, "f1", k)
 		play(t, app, bypassRun(k, true))
 		v := panelOf(app, k)
-		if r := modeRow(app, k); v.Stopped == nil || !v.Stopped.Continue || !v.Stopped.ContinueBypass || !v.OptionsNext || r.Value != "Auto" || r.Warn ||
-			v.Choice != "opus/default/auto/folder/off" || v.Continues != "opus/default/bypassPermissions/folder/off" {
-			t.Fatalf("%q: the stopped session: %+v, row %+v, a new one %q, Continue %q", c.choose, v.Stopped, r, v.Choice, v.Continues)
+		if r := modeRow(app, k); v.Stopped == nil || !v.Stopped.Continue || !rowsOf(v)["mode"].Warn || v.OptionsNext || r.Value != "Auto" || r.Warn ||
+			v.New == nil || v.New.Choice != "opus/default/auto/folder/off" || v.Continues != "opus/default/bypassPermissions/folder/off" {
+			t.Fatalf("%q: the stopped session: %+v, its row %+v, a new one's %+v, Continue %q", c.choose, v.Stopped, rowsOf(v)["mode"], r, v.Continues)
 		}
 		if c.choose == "" {
 			// The thread's next panel once the record is gone starts on the
@@ -281,7 +281,7 @@ func TestBypass_ANewSessionNeverStartsOnIt(t *testing.T) {
 				t.Errorf("with the record gone: %+v, %q", r, prestartPanel(again, k).Choice)
 			}
 		} else {
-			if got := setOption(t, app, pageURL, "o2", k, "mode", c.choose); got != "done " {
+			if got := setOptionNext(t, app, pageURL, "o2", k, "mode", c.choose); got != "done " {
 				t.Fatalf("%q: the choice for the new session: %q", c.choose, got)
 			}
 			waitPinnedWrites(app)
@@ -313,16 +313,16 @@ func TestBypass_ContinueResumesTheRecordThatRanWithIt(t *testing.T) {
 	ran := claudesession.Options{Model: "sonnet", Effort: "high", Mode: "bypassPermissions", Where: "folder", Chrome: "off"}
 	app, fakes, store, k, pageURL := restoredApp(t, pinned.StateFollowing, ran)
 	v := panelOf(app, k)
-	if r := modeRow(app, k); v.Stopped == nil || !v.Stopped.Continue || !v.Stopped.ContinueBypass || len(v.Stopped.Notes) != 0 || r.Value != "Auto" || r.Warn ||
-		v.Choice != "sonnet/high/auto/folder/off" || v.Continues != "sonnet/high/bypassPermissions/folder/off" {
-		t.Fatalf("the restored session: %+v, row %+v, a new one %q, Continue %q", v.Stopped, r, v.Choice, v.Continues)
+	if r := modeRow(app, k); v.Stopped == nil || !v.Stopped.Continue || !rowsOf(v)["mode"].Warn || len(v.Stopped.Notes) != 0 || r.Value != "Auto" || r.Warn ||
+		v.New == nil || v.New.Choice != "sonnet/high/auto/folder/off" || v.Continues != "sonnet/high/bypassPermissions/folder/off" {
+		t.Fatalf("the restored session: %+v, its row %+v, a new one's %+v, Continue %q", v.Stopped, rowsOf(v)["mode"], r, v.Continues)
 	}
 	// The thread's own choice, with none kept, is as the session ran but
 	// for the mode: the default one.
 	if got := app.follows.choiceOf(k); got != (claudesession.Options{Model: "sonnet", Effort: "high", Mode: "auto", Where: "folder", Chrome: "off"}) {
 		t.Errorf("the thread's choice %+v", got)
 	}
-	if got := followAct(t, app, pageURL, gui.ActionContinueSession, "c0", k, `"shown":"`+v.Choice+`"`); !strings.HasPrefix(got, "refused The session's options changed as you pressed Continue") || fakes.calls() != "permalink [] host []" {
+	if got := followAct(t, app, pageURL, gui.ActionContinueSession, "c0", k, `"shown":"`+v.New.Choice+`"`); !strings.HasPrefix(got, "refused The session's options changed as you pressed Continue") || fakes.calls() != "permalink [] host []" {
 		t.Errorf("a Continue naming the row's mode: %q, host %s", got, fakes.calls())
 	}
 	if got := followAct(t, app, pageURL, gui.ActionContinueSession, "c1", k); got != "done " {
@@ -354,8 +354,10 @@ func TestBypass_ChosenOnAStoppedSessionsRowIsHeldUntilItsContinueStarts(t *testi
 	if got := store.recs[k].Options.Mode; got != "plan" || len(options.writes()) != 0 {
 		t.Errorf("after the choice the stored record's mode %q, kept options %v", got, options.writes())
 	}
-	if r := modeRow(app, k); r.Value != "Bypass permissions" || !r.Warn || !app.follows.bypassChosen(k) {
-		t.Errorf("the row after the choice: %+v", r)
+	// It is that session's alone: its own row warns and its continue is
+	// armed, and the new session's panel is on the thread's mode, unarmed.
+	if r, next := rowsOf(panelOf(app, k))["mode"], modeRow(app, k); r.Value != "Bypass permissions" || !r.Warn || !app.follows.bypassForContinue(k) || app.follows.bypassChosen(k) || next.Value != "Plan" || next.Warn {
+		t.Errorf("the session's own row after the choice: %+v; a new session's: %+v; armed for its continue %v, for a new session %v", r, next, app.follows.bypassForContinue(k), app.follows.bypassChosen(k))
 	}
 	// Another slk on the same cache (or this one after a restart).
 	other, otherFakes, k2, otherURL, _ := recordApp(t, store)
@@ -381,8 +383,8 @@ func TestBypass_ChosenOnAStoppedSessionsRowIsHeldUntilItsContinueStarts(t *testi
 	if r := modeRow(app, k); !panelOf(app, k).Running || r.Value != "Bypass permissions" || !r.Warn {
 		t.Errorf("as it continues: %+v", r)
 	}
-	if got := store.recs[k].Options.Mode; got != "plan" || app.follows.bypassChosen(k) {
-		t.Errorf("before the host says it started: the stored record's mode %q, still chosen %v", got, app.follows.bypassChosen(k))
+	if got := store.recs[k].Options.Mode; got != "plan" || app.follows.bypassForContinue(k) {
+		t.Errorf("before the host says it started: the stored record's mode %q, still chosen %v", got, app.follows.bypassForContinue(k))
 	}
 	play(t, app, bypassRun(k, true))
 	waitPinnedWrites(app)
@@ -391,7 +393,7 @@ func TestBypass_ChosenOnAStoppedSessionsRowIsHeldUntilItsContinueStarts(t *testi
 	}
 	// The choice was for that run: once it stopped, the row is back on the
 	// thread's own mode, and a new session starts in that.
-	if r, v := modeRow(app, k), panelOf(app, k); r.Value != "Plan" || r.Warn || v.Stopped == nil || !v.Stopped.ContinueBypass {
+	if r, v := modeRow(app, k), panelOf(app, k); r.Value != "Plan" || r.Warn || v.Stopped == nil || !rowsOf(v)["mode"].Warn {
 		t.Errorf("the row after the continued one stopped: %+v, %+v", r, v.Stopped)
 	}
 	if got := followAct(t, app, pageURL, gui.ActionStartSession, "f1", k); got != "done " {
@@ -716,7 +718,7 @@ func TestBypass_AStartTheHostRefusedLeavesNoRecord(t *testing.T) {
 	if stored {
 		t.Errorf("a record was stored for a start the host refused: session %s, mode %q", r.SessionID, r.Options.Mode)
 	}
-	if v := panelOf(app, k); v.Stopped == nil || v.Stopped.Continue || v.Stopped.ContinueBypass {
+	if v := panelOf(app, k); v.Stopped == nil || v.Stopped.Continue || rowsOf(v)["mode"].Warn {
 		t.Errorf("the panel after the refusal: %+v; want stopped, with no Continue", v.Stopped)
 	}
 }

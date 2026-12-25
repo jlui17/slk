@@ -14,7 +14,10 @@ import (
 // it runs only when the reader chose it for that session, in the panel:
 //
 //   - The choice is held here, in this slk, until the start or the
-//     continue it was made for (follows.bypassNext). It is never written
+//     continue it was made for: one for the thread's next new session
+//     (follows.bypassNext), one for the continue of the session whose
+//     own row he chose it on (follows.bypassContinue). Chosen for one,
+//     it does not arm the other. It is never written
 //     to the thread's kept options nor to a stopped session's record, so
 //     no later session, no other slk and no restart runs with it.
 //   - It is withdrawn when the reader chooses another mode, when a
@@ -48,21 +51,42 @@ func withoutBypass(o, to claudesession.Options) claudesession.Options {
 // start or continue, here, since its last one.
 func (f *follows) bypassChosen(k pinned.Key) bool { return f.bypassNext[k] }
 
+// bypassForContinue says the reader chose Bypass permissions on the own
+// row of k's session, for its continue, here, since it last ran.
+func (f *follows) bypassForContinue(k pinned.Key) bool { return f.bypassContinue[k] }
+
 // bypassSpent ends the reader's choice of Bypass permissions for k: the
 // session it was made for started, another did, or the reader chose
 // another mode.
-func (f *follows) bypassSpent(k pinned.Key) { delete(f.bypassNext, k) }
+func (f *follows) bypassSpent(k pinned.Key) {
+	delete(f.bypassNext, k)
+	delete(f.bypassContinue, k)
+}
+
+// bypassUnchosen withdraws the one choice the reader replaced with
+// another mode: the session's own row's (own), or the new session's.
+func (f *follows) bypassUnchosen(k pinned.Key, own bool) {
+	if own {
+		delete(f.bypassContinue, k)
+	} else {
+		delete(f.bypassNext, k)
+	}
+}
 
 // chooseBypass is the reader's choice of Bypass permissions in the row of
 // thread k, with no session running: held for k's next start, or for the
 // Continue of its stopped session. Nothing is written: the thread's kept
 // options and the session's record stay as they are.
-func (a *App) chooseBypass(k pinned.Key) (tea.Cmd, pageOutcome) {
+func (a *App) chooseBypass(k pinned.Key, own bool) (tea.Cmd, pageOutcome) {
 	f := &a.follows
-	if f.bypassNext == nil {
-		f.bypassNext = map[pinned.Key]bool{}
+	held := &f.bypassNext
+	if own {
+		held = &f.bypassContinue
 	}
-	f.bypassNext[k] = true
+	if *held == nil {
+		*held = map[pinned.Key]bool{}
+	}
+	(*held)[k] = true
 	a.followChanged()
 	return nil, pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
 }
@@ -86,12 +110,13 @@ func (f *follows) bypassRefusal(k pinned.Key) string {
 // choose it for the session ([claude_code] or a kept row names it). The
 // start is refused then until the reader chooses a mode, and the page
 // sends no choice of an item marked chosen: so the one the refusal asks
-// for stays one a press can choose. A session that comes back, or one
-// slk has not heard about from the claude host yet, is as one that
-// runs: its row is its own, and Bypass permissions there is the mode it
-// started in, which the reader chose for it.
+// for stays one a press can choose. A session that comes back, one slk
+// has not heard about from the claude host yet, or a stopped one slk can
+// continue, is as one that runs: its row is its own, and Bypass
+// permissions there is the mode it started in, which the reader chose
+// for it.
 func (f *follows) bypassToChoose(k pinned.Key, v gui.SessionPanel) gui.SessionPanel {
-	if v.Running || v.ComesBack || v.Connecting || f.bypassChosen(k) {
+	if v.Running || v.ComesBack || v.Connecting || f.bypassChosen(k) || (v.Stopped != nil && v.Message == gui.SessionMessageResumes) {
 		return v
 	}
 	for i, r := range v.Options {

@@ -87,10 +87,31 @@ func optionsApp(t *testing.T) (*App, *followFakes, *fakeOptionsStore, pinned.Key
 	return app, fakes, store, k, pageURL
 }
 
-// setOption posts the reader's choice of option as the page does.
+// setOption posts the reader's choice of option as the page does from
+// the panel the thread shows: the session's own row where it has one,
+// else a new session's (gui.SessionPanel.For).
 func setOption(t *testing.T, app *App, pageURL, id string, k pinned.Key, option, value string) string {
 	t.Helper()
-	b, _ := json.Marshal(map[string]string{"option": option, "value": value})
+	return setOptionFor(t, app, pageURL, id, k, option, value, panelOf(app, k).For)
+}
+
+// setOptionNext posts it as made for the thread's next new session: in
+// the new session's panel where the thread's own row is a stopped
+// session's, else in the row the thread shows.
+func setOptionNext(t *testing.T, app *App, pageURL, id string, k pinned.Key, option, value string) string {
+	t.Helper()
+	v := panelOf(app, k)
+	if v.New != nil {
+		return setOptionFor(t, app, pageURL, id, k, option, value, gui.SessionForNew)
+	}
+	return setOptionFor(t, app, pageURL, id, k, option, value, v.For)
+}
+
+// setOptionFor posts it as made in the panel named panel: when a session
+// began, for its own row, or gui.SessionForNew.
+func setOptionFor(t *testing.T, app *App, pageURL, id string, k pinned.Key, option, value, panel string) string {
+	t.Helper()
+	b, _ := json.Marshal(map[string]string{"option": option, "value": value, "for": panel})
 	return followAct(t, app, pageURL, gui.ActionSetSessionOption, id, k, strings.Trim(string(b), "{}"))
 }
 
@@ -515,13 +536,15 @@ func TestSessionOptions_AFailedWriteRollsBack(t *testing.T) {
 	}
 }
 
-// rowOf is the session part's row for k, option by option.
+// rowOf is the row a new session of k starts with, option by option: the
+// part's own, or beside a stopped session slk can continue, whose row is
+// that session's, the row of the new session's panel.
 func rowOf(app *App, k pinned.Key) map[string]gui.SessionOptionRow {
-	out := map[string]gui.SessionOptionRow{}
-	for _, r := range prestartPanel(app, k).Options {
-		out[r.Option] = r
+	v := prestartPanel(app, k)
+	if v.New != nil {
+		v = *v.New
 	}
-	return out
+	return rowsOf(v) // threadpage_sessionstopped_fork_test.go
 }
 
 // The claude host says whether this Mac has Claude in Chrome (about):
@@ -588,8 +611,9 @@ func TestSessionOptions_ConfigChromeOffWins(t *testing.T) {
 // slk asks the host whether this Mac has Claude in Chrome as it connects,
 // not only when a panel with no session is shown. After a restart of slk
 // the options of a thread with a stopped session come from its record,
-// with no read of the page's: its row says Chrome On, as the session ran,
-// and a new session started beside it starts with Chrome.
+// with no read of the page's: its row says Chrome On, as the session ran
+// and as set, a new session's row says On, to choose, and a new session
+// started beside it starts with Chrome.
 func TestSessionOptions_ChromeIsKnownOnceTheHostWelcomes(t *testing.T) {
 	app, fakes, _, k, pageURL := restoredApp(t, pinned.StateFollowing, ranWith)
 	fakes.chrome = true
@@ -597,12 +621,11 @@ func TestSessionOptions_ChromeIsKnownOnceTheHostWelcomes(t *testing.T) {
 	if _, read := app.follows.choice[k]; !read {
 		t.Fatal("the thread's options did not come from its record, so the page would read them")
 	}
-	row := map[string]gui.SessionOptionRow{}
-	for _, r := range panelOf(app, k).Options {
-		row[r.Option] = r
+	if r := rowsOf(panelOf(app, k))["chrome"]; !r.Fixed || r.Value != "On" {
+		t.Errorf("the stopped session's Chrome row after the welcome: %+v", r)
 	}
-	if r := row["chrome"]; r.Fixed || r.Value != "On" {
-		t.Errorf("the Chrome row after the welcome: %+v", r)
+	if r := chromeRowOf(app, k); r.Fixed || r.Value != "On" {
+		t.Errorf("a new session's Chrome row after the welcome: %+v", r)
 	}
 	if got := followAct(t, app, pageURL, gui.ActionStartSession, "f1", k); got != "done " {
 		t.Fatalf("the new session: %q", got)

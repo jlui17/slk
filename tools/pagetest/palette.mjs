@@ -591,13 +591,16 @@ for (const chip of await js("[...document.querySelectorAll('#session .sp-opt')].
 l = await typed('follow');
 check('before a session starts s is one row there, Hide Claude Code, and "Follow this thread" is a row with no key',
   JSON.stringify(hidesBefore) === JSON.stringify(['Claude Code: Hide Claude Code']) && JSON.stringify(l.rows.map((r) => [r.k, ...r.keys])) === JSON.stringify([['Claude Code: Follow this thread']]), { hidesBefore, follow: l.rows });
+// The follow names the options' row, so the page takes it only once the
+// row has held still, as it does the button (session.js, start).
+const followRowStill = await until(() => js("[...document.querySelectorAll('#session .sp-opt')].every((o) => slk.keyStill(o, performance.now()))"), 4000);
 from = s.posts.length;
 await press('Enter');
 await until(() => s.posts.length > from);
 check('Enter on Follow this thread starts the follow as a click on its button does: slk gets one start-session for the open thread with no text of his, and the panel\'s head says Starting',
   await isClosed() && s.posts.slice(from).length === 1 && s.posts[from]?.type === 'start-session' && `${s.posts[from]?.channel}/${s.posts[from]?.thread}` === OPEN && !('text' in s.posts[from])
   && /Starting/.test(await js("document.querySelector('#session .sp-head')?.textContent || ''")),
-  { posts: s.posts.slice(from), toasts: await js("[...document.querySelectorAll('.toast')].map((t) => t.textContent)") });
+  { posts: s.posts.slice(from), followRowStill, toasts: await js("[...document.querySelectorAll('.toast')].map((t) => t.textContent)") });
 await stand('session');
 await openList();
 await press('Escape');

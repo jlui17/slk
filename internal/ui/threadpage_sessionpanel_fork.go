@@ -92,6 +92,7 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 	if t == nil {
 		return a.sessionPrestart(v) // threadpage_sessionoptions_fork.go
 	}
+	thread := v
 	v = sessionPanelOf(v, t, now)
 	canContinue := a.sessionConfigured() && a.follows.canContinue(k) // threadpage_sessionrecord_fork.go
 	if v.Stopped != nil {
@@ -106,7 +107,11 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 	}
 	v = sessionMessageOf(v, canContinue, a.sessionConfigured() && a.followPinned(k))
 	// What Continue, or his message, resumes it with: the page names it
-	// back as he presses.
+	// back as he presses. A stopped session slk can continue is the
+	// thread's session still, as one that comes back is: its row shows
+	// that, as it ran, and the new session he may start in its place has
+	// a panel of its own, the thread's as before a session.
+	shown := a.follows.shownChoice(k) // threadpage_sessionoptions_fork.go
 	if canContinue {
 		with, notes := a.follows.continueOptions(k)
 		v.Continues = with.String()
@@ -114,13 +119,24 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 		case v.Halted != nil:
 			v.Halted.Notes = notes
 		case v.Stopped != nil:
-			v.Stopped.Notes, v.Stopped.ContinueBypass = append(notes, a.follows.chromeNote(k, with)...), with.Mode == claudesession.ModeBypass // threadpage_sessionchrome_fork.go
+			v.Stopped.Notes, shown = notes, with
+			next := a.sessionPrestart(thread)
+			v.New = &next
 		}
 	}
-	v.HostNote = a.follows.hostNote(v.Running || v.ComesBack)                                                          // threadpage_sessionhost_fork.go
-	v.OptionsNote = a.follows.fastWentOff[k]                                                                           // threadpage_sessionfast_fork.go
-	v = sessionOptionsPanel(v, t, a.follows.shownChoice(k), a.follows.chrome, a.follows.chromeKnown, a.follows.models) // threadpage_sessionoptions_fork.go
-	return a.follows.bypassToChoose(k, v)                                                                              // threadpage_sessionbypass_fork.go
+	// A follow's start that waits for Slack's link: nothing continues the
+	// stopped session meanwhile, and the new session's panel, where he
+	// pressed Follow, stays in the part until the session is drawn, so the
+	// page keeps showing it (session.js, asNew).
+	if !canContinue && v.Stopped != nil && a.follows.starting[k] && a.sessionConfigured() && a.follows.continuable(k) {
+		next := a.sessionPrestart(thread)
+		v.New = &next
+	}
+	v.For = sessionRowFor(v, canContinue)
+	v.HostNote = a.follows.hostNote(v.Running || v.ComesBack)                                       // threadpage_sessionhost_fork.go
+	v.OptionsNote = a.follows.fastWentOff[k]                                                        // threadpage_sessionfast_fork.go
+	v = sessionOptionsPanel(v, t, shown, a.follows.chrome, a.follows.chromeKnown, a.follows.models) // threadpage_sessionoptions_fork.go
+	return a.follows.bypassToChoose(k, v)                                                           // threadpage_sessionbypass_fork.go
 }
 
 // sessionMessageOf says on v what his message does while no process
@@ -128,7 +144,9 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 // message"), and in the box: it resumes a session slk can continue
 // (canContinue), and starts a new one beside a stopped one slk cannot,
 // where slk can run a session on the thread (canStart). A session that
-// comes back keeps the box's words of a session that waits for him.
+// comes back keeps the box's words of a session that waits for him, and
+// so does a box whose message starts one: one sentence wherever it does,
+// before a session too (sessionPrestart).
 func sessionMessageOf(v gui.SessionPanel, canContinue, canStart bool) gui.SessionPanel {
 	switch {
 	case v.Running || v.Connecting:
@@ -138,9 +156,19 @@ func sessionMessageOf(v gui.SessionPanel, canContinue, canStart bool) gui.Sessio
 			v.Placeholder = "Write to continue this session"
 		}
 	case canStart:
-		v.Message, v.Placeholder = gui.SessionMessageStarts, "Write to start a new session"
+		v.Message, v.Placeholder = gui.SessionMessageStarts, sessionPlaceholder(pinned.StateFollowing)
 	}
 	return v
+}
+
+// sessionRowFor names whose options v's row holds, which a choice on it
+// names back (gui.SessionOption.For): the session's own, by its start,
+// where it runs or slk can run it again, else a new session's.
+func sessionRowFor(v gui.SessionPanel, canContinue bool) string {
+	if v.Running || v.Connecting || canContinue {
+		return v.Began
+	}
+	return gui.SessionForNew
 }
 
 // sessionPanelOf fills v with the transcript t at now.
@@ -150,7 +178,7 @@ func sessionPanelOf(v gui.SessionPanel, t *claudesession.Transcript, now time.Ti
 	v.Running = t.State != pinned.StateStopped
 	v.Folder = t.Folder
 	v.Started = pinned.SessionStarted(s, now)
-	v.Began = strconv.FormatInt(t.StartedAt.UnixMilli(), 10)
+	v.Began = strconv.FormatInt(t.StartedAt.Unix(), 10)
 	items := t.Items
 	if len(items) > sessionPanelItems {
 		v.Earlier = len(items) - sessionPanelItems
@@ -192,8 +220,11 @@ func sessionPanelOf(v gui.SessionPanel, t *claudesession.Transcript, now time.Ti
 	default:
 		v.Stopped = &gui.SessionStopped{Why: stoppedWhy(t.Exit), Failed: stoppedFailed(t.Exit)}
 		if t.Exit != nil {
-			v.Stopped.Stderr = t.Exit.Stderr
+			v.Stopped.Stderr, v.Stopped.ByReader = t.Exit.Stderr, t.Exit.ByStop
 		}
+	}
+	if v.Stopped != nil && v.Stopped.Failed {
+		v.Word = pinned.FailedWord()
 	}
 	return sessionWorkOf(v, t, now) // threadpage_sessionwork_fork.go
 }
@@ -250,6 +281,24 @@ func stoppedFailed(e *claudesession.Exit) bool {
 		return *e.Code != 0
 	}
 	return true
+}
+
+// sessionFailed says the stopped session of transcript t stopped by
+// failing: Claude Code no longer has it, or it ended as stoppedFailed
+// says. The panel's card and the thread header's chip read it.
+func sessionFailed(t *claudesession.Transcript) bool {
+	return t != nil && t.Exit != nil && (t.Exit.Gone || stoppedFailed(t.Exit))
+}
+
+// chipWordOf is the word of the thread header's chip for a session whose
+// word is w and transcript t: a session that stopped by failing has the
+// sign its panel's header has (pinned.FailedWord), and one he ended
+// keeps the grey square.
+func chipWordOf(w pinned.Word, t *claudesession.Transcript) pinned.Word {
+	if w.Kind == pinned.KindStopped && sessionFailed(t) {
+		return pinned.FailedWord()
+	}
+	return w
 }
 
 // exitedClean is slk's sentence for a Claude Code that exited with code 0.

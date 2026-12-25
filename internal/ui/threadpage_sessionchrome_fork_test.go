@@ -32,13 +32,20 @@ func stoppedApp(t *testing.T, ran claudesession.Options, kept *claudesession.Opt
 	return app, fakes, options, records, k, pageURL
 }
 
-func chromeRowOf(app *App, k pinned.Key) gui.SessionOptionRow {
-	for _, r := range panelOf(app, k).Options {
-		if r.Option == "chrome" {
-			return r
-		}
+// newChoiceOf is the options a new session of k starts with, as its
+// panel names them: the part's own row's, or beside a stopped session slk
+// can continue, the row's of the new session's panel.
+func newChoiceOf(app *App, k pinned.Key) string {
+	v := panelOf(app, k)
+	if v.New != nil {
+		return v.New.Choice
 	}
-	return gui.SessionOptionRow{}
+	return v.Choice
+}
+
+// chromeRowOf is the Chrome row a new session of k starts with.
+func chromeRowOf(app *App, k pinned.Key) gui.SessionOptionRow {
+	return rowOf(app, k)["chrome"] // threadpage_sessionoptions_fork_test.go
 }
 
 var ranWithoutChrome = claudesession.Options{Model: "sonnet", Effort: "high", Mode: "plan", Where: "folder", Chrome: "off"}
@@ -46,20 +53,20 @@ var ranWithoutChrome = claudesession.Options{Model: "sonnet", Effort: "high", Mo
 // A new session on a thread whose stopped session ran without Chrome
 // starts with Chrome on a Mac that has it, and so with a kept row that
 // says off beside that session; Continue resumes the session as it ran,
-// and the card says so while the two differ.
+// which that session's own row says.
 func TestSessionChrome_ANewSessionStartsWithChromeWhateverTheStoppedOneRanWith(t *testing.T) {
 	for name, kept := range map[string]*claudesession.Options{"no kept options": nil, "kept options that say off": &ranWithoutChrome} {
 		t.Run(name, func(t *testing.T) {
 			app, fakes, _, _, k, pageURL := stoppedApp(t, ranWithoutChrome, kept)
 			p := panelOf(app, k)
-			if p.Choice != "sonnet/high/plan/folder/on" || p.Continues != "sonnet/high/plan/folder/off" {
-				t.Fatalf("a new session starts with %q, Continue resumes with %q", p.Choice, p.Continues)
+			if got := newChoiceOf(app, k); got != "sonnet/high/plan/folder/on" || p.Continues != "sonnet/high/plan/folder/off" {
+				t.Fatalf("a new session starts with %q, Continue resumes with %q", got, p.Continues)
 			}
 			if r := chromeRowOf(app, k); r.Fixed || r.Value != "On" {
-				t.Errorf("the Chrome row: %+v", r)
+				t.Errorf("a new session's Chrome row: %+v", r)
 			}
-			if p.Stopped == nil || !slices.Contains(p.Stopped.Notes, "Continue resumes it without Chrome, as it ran.") {
-				t.Errorf("the card does not say what Continue resumes with: %+v", p.Stopped)
+			if r := rowsOf(p)["chrome"]; p.Stopped == nil || !r.Fixed || r.Value != "Off" {
+				t.Errorf("the stopped session's row does not say what Continue resumes with: %+v, %+v", p.Stopped, r)
 			}
 			if got := followAct(t, app, pageURL, gui.ActionStartSession, "f1", k); got != "done " {
 				t.Fatalf("the new session: %q", got)
@@ -87,14 +94,14 @@ func TestSessionChrome_ContinueResumesAsItRan(t *testing.T) {
 
 // His choice of Off in the row of a thread with a stopped session is for
 // the next new session alone: nothing is kept, the stopped session's
-// record and Continue stay as they were, the card says the two differ,
-// and the new session after that one starts with Chrome again.
+// record, its row and Continue stay as they were, and the new session
+// after that one starts with Chrome again.
 func TestSessionChrome_OffInTheRowIsForThatStartAlone(t *testing.T) {
 	app, fakes, options, records, k, pageURL := stoppedApp(t, ranWith, nil)
-	if p := panelOf(app, k); p.Choice != "sonnet/high/plan/folder/on" || len(p.Stopped.Notes) != 0 {
-		t.Fatalf("before his choice: %q, notes %v", p.Choice, p.Stopped.Notes)
+	if p := panelOf(app, k); newChoiceOf(app, k) != "sonnet/high/plan/folder/on" || len(p.Stopped.Notes) != 0 {
+		t.Fatalf("before his choice: %q, notes %v", newChoiceOf(app, k), p.Stopped.Notes)
 	}
-	if got := setOption(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
+	if got := setOptionNext(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
 		t.Fatalf("choosing Off: %q", got)
 	}
 	waitPinnedWrites(app)
@@ -105,11 +112,11 @@ func TestSessionChrome_OffInTheRowIsForThatStartAlone(t *testing.T) {
 		t.Errorf("the stopped session's record changed: %v", w)
 	}
 	p := panelOf(app, k)
-	if p.Choice != "sonnet/high/plan/folder/off" || p.Continues != "sonnet/high/plan/folder/on" {
-		t.Fatalf("after his choice a new session starts with %q, Continue resumes with %q", p.Choice, p.Continues)
+	if got := newChoiceOf(app, k); got != "sonnet/high/plan/folder/off" || p.Continues != "sonnet/high/plan/folder/on" {
+		t.Fatalf("after his choice a new session starts with %q, Continue resumes with %q", got, p.Continues)
 	}
-	if !slices.Contains(p.Stopped.Notes, "Continue resumes it with Chrome, as it ran.") {
-		t.Errorf("the card does not say what Continue resumes with: %v", p.Stopped.Notes)
+	if r := rowsOf(p)["chrome"]; !r.Fixed || r.Value != "On" {
+		t.Errorf("the stopped session's row does not say what Continue resumes with: %+v", r)
 	}
 	if got := followAct(t, app, pageURL, gui.ActionStartSession, "f1", k); got != "done " {
 		t.Fatalf("the new session: %q", got)
@@ -123,7 +130,7 @@ func TestSessionChrome_OffInTheRowIsForThatStartAlone(t *testing.T) {
 		{Key: key, N: 1, Started: &claudesession.Started{Folder: "/src/kiosk", Run: "r1", Options: map[string]string{"model": "sonnet", "effort": "high", "mode": "plan", "where": "folder", "chrome": "off"}}},
 		{Key: key, N: 2, Exit: &claudesession.Exit{ByStop: true, Reason: "stopped"}},
 	})
-	if got := panelOf(app, k).Choice; !strings.HasSuffix(got, "/on") {
+	if got := newChoiceOf(app, k); !strings.HasSuffix(got, "/on") {
 		t.Errorf("the session after that one would start with %q", got)
 	}
 }
@@ -136,7 +143,7 @@ func TestSessionChrome_ConfigOffWinsForANewSession(t *testing.T) {
 	c.Defaults.Chrome = "off"
 	app.SetSessionHost(fakeSessionHost{fakes}, c)
 	app.followChanged()
-	if got := panelOf(app, k).Choice; got != "sonnet/high/plan/folder/off" {
+	if got := newChoiceOf(app, k); got != "sonnet/high/plan/folder/off" {
 		t.Fatalf("with chrome = false a new session starts with %q", got)
 	}
 	if got := followAct(t, app, pageURL, gui.ActionStartSession, "f1", k); got != "done " {
@@ -187,7 +194,7 @@ func TestSessionChrome_ARefusedStartOrContinueKeepsHisChoice(t *testing.T) {
 	refused := errors.New("the claude host refused: 8 sessions run already; stop one first.")
 	t.Run("start", func(t *testing.T) {
 		app, fakes, _, _, k, pageURL := stoppedApp(t, ranWith, nil)
-		if got := setOption(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
+		if got := setOptionNext(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
 			t.Fatalf("choosing Off: %q", got)
 		}
 		fakes.fail["start"] = refused
@@ -198,7 +205,7 @@ func TestSessionChrome_ARefusedStartOrContinueKeepsHisChoice(t *testing.T) {
 		if r := chromeRowOf(app, k); r.Fixed || r.Value != "Off" {
 			t.Errorf("the Chrome row after the refused start: %+v", r)
 		}
-		if got := panelOf(app, k).Choice; got != "sonnet/high/plan/folder/off" {
+		if got := newChoiceOf(app, k); got != "sonnet/high/plan/folder/off" {
 			t.Errorf("after the refused start a new session starts with %q", got)
 		}
 		if got := followAct(t, app, pageURL, gui.ActionStartSession, "f2", k); got != "done " {
@@ -212,7 +219,7 @@ func TestSessionChrome_ARefusedStartOrContinueKeepsHisChoice(t *testing.T) {
 	// (startSession): refused, it spends nothing either.
 	t.Run("start with his first message", func(t *testing.T) {
 		app, fakes, _, _, k, pageURL := stoppedApp(t, ranWith, nil)
-		if got := setOption(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
+		if got := setOptionNext(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
 			t.Fatalf("choosing Off: %q", got)
 		}
 		fakes.fail["start"] = refused
@@ -235,15 +242,15 @@ func TestSessionChrome_ARefusedStartOrContinueKeepsHisChoice(t *testing.T) {
 	})
 	t.Run("continue", func(t *testing.T) {
 		app, fakes, _, _, k, pageURL := stoppedApp(t, ranWith, nil)
-		if got := setOption(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
+		if got := setOptionNext(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
 			t.Fatalf("choosing Off: %q", got)
 		}
 		fakes.fail["resume"] = refused
 		if got := followAct(t, app, pageURL, gui.ActionContinueSession, "k1", k); !strings.Contains(got, "8 sessions run already") {
 			t.Fatalf("the refused continue: %q", got)
 		}
-		if p := panelOf(app, k); p.Choice != "sonnet/high/plan/folder/off" || p.Continues != "sonnet/high/plan/folder/on" {
-			t.Errorf("after the refused continue a new session starts with %q, Continue resumes with %q", p.Choice, p.Continues)
+		if p := panelOf(app, k); newChoiceOf(app, k) != "sonnet/high/plan/folder/off" || p.Continues != "sonnet/high/plan/folder/on" {
+			t.Errorf("after the refused continue a new session starts with %q, Continue resumes with %q", newChoiceOf(app, k), p.Continues)
 		}
 	})
 }
@@ -252,7 +259,7 @@ func TestSessionChrome_ARefusedStartOrContinueKeepsHisChoice(t *testing.T) {
 // it was made beside the session that now runs again.
 func TestSessionChrome_AContinueSpendsHisChoice(t *testing.T) {
 	app, _, _, _, k, pageURL := stoppedApp(t, ranWith, nil)
-	if got := setOption(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
+	if got := setOptionNext(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
 		t.Fatalf("choosing Off: %q", got)
 	}
 	if got := followAct(t, app, pageURL, gui.ActionContinueSession, "k1", k); got != "done " {
@@ -272,7 +279,7 @@ func TestSessionChrome_HisChoiceForOneStartIsNotKeptWithAnotherOption(t *testing
 	for _, when := range []string{"while it runs", "after it stopped", "after slk restarted"} {
 		t.Run(when, func(t *testing.T) {
 			app, _, options, records, k, pageURL := stoppedApp(t, ranWith, nil)
-			if got := setOption(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
+			if got := setOptionNext(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
 				t.Fatalf("choosing Off: %q", got)
 			}
 			if got := followAct(t, app, pageURL, gui.ActionStartSession, "f1", k); got != "done " {
@@ -297,7 +304,7 @@ func TestSessionChrome_HisChoiceForOneStartIsNotKeptWithAnotherOption(t *testing
 				fakes.chrome = true
 				welcome(app)
 			}
-			if got := setOption(t, app, pageURL, "c2", k, "effort", "low"); got != "done " {
+			if got := setOptionNext(t, app, pageURL, "c2", k, "effort", "low"); got != "done " {
 				t.Fatalf("choosing an effort: %q", got)
 			}
 			waitPinnedWrites(app)
@@ -313,7 +320,7 @@ func TestSessionChrome_HisChoiceForOneStartIsNotKeptWithAnotherOption(t *testing
 // next new session, which was not made beside it.
 func TestSessionChrome_ASessionStartedElsewhereWithdrawsHisChoice(t *testing.T) {
 	app, _, _, _, k, pageURL := stoppedApp(t, ranWith, nil)
-	if got := setOption(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
+	if got := setOptionNext(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
 		t.Fatalf("choosing Off: %q", got)
 	}
 	key := sessionKey(k)
@@ -321,7 +328,7 @@ func TestSessionChrome_ASessionStartedElsewhereWithdrawsHisChoice(t *testing.T) 
 		{Key: key, N: 1, Started: &claudesession.Started{Folder: "/src/kiosk", Run: "r9", SessionID: claudesession.NewSessionID(), Options: map[string]string{"model": "sonnet", "effort": "high", "mode": "plan", "where": "folder", "chrome": "on"}}},
 		{Key: key, N: 2, Exit: &claudesession.Exit{ByStop: true, Reason: "stopped"}},
 	})
-	if got := panelOf(app, k).Choice; !strings.HasSuffix(got, "/on") {
+	if got := newChoiceOf(app, k); !strings.HasSuffix(got, "/on") {
 		t.Errorf("after the session started elsewhere a new session starts with %q (held %v)", got, app.follows.chromeNext)
 	}
 }
@@ -350,7 +357,7 @@ func unansweredApp(t *testing.T) (*App, *followFakes, pinned.Key, string) {
 func TestSessionChrome_AChoiceBeforeTheHostAnsweredIsRefusedAndAsksAgain(t *testing.T) {
 	app, fakes, k, pageURL := unansweredApp(t)
 	delete(fakes.fail, "about")
-	if got := setOption(t, app, pageURL, "c1", k, "chrome", "off"); got != "refused slk is still asking the claude host whether this Mac has Claude in Chrome, so nothing changed." {
+	if got := setOptionNext(t, app, pageURL, "c1", k, "chrome", "off"); got != "refused slk is still asking the claude host whether this Mac has Claude in Chrome, so nothing changed." {
 		t.Errorf("a choice before the host answered: %q", got)
 	}
 	if len(app.follows.chromeNext) != 0 {
@@ -382,7 +389,7 @@ func TestSessionChrome_TheRowOfASessionThatComesBackIsItsOwn(t *testing.T) {
 	if !app.follows.comesBack(k) {
 		t.Fatalf("the session does not come back: %+v", app.followTranscript(k))
 	}
-	if got := setOption(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
+	if got := setOptionNext(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
 		t.Fatalf("choosing Off: %q", got)
 	}
 	waitPinnedWrites(app)

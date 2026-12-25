@@ -15746,11 +15746,12 @@ reach hundreds of MB, and it would be a second parser on the Mac.
 
 **After a restart** a thread whose record this slk does not run shows
 as the record left it until the host's welcome, which takes up a
-session the host still runs. An ended one reads Stopped, and its card
-says why in the words it stopped with ("Stopped by you.", Claude Code's
-exit, the host's refusal). It offers Continue on any ended session with
-a record, while `[claude_code]` is set. One nobody ended is lost, and
-comes back (the next section).
+session the host still runs. An ended one reads Stopped, and says why
+in the words it stopped with: "Stopped by you." as its transcript's
+last line, Claude Code's exit or the host's refusal on a card ("A
+session he ended has no card", below). Any ended session with a record
+can be continued, while `[claude_code]` is set. One nobody ended is
+lost, and comes back (the next section).
 
 **Continue** (page action `continue-session`, the `Target` and, as
 for Start, `shown`, what the options' chips showed; the page's still gate
@@ -16520,7 +16521,7 @@ one list is as wide as its longest row. Where's menu and Chrome's have
 no heading over their list, since the chip right under the menu says
 the noun: without it the menu's top is clear of the card's buttons in a
 window of the usual height, where with it the menu's edge ran through
-"Start a new session". It keeps 8 px from the window's
+a button of the card. It keeps 8 px from the window's
 top and starts 4 px under the thread's header where the header is over
 it, and a menu taller than that room scrolls inside itself, with the
 keyboard's row kept in view (`reveal`). A list's heading stays in place
@@ -17108,11 +17109,12 @@ restart too. slk forgets the held choice once the host took a start or a
 continue of the thread's, when a session another slk started takes the
 thread, and when slk restarts; a start or a continue the host refused
 spends nothing, and the row still says what he chose. Continue resumes the
-session with the setting it ran with, and where that differs from the
-row its card says so: "Continue resumes it without Chrome, as it ran."
-The row of a session that comes back by itself is that session's own, as
-before, and a thread with no session yet starts with its kept choice, as
-before. Rejected: a kept "Chrome was his choice" mark beside the kept
+session with the setting it ran with, which its own row says, fixed as
+while it ran ("A session he ended has no card", below; while a stopped
+session's row was the next session's, its card said "Continue resumes
+it without Chrome, as it ran."). The row of a session that comes back
+by itself is that session's own, as before, and a thread with no
+session yet starts with its kept choice, as before. Rejected: a kept "Chrome was his choice" mark beside the kept
 options, a column and a migration for a choice he makes again with one
 key, and one that lets an Off outlive the start it was chosen for.
 
@@ -17204,16 +17206,14 @@ the box's foot row before a session, while one runs, and beside a
 stopped one slk cannot continue (the mode's chip in that row keeps its
 own triangle, the mode's shape, which is all a folded chip shows; before
 a session it was in the card beside Start, which is gone). A stopped
-session that ran in it and can be continued has the warning for what
-resumes it, on a line of its own, the card's first at every width and
-height (it came after why the session stopped in a tall window and
-before it in a short one), starting at the card's text edge:
-"Continued, it runs in Bypass permissions: Claude Code acts without
-asking." (`sessionWarningLineHTML`), two parts that never wrap inside,
-so the line breaks after the colon or not at all, and the first is short
-enough for the narrowest card (one that named the message and Continue
-ran past the card's edge at 1100 px and was cut); the same line carries
-the plain sentence when the reader chose the mode on that row. A
+session that ran in it and can be continued shows the mode in its own
+row, with the mark, and the warning where he acts: at the left of the
+box's foot row where he ended it (it has no card), beside Continue on
+the card of one that stopped by itself (`sessionStoppedHTML`, as on a
+halted session's card). While that row was the next session's, the card
+said what resumes it on a line of its own ("Continued, it runs in
+Bypass permissions: Claude Code acts without asking."); the row saying
+it took that line away ("A session he ended has no card", below). A
 session that comes back ("A session comes back when its thread is
 opened" above) is as one that runs: its chips are its own, so the
 warning is in the box's foot row there, and, when it waits Halted, with its triangle
@@ -17227,8 +17227,13 @@ holds all of it on screen at 960x520 and 760x600.
 (`internal/ui/threadpage_sessionbypass_fork.go`):
 
 - *Never where a new session's row starts.* The reader's choice of it
-  is held in memory in the slk that took it (`follows.bypassNext`),
-  until the start or the continue it was made for. It is never written
+  is held in memory in the slk that took it until the start or the
+  continue it was made for, apart for each: `follows.bypassNext` when
+  he chose it for a new session (in the new session's panel, or in the
+  row of a thread with no session to continue), `follows.bypassContinue`
+  when he chose it on a stopped session's own row, for that session's
+  continue. Chosen for one, it never arms the other ("A session he
+  ended has no card", below). It is never written
   to the thread's kept options (`keepChoice`), so the next session,
   another slk and a restart all start on the mode kept before it.
 - *Withdrawn when it no longer stands.* Another mode chosen withdraws
@@ -17273,19 +17278,20 @@ holds all of it on screen at 960x520 and 760x600.
   an `options` event another slk's set caused cannot carry it. A
   session that runs in it can be changed to another mode.
 - *A record holds it only once the session started in it.* Continue
-  resumes a session as it ran, and the card of a stopped session that
-  ran in it says so in its first line. Its row, headed "Next session",
-  serves "Start a new session", and a new session does not take the
-  mode from the record: the row shows the mode the thread would
-  otherwise have (`shownChoice`), and the new session starts in that,
-  with no refusal and no step in between. (A session that comes back
-  has no "Start a new session": its row is that session's, and shows
-  the mode it ran in, which his message, Continue and slk's own
-  continue resume it in.) The part names the two apart
-  (`data-choice` for a start, `data-continues` for Continue). Chosen on
-  the row of a stopped session, it is held as any choice of it is,
-  shown with the warning over both buttons, and used by the Continue or
-  the start the reader then presses; the record takes it when the host
+  resumes a session as it ran, and the row of a stopped session that
+  ran in it, which is that session's own, says so with the mark and the
+  warning. A new session in its place ("Start a new session" in the
+  list of actions: "A session he ended has no card", below) does not
+  take the mode from the record: its panel shows the mode the thread
+  would otherwise have (`shownChoice`), and the new session starts in
+  that, with no refusal and no step in between. The part names the two
+  apart (`data-choice` and `data-continues` of the stopped session's
+  panel are what Continue and his message resume with; `data-choice` of
+  the new session's, `[data-new]`, is what a start there names). Chosen on
+  the own row of a stopped session, it is held for that session's
+  continue alone, shown there with the warning, and used by the
+  Continue he then presses or his message that resumes it, never by a
+  new session's start; the record takes it when the host
   says that run started (`sessionStarted`). Until then another slk on
   the same cache, and this one after a restart, continue the session in
   the mode it ran in. A `started` event that names another session
@@ -17383,11 +17389,12 @@ opening the thread with its panel.
   were not JSON; "Working" with the arc while a turn runs. Over the box,
   the ask's card ("Waits for you", "May it run **Bash** `make
   build`?", Deny `n`, Allow `y`, and that Enter in the box denies in his
-  words) or the stopped card (why, in slk's words: "Stopped by you.",
-  "Claude Code exited with code 3.", "Claude Code was killed by signal
-  9.", or slk's own reason; claude's last stderr lines; Start a new
-  session: the card does not say its keys in a sentence, the buttons and
-  the key line do). Before a session there is no card, and no word about
+  words) or the card of a session that stopped by itself (why, in
+  slk's words: "Claude Code exited with code 3.", "Claude Code was
+  killed by signal 9.", or slk's own reason; claude's last stderr
+  lines; Continue where slk can continue it: the card does not say its
+  keys in a sentence, the button and the key line do). A session he
+  ended has no card ("A session he ended has no card", below). Before a session there is no card, and no word about
   a session: an empty transcript and the box, with "Follow this thread"
   over it where a follow can start ("A session starts on his first
   message", below). The foot names the folder, and when the session started
@@ -17588,12 +17595,12 @@ opening the thread with its panel.
   the path line, and the card's buttons with their warning (`fit` in
   `session.js`, run at each draw and when the column, the box or the
   row changes size). The card of a stopped session first gives up
-  claude's stderr, and its bold first words ("Stopped by you.", "Claude
-  Code exited with code 3.") move to the left of the buttons' row, cut
-  with an ellipsis where the row is too narrow, so a short card still
-  says which card it is. Its parts keep the order of the tall card (the
-  warning's line, why, a note, the buttons): fewer rows, never another
-  order. The box's field under such a card is not shown where the box
+  claude's stderr (a failure's card keeps it: it is the reason), and
+  its bold first words ("Claude Code exited with code 3.") move to the
+  left of the button's row, cut with an ellipsis where the row is too
+  narrow, so a short card still says which card it is. Its parts keep
+  the order of the tall card (why, a note, the warning and the button):
+  fewer rows, never another order. The box's field under such a card is not shown where the box
   takes nothing, nor the box's edge: it would say "The session stopped"
   under a card that says why. Where the box takes his message (it
   continues the session, or starts one) the field stays, since the box
@@ -19395,21 +19402,18 @@ message is sent.
 - **A stopped session takes his message too.** The part says what a
   message does (`data-message`, `sessionMessageOf` in
   `internal/ui/threadpage_sessionpanel_fork.go`):
-  - `resume`, where slk can continue the session (Continue is offered,
-    or it comes back): his message resumes it, as a session that comes
-    back already did (`send-to-session` with `shown` = `data-continues`,
-    `pageWakeSession`). The box says "Write to continue this session".
-    The card keeps why it stopped and has "Start a new session" beside
-    Continue: the one control that drops the conversation. It starts a
-    session with the box's words (`data-start="message"`); with an empty
-    box it starts nothing, puts the cursor in the box and says "Write
-    the new session's first message in the box, then start it." While
-    the cursor is in the box the key line says "Continue this session"
-    for Enter, so the two controls that take the same words say apart
-    what each does.
+  - `resume`, where slk can continue the session (it stopped and has a
+    record, or it comes back): his message resumes it, as a session
+    that comes back already did (`send-to-session` with `shown` =
+    `data-continues`, `pageWakeSession`). The box says "Write to
+    continue this session", and Enter's hint on the key line is "Send",
+    as for a session that runs. A new session in its place is a row of
+    the list of actions ("A session he ended has no card", below; the
+    card had "Start a new session" beside Continue, and Enter's hint
+    said "Continue this session" to tell the two apart).
   - `start`, where slk cannot continue it: his message starts a new
-    session. The box says "Write to start a new session" and the card
-    has no button but the follow.
+    session. The box says what it says before a session ("Tell it what
+    to do on this computer"), and the follow is over the box.
   A session slk halted has a box too ("Write what it should do, or
   press Continue"): it names no letter, since a letter typed with the
   cursor in the box is text.
@@ -19455,11 +19459,10 @@ message is sent.
   session's options changed as you sent that…"). The Bypass rules are unchanged: a new session takes the mode
   the row shows, never the stopped session's; a message that resumes a
   session that ran in Bypass permissions resumes it in that mode, as
-  Continue does, and the card's first line says so before he writes
-  ("Continued, it runs in Bypass permissions: Claude Code acts without
-  asking."). Before a session, and beside a stopped one
-  slk cannot continue, the Bypass warning is at the left of the box's
-  foot row, where he acts.
+  Continue does, and its own row says so before he writes, with the
+  warning ("A session he ended has no card", below). Before a session,
+  and beside a stopped one slk cannot continue, the Bypass warning is
+  at the left of the box's foot row, where he acts.
 - **A refused or failed start gives the words back** to the box, as a
   refused prompt does (`giveBack`): the outcome of `start-session` is
   tracked as a prompt's is, and the stopped transcript keeps his prompt
@@ -19472,15 +19475,17 @@ thread whose agent stopped says nothing (the server closes an idle
 session after two minutes with no banner) and the next message resumes
 it; only a failure shows a banner. Its ways to drop the conversation are
 out of the way ("/clear": "Your next message starts a fresh session").
-slk's stopped card says more than that where it must (why a session
-ended, the Bypass line) and keeps Continue, which sends
-`continue_message` to a turn that was cut, a thing a typed message does
-not do.
+slk says more than that where it must (why a session ended: one line
+where he ended it, a card where it stopped by itself) and keeps
+Continue, which sends `continue_message` to a turn that was cut, a
+thing a typed message does not do.
 
 Rejected: a letter for the follow (above); a "new session" switch on
-the box in place of the card's second button, T3 Code's `/clear` way,
-since the switch is one more state the box can be in with nothing on
-screen at the moment of Enter but a small word; Enter starting a
+the box, T3 Code's `/clear` way, since the switch is one more state
+the box can be in with nothing on screen at the moment of Enter but a
+small word (the row of the list of actions that took the place of the
+card's second button shows the whole panel as a new session's: "A
+session he ended has no card", below); Enter starting a
 follow from an empty box (the seam refuses an empty `text` for that
 reason); keeping `s` as "start" on a stopped panel.
 
@@ -19491,6 +19496,191 @@ the rows of the `session-options`, `session`, `session-comes-back` and
 `followpage` page checks under "Before a thread's first session" and
 the stopped and ended cards; the row that holds the fault this fixes
 is "s, then his letters, then Enter, and no other key".
+
+### A session he ended has no card
+
+A session the reader ended himself (End session, `X`) shows no card.
+Nothing waits for him: the transcript ends with one quiet line,
+"Stopped by you.", in the style of slk's own words in a transcript
+(`sessionEndedHTML` in `internal/gui/sessionpanel.go`, `.sp-ended`;
+`gui.SessionStopped.ByReader`, from the transcript's `Exit.ByStop`),
+with slk's notes on what continuing it changes as quiet lines under it.
+The line stands as far under a turn's "Worked" row as under a reply
+(`.sp-turnfold + .sp-ended`: the reply's own 10 px of margin, 16 px
+from letters to letters). The head's word is Stopped with the grey square. It follows T3 Code,
+where a thread whose agent stopped says nothing and the next message
+resumes it; only a failure shows a banner.
+
+**Where slk can continue it, the panel is still that session's.**
+
+- The box says "Write to continue this session" and his message
+  resumes it. `c` in the panel continues it with no button (`cont`,
+  `ended` in `session.js`): only his own key, only once the panel has
+  held still since slk last changed what the box does (`primarySlkAt`,
+  as `x` has it) and the row has held still. "Continue this session" is
+  a row of the list of actions too.
+- The row is the session's own: the options it ran with
+  (`follows.continueOptions`), with no "Next session". Where and Chrome
+  are fixed, "set at start", as while it ran, and a session that ran in
+  Bypass permissions shows that mode with its mark and the warning at
+  the left of the box's foot row. Before, the row was the next
+  session's, and the card said in notes and a warning line what
+  Continue would resume with; a session stopped in Bypass permissions
+  read "Bypass" on its card and "Auto" on its chip. The row saying it
+  took those away (`chromeNote`, `SessionStopped.ContinueBypass` and
+  `sessionWarningLineHTML` are gone). A choice on that row is that
+  session's alone ("The two panels hold two choices", below).
+- A continue shows as taken in the frame of the press, as a start shows
+  Starting: the head and the thread header's chip say "Continuing" in
+  Working's blue (`pinned.ContinuingWord()`, which the part holds in no
+  slot, `[data-continuing]`, and the thread-state part as a hidden
+  chip; `continuing` in `session.js`, `onItsWay` in `threadstate.js`),
+  the card of one that stopped by itself goes, and the box says "It is
+  continuing. Wait, then press Enter." It lasts from his `c`, or his
+  message that resumes the session, until slk draws the session again
+  after it took the continue, refuses it, or says nothing for 30 s
+  (`continueSent`). While it shows, a second `c` and a second message
+  send nothing and say so. Before, neither slk nor the page showed
+  anything between the press and the session's first event, and a
+  second `c` sent `continue-session` again.
+- The follow is not there. A follow starts a session, and beside a
+  session his message continues, starting one is the row below.
+
+**A new session in its place** is "Start a new session", a row of the
+list of actions with no key. The part carries the new session's panel
+beside the stopped one's, hidden (`gui.SessionPanel.New`,
+`sessionNewHTML`: `<div data-new hidden>` with `data-message="start"`,
+the choice a new session starts with (`shownChoice`), the placeholder,
+and the slots of the panel before a session, built by
+`sessionPrestart`). The row shows that panel in the stopped one's place
+(`newSession` in `session.js`; `asNew` holds the threads whose panel
+shows it, each with the `data-began` of the stopped session he asked
+beside, and `newPart`, `slot` and `partSays` read whichever panel
+shows): a transcript that holds the way back alone, a grey "New
+session" with no shape where a session's word stands
+(`sessionNewWordHTML`: what the panel is, which is no state of a
+session), the follow over the box, a new session's pickers (Where and
+Chrome open), and the cursor in the box. The thread header's chip
+still says Stopped: it says the thread's session, which is the stopped
+one until he sends. The box is the new session's own (`boxKey` ends in
+" new"): words he wrote for a new session are never in the stopped
+session's box, where Enter would send them to that session, and stand
+in the new session's box when he shows it again. Nothing is sent and nothing of the stopped
+session goes until his first message there, or the follow: each starts
+a session as before a thread's first (`start-session`, `shown` = that
+panel's `data-choice`). The ways back are the first line of that
+panel's transcript, a quiet button with a left chevron, "Back to the
+stopped session" (`sessionBackHTML`, `.sp-back`: the size and colour of
+"Stopped by you.", brighter under the pointer and with the cursor, no
+key cap; it stays while he has words in the box and goes when his first
+message is sent), Esc from the panel's keys ("Esc Back to the stopped
+session" on the key line, a hint that stays where the line has no room
+for all of them), hiding the panel and showing it again, and the row
+of the list of actions with the button's name, "Back to the stopped
+session". Leaving the thread forgets the view too:
+when he comes back the thread shows its stopped session (`draw` drops
+`asNew` for every thread but the one in the panel). When slk
+draws the thread's session in another state (it came back, a new one
+started), or draws another stopped session of the thread than the one
+he asked beside (`data-began` differs: one that started and stopped
+between two draws), the page forgets the view. `data-began` is the
+session's start in whole seconds, as the cache keeps it
+(`claudesessions_fork.go`), so it is the same before and after a
+restart of slk. The box is then the stopped session's, and the page's
+send guard keeps back the first send from it, once ("Not sent: this
+box now sends to …"): what the box writes to is the thread and which
+of the two panels shows (`boxTarget`), so words he was writing for a
+new session as slk drew under him are not sent as a continue. The
+session his own first message there started is no such change
+(`startedNew`). That session takes the new panel's box whole when slk
+draws it: the words kept under the new box's key become the thread's
+box's, so letters he typed between his Enter and the draw stay in the
+box, and a draft left in the stopped session's box is dropped with
+that session and never shows in the running one's box. "Follow this
+thread" pressed in the new session's panel waits for Slack's link
+before anything launches, and slk draws the thread again at once:
+nothing continues the stopped session meanwhile
+(`follows.canContinue`), and the part still holds the new session's
+panel beside it (`buildSessionPanel`, `follows.continuable`), so the
+page keeps the view, saying "Starting", until the session is drawn.
+
+**The two panels hold two choices.** A choice in the options row names
+the panel it was made in: the part says whose options each row holds
+(`data-for` on the root and on `[data-new]`: the session's start for a
+session's own row, `new` for a new session's; `sessionRowFor`), the
+page sends it back with the choice (`gui.SessionOption.For`), and slk
+refuses a name the thread's panel does not have
+(`pageSetSessionOption`), so a choice made as the panel changed lands
+nowhere. A choice on the stopped session's own row changes that
+session's record alone (`keepOwnRowOption`), which is what its
+continue runs with; a choice in the new session's panel is kept for
+the thread's next new session alone (`keepChoice`) and leaves the
+record as it is. A slk that starts reads a thread's choice from its
+kept options row, and from the session's record where the store keeps
+none, so the write of a choice on the session's own row first keeps
+the thread's choice as it stands when the thread has no kept row
+(`keepStanding`), and changes the record only once that is kept: what
+the new session's panel shows is the same after a restart of slk and
+in a second slk on the same cache. The read rule is unchanged, so a
+thread he never chose on still starts its next session as the last one
+ran. Not taken: a second column in the record for his own-row choices
+(two places to read at a continue), and reading no default from the
+record at all (a thread's next session would no longer start as the
+last one ran, which main does today). Bypass permissions is held apart
+for each
+(`follows.bypassContinue`, `follows.bypassNext`): chosen in one panel
+it never arms the other. Before, every choice went to both, so a model
+chosen for a new session changed what Continue ran with, and Bypass
+permissions chosen in either panel armed both.
+
+The view is the page's alone: no action, no state in slk, forgotten on
+a reload. Nothing is decided until his first message, and a state in
+Go would be one more thing to keep true across two slks on one cache.
+
+**A session that stopped by itself** (Claude Code exited, the host
+refused, a failure) keeps its card: why, claude's last stderr lines,
+slk's notes, and where slk can continue it, Continue alone (`c`), with
+the Bypass warning beside it as on a halted session's card
+(`.sp-press`). Its row is its own too, and "Start a new session" is in
+the list of actions. A failure (`SessionStopped.Failed`) has the amber
+triangle on its card's line, in the head and on the thread header's
+chip: the word of both is `pinned.FailedWord()` (Stopped, triangle,
+amber; `chipWordOf`), as the sidebar's Halted is, where a session he
+ended has the grey square.
+
+**The stopped panel's key line** keeps "Esc Back to the thread" where
+it has no room for all its hints (`stays`), as the new session's panel
+keeps its Esc: "o Open" and "j k Scroll" give way first. "j k Scroll"
+is offered only over a transcript that holds something besides the way
+back.
+
+**One sentence where a message starts a session**: "Tell it what to do
+on this computer" (`sessionPlaceholder(pinned.StateFollowing)`), before
+a session, beside a stopped one slk cannot continue ("Write to start a
+new session" before) and in the new session's panel. The follow sits
+over the box in each of those (`.sp-actions`), under a failure's card
+too, and nowhere else: a stopped session's card has no follow.
+
+Rejected: Esc in the empty box as the way back from the new session's
+panel, since Esc in a box stops writing everywhere and is the one key
+from that box to the panel's keys, where the new session's pickers are;
+keeping the next session's row beside a session his message continues,
+with lines for what differs (above); a "new session" state in slk, with
+an action to enter and leave it (above); "Start a new session" as a
+button, the one control that drops the conversation, beside the box
+that continues it.
+
+Tests: `internal/ui/threadpage_sessionstopped_fork_test.go`;
+`TestRenderSessionPanel_StoppedByHim`, `TestRenderSessionPanel_Stopped`,
+`TestRenderSessionPanel_StoppedThatContinues` and
+`TestSessionOptionsHTML_BypassPermissions` in `internal/gui`; the
+fixtures `ended`, `stopped`, `stopped-plain`, `bypass-stored`,
+`ended-chrome-differs`, `crashed`, `crashed-continues` and
+`crashed-bypass` (`TestSessionPageFixtures`), and their rows in the
+`session`, `session-options` and `session-comes-back` page checks;
+`TestSessionOption_TheTwoPanelsHoldTwoChoices` and
+`TestBypass_ChosenOnAStoppedSessionsRowIsHeldUntilItsContinueStarts`
+for the two choices.
 
 ## Sibling rules name the elements they follow
 

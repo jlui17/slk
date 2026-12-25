@@ -192,6 +192,11 @@ func followAct(t *testing.T, app *App, pageURL, typ, id string, k pinned.Key, ex
 		}
 		more = fmt.Sprintf(`,"shown":%q`, shown.String())
 	}
+	// A choice names the panel it was made in: the one the thread shows,
+	// when the test names none (setOption).
+	if typ == gui.ActionSetSessionOption && !strings.Contains(more, `"for":`) {
+		more += fmt.Sprintf(`,"for":%q`, panelOf(app, k).For)
+	}
 	postAction(t, app, pageURL, fmt.Sprintf(`{"type":%q,"id":%q,"team":%q,"channel":%q,"thread":%q,"message":""%s}`, typ, id, k.Team, k.Channel, k.Thread, more))
 	return pageOutcomeOf(t, pageURL, id)
 }

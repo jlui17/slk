@@ -1923,6 +1923,7 @@ var twoSlkWriters = map[string]string{
 	"waits":               "left out: writes the session tables",
 	"keepSession":         "left out: writes the session tables",
 	"keepRecordOption":    "left out: writes the session tables",
+	"keepOwnRowOption":    "left out: writes the session tables, and the thread's options row where it has none",
 	"sessionStarted":      "left out: writes the session tables",
 	"sessionsUnpinned":    "left out: writes the session tables",
 	"readSessionRecords":  "left out: reads the session tables",

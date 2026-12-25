@@ -1067,7 +1067,7 @@ const slk = {
     // thread shown, says so where it says every refusal (session.js).
     if (sendTypes.has(action.type) && field && retargeted.has(field)) {
       retargeted.delete(field);
-      const to = boxNow(field);
+      const to = writesToNamed.get(field)?.() || boxNow(field);
       return Promise.resolve({ status: 0, text: `Not sent: this box now ${{ reply: 'replies', send: 'sends' }[action.type] || 'writes'} to ${to}. ${act?.kind === 'key' ? `Press ${slk.enterKey.word()} again to send.` : 'Click Send again.'}` });
     }
     const { team, channel, thread, message, mentioned } = action;
@@ -2734,12 +2734,18 @@ const keptAim = (aim) => !aim?.el || !aim.el.isConnected || slk.identity(aim.el)
 //       writes to now (a box: its thread or conversation), so a field the
 //       page draws again is the same place, and one that writes elsewhere
 //       is not. sends: its send is one the send guard keeps back (the
-//       boxes, the Claude Code panel's box).
+//       boxes, the Claude Code panel's box). named: what the guard's
+//       refusal calls the place the field writes to now, where that is
+//       not another thread or conversation (the panel's box over a
+//       stopped session); when it gives nothing the place has the name
+//       the page gives it (boxNow).
 const writesTo = new WeakMap(); // field -> () => what it writes to now
 const sendFields = new Set(); // the fields whose send the one send guard keeps back
-slk.writesTo = (field, target, { sends = false } = {}) => {
+const writesToNamed = new WeakMap(); // field -> () => the refusal's name for it, or ''
+slk.writesTo = (field, target, { sends = false, named = null } = {}) => {
   writesTo.set(field, target);
   if (sends) sendFields.add(field);
+  if (named) writesToNamed.set(field, named);
 };
 let opening = false; // the key line says "Opening…": chosen has waited waitNamedAfter ms, or an act came while it waits
 const waitNamedAfter = 150; // ms: a wait for slk's answer shorter than this is not named

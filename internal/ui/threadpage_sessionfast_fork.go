@@ -29,13 +29,13 @@ func (f *follows) atOfferedSpeed(o claudesession.Options) claudesession.Options 
 
 // fastRefusal is why a choice of the speed is refused: a session runs
 // (it is set at start), or Claude Code lists no fast mode for the model.
-func (f *follows) fastRefusal(k pinned.Key, opt claudesession.Option, name string) string {
+func (f *follows) fastRefusal(k pinned.Key, opt claudesession.Option, name string, own bool) string {
 	switch {
 	case opt != claudesession.OptionFast:
 		return ""
 	case f.running(k):
 		return "Speed is set when a session starts: stop this one, choose, then start a new one."
-	case name == "on" && !f.models.OffersFast(f.shownChoice(k).Model):
+	case name == "on" && !f.models.OffersFast(f.rowChoice(k, own).Model):
 		return "Claude Code lists no fast mode for this model, so nothing changed."
 	}
 	return ""
@@ -43,23 +43,32 @@ func (f *follows) fastRefusal(k pinned.Key, opt claudesession.Option, name strin
 
 // fastOffWith turns k's fast mode off as the reader chooses a model
 // Claude Code lists without it (opt and name are that choice, not yet
-// kept), in the thread's choice and in a stopped session's record, and
-// notes the line the row then says. Nil when the choice leaves the
-// speed as it is.
-func (a *App) fastOffWith(k pinned.Key, opt claudesession.Option, name string) tea.Cmd {
+// kept), in the choice of the row he chose in (own: the session's
+// record, else the thread's kept options), and notes the line the row
+// then says. Nil when the choice leaves the speed as it is.
+func (a *App) fastOffWith(k pinned.Key, opt claudesession.Option, name string, own bool) tea.Cmd {
 	f := &a.follows
-	if opt != claudesession.OptionModel || f.shownChoice(k).Fast != "on" || f.models.OffersFast(name) {
+	if opt != claudesession.OptionModel || f.rowChoice(k, own).Fast != "on" || f.models.OffersFast(name) {
 		return nil
 	}
 	if f.fastWentOff == nil {
 		f.fastWentOff = map[pinned.Key]string{}
 	}
 	f.fastWentOff[k] = "Fast mode is off: " + f.models.Label(name) + " has none."
-	off := a.keepChoice("", k, claudesession.OptionFast, "off")
-	if f.canContinue(k) {
-		off = tea.Batch(off, a.keepRecordOption(k, claudesession.OptionFast, "off")) // threadpage_sessionrecord_fork.go
+	if own {
+		return a.keepOwnRowOption(k, claudesession.OptionFast, "off") // threadpage_sessionrecord_fork.go
 	}
-	return off
+	return a.keepChoice("", k, claudesession.OptionFast, "off")
+}
+
+// rowChoice is the options of the row the reader chose in: the session's
+// own (own: what its continue runs with), or a new session's.
+func (f *follows) rowChoice(k pinned.Key, own bool) claudesession.Options {
+	if own {
+		c, _ := f.continueOptions(k) // threadpage_sessionrecord_fork.go
+		return c
+	}
+	return f.shownChoice(k)
 }
 
 // fastRow is the speed's row, which is in the model's button and menu;

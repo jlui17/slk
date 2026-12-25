@@ -524,14 +524,15 @@ await show('resume-refused');
 await intoPanel();
 d = await drawn();
 // A continue Claude Code refused is a failure, no stop of his: the card's
-// line has the amber triangle (.sp-stopfailed).
-check('resume refused: Stopped with Claude Code\'s reason and the follow alone, under the transcript it had; its box takes his message, which starts a new session',
-  d.word?.text === 'Stopped' && JSON.stringify(d.cards) === JSON.stringify(['sp-stopped sp-stopfailed'])
+// line has the amber triangle (.sp-stopfailed), and so has the word in
+// the panel's head.
+check('resume refused: Stopped, with the amber triangle, Claude Code\'s reason on its card and the follow alone under it, over the box, under the transcript it had; its box takes his message, which starts a new session, in the words it has before one',
+  d.word?.text === 'Stopped' && d.word.triangle && d.word.tone === 'amber' && JSON.stringify(d.cards) === JSON.stringify(['sp-stopped sp-stopfailed'])
   && d.card === 'Claude Code no longer has this session, so it cannot continue. Its file is gone, perhaps past its 30 days. Follow this thread'
-  && d.talk.includes('Done. You asked:') && !d.disabled && d.placeholder === 'Write to start a new session' && d.opts.includes('Next session'), d);
+  && d.talk.includes('Done. You asked:') && !d.disabled && d.placeholder === 'Tell it what to do on this computer' && d.opts.includes('Next session'), d);
 {
   const c = await cardShape();
-  check('resume refused: the reason is a second line under the bold sentence, whose shape is the amber triangle', JSON.stringify(c.rows) === JSON.stringify(['sp-why', 'sp-cnote', 'sp-acts']) && c.shape === 'amber' && c.triangle, c);
+  check('resume refused: the reason is a second line under the bold sentence, whose shape is the amber triangle, and the card has no button', JSON.stringify(c.rows) === JSON.stringify(['sp-why', 'sp-cnote']) && c.shape === 'amber' && c.triangle, c);
 }
 await page.shot('comes-back-resume-refused.png');
 from = s.posts.length;
@@ -539,22 +540,28 @@ await page.key('c');
 await sleep(250);
 check('resume refused: c continues nothing', !posts(from).length && !d.hints.some((h) => /^c /.test(h)), { sent: posts(from), hints: d.hints });
 
+// One that stopped by itself and slk can continue: its card has Continue
+// where the Halted card has it.
+await show('crashed-continues');
+await intoPanel();
+{
+  const c = await cardShape();
+  check('crashed, and slk can continue it: the Halted card\'s Continue sits where this card\'s does (the last row, the same distance from the card\'s right and bottom edges)',
+    JSON.stringify(c.rows) === JSON.stringify(['sp-why', 'sp-stderr', 'sp-acts']) && c.right === haltedShape.right && c.under === haltedShape.under && c.right !== null, { stopped: c, halted: haltedShape });
+}
+
 await show('ended');
 await intoPanel();
 d = await drawn();
-check('ended by him: Stopped with "Stopped by you.", the follow, Start a new session and Continue; its box takes his message, which continues it, and nothing says slk lost it',
-  d.word?.text === 'Stopped' && JSON.stringify(d.cards) === JSON.stringify(['sp-stopped']) && d.card === 'Stopped by you. Follow this thread Start a new session Continue c' && !d.disabled && d.placeholder === 'Write to continue this session' && !d.talk.includes('slk lost') && d.row && !d.row.chip, d);
-{
-  const c = await cardShape();
-  check('ended by him: the Halted card\'s Continue sits where this card\'s does (the last row, the same distance from the card\'s right and bottom edges)',
-    JSON.stringify(c.rows) === JSON.stringify(['sp-why', 'sp-acts']) && c.right === haltedShape.right && c.under === haltedShape.under && c.right !== null, { stopped: c, halted: haltedShape });
-}
+check('ended by him: Stopped, with the grey square, and no card: the transcript\'s last line reads "Stopped by you."; the options are the session\'s own (no "Next session"); its box takes his message, which continues it, and nothing says slk lost it',
+  d.word?.text === 'Stopped' && !d.word.triangle && d.word.tone === 'grey' && !d.cards.length && d.card === '' && d.talk.endsWith('Stopped by you.') && !d.opts.includes('Next session')
+  && !d.disabled && d.placeholder === 'Write to continue this session' && !d.talk.includes('slk lost') && d.row && !d.row.chip, d);
 await page.shot('comes-back-ended.png');
 from = s.posts.length;
 await write('pick it up again');
 await page.key('Enter');
 await sleep(250);
 sent = posts(from);
-check('ended by him: Enter sends his message with the row the card continues with, which continues the session', sent.length === 1 && sent[0].type === 'send-to-session' && sent[0].text === 'pick it up again' && sent[0].shown === 'opus/high/auto/folder/on', sent);
+check('ended by him: Enter sends his message with the row it showed, which continues the session', sent.length === 1 && sent[0].type === 'send-to-session' && sent[0].text === 'pick it up again' && sent[0].shown === 'opus/high/auto/folder/on', sent);
 
 done();

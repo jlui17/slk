@@ -112,9 +112,11 @@ type follows struct {
 	// began before one does not overwrite it (rereadChoices).
 	changes map[pinned.Key]uint64
 	// bypassNext marks each thread the reader chose Bypass permissions
-	// for, for its next session: held here alone, never kept
+	// for, for its next new session, and bypassContinue each whose
+	// session he chose it for, on that session's own row, for its
+	// continue: two choices, held here alone, never kept
 	// (threadpage_sessionbypass_fork.go).
-	bypassNext map[pinned.Key]bool
+	bypassNext, bypassContinue map[pinned.Key]bool
 	// Each thread's latest session as slk keeps it in the cache
 	// (threadpage_sessionrecord_fork.go).
 	sessionRecords

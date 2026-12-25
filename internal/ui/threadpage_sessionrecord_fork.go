@@ -252,6 +252,48 @@ func (a *App) keepRecordOption(k pinned.Key, opt claudesession.Option, name stri
 	})
 }
 
+// keepOwnRowOption is keepRecordOption for a choice he made on a stopped
+// session's own row. The thread's choice, a new session's, must not move
+// with it, in this slk, after a restart or in a second slk. Where the
+// store keeps no options row for the thread, a slk that starts reads the
+// record's options as the thread's choice (readSessionRecords), so the
+// write first keeps the thread's choice as it stands (keepStanding), and
+// changes the record only once that is kept.
+func (a *App) keepOwnRowOption(k pinned.Key, opt claudesession.Option, name string) tea.Cmd {
+	f := &a.follows
+	r, ok := f.records[k]
+	if !ok || r.Options.Get(opt) == name {
+		return nil
+	}
+	r.Options = r.Options.With(opt, name)
+	f.records[k] = r
+	// The choice as shownChoice reads it. Bypass permissions is never
+	// kept (withoutBypass, threadpage_sessionbypass_fork.go).
+	choices, stands := f.store, withoutBypass(f.choiceOf(k), f.defaultChoice())
+	if stands.Fast == "" {
+		stands.Fast = f.defaultChoice().Fast
+	}
+	chrome := f.keptChrome(k, opt, stands) // threadpage_sessionchrome_fork.go
+	return a.sessionWrite(func(s SessionRecordStore) error {
+		if err := keepStanding(choices, k, stands, chrome); err != nil {
+			return err
+		}
+		return s.SaveSessionRecordOption(r.Team, r.Channel, r.Thread, r.SessionID, opt, name)
+	})
+}
+
+// keepStanding writes thread k's choice o as its kept options row when
+// the store has none for it; a kept row is left as it is.
+func keepStanding(store SessionOptionsStore, k pinned.Key, o claudesession.Options, chrome string) error {
+	if store == nil {
+		return nil
+	}
+	if _, _, _, _, _, _, ok, err := store.SessionOptions(k.Team, k.Channel, k.Thread); err != nil || ok {
+		return err
+	}
+	return store.SaveSessionOption(k.Team, k.Channel, k.Thread, string(claudesession.OptionModel), o.Model, o.Effort, o.Mode, o.Where, chrome, o.Fast)
+}
+
 // readSessionRecords reads the active workspace's records off the update
 // loop, after the writes slk queued before it: at the pins' load and at
 // every move of their version. It deletes first the records nothing shows
@@ -410,11 +452,17 @@ func (a *App) sessionRecordsRead(m sessionRecordsMsg) tea.Cmd {
 
 // canContinue says no process runs k's session and slk can resume it:
 // it started, with an id slk made, and nothing launches for it now.
-func (f *follows) canContinue(k pinned.Key) bool {
+func (f *follows) canContinue(k pinned.Key) bool { return f.continuable(k) && !f.starting[k] }
+
+// continuable is canContinue but for a follow's start that waits for
+// Slack's link (starting): the stopped session is as it was until that
+// start launches, and the new session's panel stays beside it
+// (buildSessionPanel).
+func (f *follows) continuable(k pinned.Key) bool {
 	t, r := f.byKey[k], f.records[k]
 	_, launching := f.launching[k]
 	gone := t != nil && t.Exit != nil && t.Exit.Gone
-	return t != nil && t.State == pinned.StateStopped && !gone && claudesession.ValidSessionID(r.SessionID) && !launching && !f.starting[k]
+	return t != nil && t.State == pinned.StateStopped && !gone && claudesession.ValidSessionID(r.SessionID) && !launching
 }
 
 // continueOptions is what the reader's Continue on k's stopped session,
@@ -426,7 +474,7 @@ func (f *follows) canContinue(k pinned.Key) bool {
 // session's Chrome (shownChoice): the card says where Continue differs.
 func (f *follows) continueOptions(k pinned.Key) (claudesession.Options, []string) {
 	opts, notes := f.recordOptions(k)
-	if f.bypassChosen(k) {
+	if f.bypassForContinue(k) {
 		opts.Mode = claudesession.ModeBypass
 	}
 	return opts, notes

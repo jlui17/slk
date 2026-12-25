@@ -565,6 +565,24 @@ async function sessionStates(v, label) {
     got = await keyIn('session', sendKey);
     check(name(`beside a stopped session slk can continue, ${keyName} continues it with the box's words, once (one send-to-session, which names what it continues with)`),
       got.posts.length === 1 && got.posts[0].type === 'send-to-session' && got.posts[0].text === 'Carry on from there' && got.posts[0].shown === 'opus/high/auto/folder/on' && got.value === '', got);
+
+    // That continue is on its way: slk has his message and has not drawn
+    // the session again. As while a start is on its way, the box says so
+    // and names the key that will send, the key line names no key that
+    // sends, and that key sends nothing: his next words stay in the box.
+    const contSays = await js(`${AREA.session}.title`);
+    const contLine = await keyline();
+    await page.type('And then this');
+    const contPlain = sends ? null : await keyIn('session', {});
+    await js('slk.untoast()');
+    const contSecond = await keyIn('session', sendKey);
+    const contSaid = await js("[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.title)");
+    check(name(`while a continue is on its way the box says "It is continuing. Wait, then press ${word}." and the key line names no key that sends (${LINE[v]} first)`),
+      contSays === `It is continuing. Wait, then press ${word}.` && contLine[0] === LINE[v] && !contLine.some((h) => /Send|Queue/.test(h)), { contSays, contLine });
+    if (!sends) check(name('while a continue is on its way, Enter starts a new line in the box and sends nothing'), !contPlain.posts.length && contPlain.value === 'And then this\n', contPlain);
+    check(name(`while a continue is on its way, ${keyName} sends nothing, his words stay in the box, and the page says "Claude Code is continuing. Wait for it, then press ${word} again."`),
+      !contSecond.posts.length && contSecond.value === (sends ? 'And then this' : 'And then this\n') && q(contSaid) === q([`Claude Code is continuing. Wait for it, then press ${word} again.`]), { contSecond, contSaid });
+    await js(`(() => { const f = ${AREA.session}; f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); return true; })()`);
   } catch (e) {
     check(name('the panel\'s box, by the session\'s state'), false, `ERROR ${e.message}`);
     if (held) release('done');

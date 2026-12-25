@@ -108,7 +108,7 @@
         caps(controls);
       }
       placeControls(controls, inner);
-      if (controls) starting();
+      if (controls) onItsWay();
       if (!drawn()) return;
       if (!k) {
         const none = slot('none');
@@ -133,17 +133,22 @@
     },
   };
   slk.marks.push(mark);
-  // starting shows the header's Claude Code control as the chip of a
+  // onItsWay shows the header's Claude Code control as the chip of a
   // start on its way ("Claude Code | Starting", which slk's part holds
   // hidden beside the control: threadstate.go, followStartingHTML) while
   // the page has a start of his on its way for the open thread
   // (session.js, which calls this as that changes), and as slk drew it
   // otherwise.
-  function starting() {
+  // The chip of a continue on its way ("Claude Code | Continuing",
+  // followContinuingHTML) stands the same way beside a stopped session's
+  // chip while the page has a continue of his on its way.
+  function onItsWay() {
     const chip = document.querySelector('#head .ts-controls [data-starting]');
     if (!chip) return;
-    const on = !!slk.session?.starting(chip.closest('.ts-controls').dataset.for);
-    for (const el of chip.parentElement.children) el.hidden = (el === chip) !== on;
+    const k = chip.closest('.ts-controls').dataset.for;
+    const way = slk.session?.starting(k) ? 'starting' : slk.session?.continuing(k) ? 'continuing' : '';
+    const shown = (way && chip.parentElement.querySelector(`[data-${way}]`)) || chip.parentElement.firstElementChild;
+    for (const el of chip.parentElement.children) el.hidden = el !== shown;
   }
   // working says slk words the open thread as Working (themes.js).
   // newAt is the id of the open thread's first reply under the New line,
@@ -151,7 +156,7 @@
   slk.threadState = {
     working: () => drawn() && root.querySelector('[data-slot="sentence"]')?.dataset.kind === 'working',
     newAt: () => (drawn() && root.dataset.new ? `m-${root.dataset.new}` : ''),
-    starting,
+    onItsWay,
   };
 
   // newLine draws the New line above the first reply slk's pane draws

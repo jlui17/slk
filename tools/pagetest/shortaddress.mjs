@@ -110,8 +110,8 @@ if (look === 't3') {
   const n = s.posts.length;
   await page.key('Enter');
   check('Enter in the panel\'s box at / sends the session its prompt', await until(async () => s.posts.slice(n).some((p) => p.type === 'send-to-session' && p.text === 'look at the logs'), 2000), s.posts.slice(n));
-  // A session slk quit under, with Continue, at /.
-  parts.session = () => read('session', 'ended', 'session.html');
+  // A session that stopped by itself, with Continue on its card, at /.
+  parts.session = () => read('session', 'crashed-continues', 'session.html');
   s.push('session');
   check('the stopped card with Continue shows at /', await until(() => js(`!!document.querySelector('#session [data-action="continue-session"]')`)));
   await page.endHold(); // the card changed under his place in the panel

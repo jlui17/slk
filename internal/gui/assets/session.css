@@ -120,6 +120,18 @@
    shown."): the line's quiet words with no rule, which is the mark of a
    line of work. */
 [data-look="t3"] #session .sp-info { margin: 0 auto; font: 400 12px/18px var(--label-face); color: var(--ink-muted); }
+/* "Stopped by you." stands as far under a line of work as under a
+   reply, whose own margin is the 10 px: 16 px from letters to letters. */
+[data-look="t3"] #session .sp-turnfold + .sp-ended { margin-top: 10px; }
+/* The way back from a new session's panel, the first line of its empty
+   transcript (sessionBackHTML): slk's quiet line as a button, brighter
+   under the pointer and the keyboard, with no key cap. */
+[data-look="t3"] #session .sp-back {
+  display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; border-radius: 3px;
+  background: none; font: inherit; color: inherit; cursor: pointer;
+}
+[data-look="t3"] #session .sp-back:hover, [data-look="t3"] #session .sp-back:focus-visible { color: var(--ink-bold); }
+[data-look="t3"] #session .sp-back:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 /* A line of work is the fold of its stretch's work
    (internal/gui/sessionturns.go): the line's words, the chevron every
    line that opens has after its words, then the rule. The chevron shows
@@ -386,26 +398,20 @@
 [data-look="t3"] #session.sp-connecting .sp-opt:hover, [data-look="t3"] #session.sp-connecting .sp-opt:active { background: none; border-color: transparent; }
 /* Bypass permissions, amber with the warning triangle as an ask's label
    is. The triangle is on the mode's chip before the value (.sp-mark) and
-   on the mode's row of its menu. What it means is said once: in the card
-   beside Start, on the line above it when the card is too narrow for
-   both; on a stopped session's card in a line of its own, the card's
-   first at every width and height (.sp-warnline), its triangle over the
-   next line's square and its words at that line's text edge, each
-   sentence whole, so it breaks only between them; while the session
-   runs, at the left of the box's foot row (.sp-says), its triangle
-   before the words there too: the mode's chip keeps its own, which is
-   all a folded chip shows. */
+   on the mode's row of its menu. What it means is said once: in a card
+   beside Continue (.sp-press), on the line above it when the card is
+   too narrow for both; with no Continue on a card (a session that runs,
+   one he ended, none yet), at the left of the box's foot row
+   (.sp-says), its triangle before the words there too: the mode's chip
+   keeps its own, which is all a folded chip shows. */
 [data-look="t3"] #session .sp-mark { display: inline-flex; flex: none; color: var(--pn-amber); }
 [data-look="t3"] #session .sp-warn { display: inline-flex; align-items: center; gap: 4px; font: 600 12px/18px var(--label-face); color: var(--pn-amber); white-space: nowrap; }
 [data-look="t3"] #session .sp-press { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; column-gap: 8px; }
 [data-look="t3"] #session .sp-press > .sp-warn { margin: 10px 4px 0 0; }
-[data-look="t3"] #session .sp-warnline { display: flex; align-items: baseline; gap: 7px; margin: 0 0 6px; white-space: normal; }
-[data-look="t3"] #session .sp-warnline svg.i { position: relative; top: 2px; }
-[data-look="t3"] #session .sp-warnline > span > span { white-space: nowrap; }
 /* A window too short for the whole card (session.js, fit): the card is
-   one row, its first line (why it stopped) at the left of its buttons,
-   under the warning's line; claude's stderr goes, and a note has a line
-   of its own between the two. Its parts keep the order they have in a
+   one row, its first line (why it stopped) at the left of its buttons
+   (and of the warning beside them); claude's stderr goes, and a note
+   has a line of its own between the two. Its parts keep the order they have in a
    tall window: fewer rows, never another order. The first line is whole
    wherever the card is wide enough for it: where it does not fit beside
    the buttons it has a line of its own over them, and is cut with an
@@ -424,8 +430,8 @@
 [data-look="t3"] #session .sp-short > .sp-why { flex: 1 1 auto; min-width: 0; margin: 0; }
 [data-look="t3"] #session .sp-short > .sp-why > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-look="t3"] #session .sp-short > .sp-cnote { flex: 1 1 100%; margin-top: 0; }
-[data-look="t3"] #session .sp-short > .sp-warnline { flex: 1 1 100%; margin: 0; }
-[data-look="t3"] #session .sp-short > .sp-acts { flex: none; max-width: 100%; margin-left: auto; margin-top: 0; }
+[data-look="t3"] #session .sp-short > .sp-acts, [data-look="t3"] #session .sp-short > .sp-press { flex: none; max-width: 100%; margin-left: auto; margin-top: 0; }
+[data-look="t3"] #session .sp-short > .sp-press > .sp-acts, [data-look="t3"] #session .sp-short > .sp-press > .sp-warn { margin-top: 0; }
 [data-look="t3"] #session .sp-cardslot:has(> .sp-short) + .sp-boxrow:has(.sp-field:disabled) > :not(.sp-boxfoot) { display: none; } /* the field, in its rich view's wrap or not */
 [data-look="t3"] #session .sp-cardslot:has(> .sp-short) + .sp-boxrow:has(.sp-field:disabled) { padding: 0 0 0 12px; border-color: transparent; background: none; }
 [data-look="t3"] #session.sp-tight .sp-scroll { visibility: hidden; }

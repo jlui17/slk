@@ -3,7 +3,8 @@
 // T3 Code's composer has its own: in the box's foot row a chip for the
 // model with its effort and one for the permission mode, each its value
 // alone (its noun and its key are in its title and its aria-label), with
-// "Next session" at the row's left once the session stopped; under the
+// "Next session" at the row's left beside a stopped session slk cannot
+// continue (the row of one it can is the session's own); under the
 // box the folder, then where it runs and Chrome, in plain words while a
 // session runs ("set at start" said once, after Where). The model's
 // picker lists the models and the efforts side by side, as T3 Code's
@@ -23,8 +24,9 @@
 // mode, offered while no session runs, with the warning triangle
 // wherever it is named: chosen, the panel says what it means once, where
 // the reader acts, and a start names it; a stopped session that ran in
-// it shows the thread's own mode, and its card says Continue resumes it
-// so. The box, the foot and the card's buttons stay on screen in a short
+// it, which his message continues, shows it in its own row, and the new
+// session he may start in its place (a row of the list of actions) shows
+// the thread's own mode. The box, the foot and the card's buttons stay on screen in a short
 // window; one left edge in the box and under it; a menu is a popover
 // 6 px over its chip, inside the panel, whole between the thread's
 // header and its chip or scrolling inside itself; a hint on the key line
@@ -80,7 +82,7 @@ const s = await stub({
     if (b.type === 'start-session' && state.refuseStart) {
       state.outcomes.push([b.id, 'refused', state.refuseStart]);
       s.push('outcomes');
-    } else if (b.type === 'start-session') state.started.push(b.id);
+    } else if (b.type === 'start-session' || b.type === 'continue-session' || (b.type === 'send-to-session' && 'shown' in b)) state.started.push(b.id); // a continue, and a message that resumes, start the session again
   },
 });
 
@@ -92,9 +94,10 @@ const until = async (fn, ms = 3000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await fn()) return true;
   return false;
 };
-// took is slk saying it took each start the page sent: the page holds a
-// start as on its way (the panel says Starting) until slk says that and
-// draws again, as the draw of the session it started does.
+// took is slk saying it took each start and each continue the page sent:
+// the page holds one as on its way (the panel says Starting, or
+// Continuing) until slk says that and draws again, as the draw of the
+// session it started does.
 const took = () => {
   for (const id of state.started.splice(0)) state.outcomes.push([id, 'done', '']);
 };
@@ -112,6 +115,10 @@ const intoPanel = async () => {
   await page.key('l');
 };
 const posts = (from) => s.posts.slice(from).filter((p) => /session/.test(p.type));
+// nowFor is whose options the row of the part slk serves now holds, as
+// the part says it (data-for: a session's start, or "new"): a choice on
+// that row names it back, and slk keeps the choice for that panel alone.
+const nowFor = () => /^<div class="sp"[^>]* data-for="([^"]*)"/.exec(parts.session())?.[1];
 const targetAnd = (p, ...fields) => JSON.stringify(Object.keys(p).sort()) === JSON.stringify([...TARGET, ...fields].sort()) && p.team === 'T1' && p.channel === CH && p.thread === TS && p.message === '';
 // row is the session's controls as the reader reads them, in order: what
 // the box's foot row says ("Next session"), its chips (the model, the
@@ -260,7 +267,7 @@ await page.key('Enter');
 await afterMenu();
 await sleep(250);
 let sent = posts(from);
-check('j then Enter sends set-session-option where worktree: a name, never a path', sent.length === 1 && sent[0].option === 'where' && sent[0].value === 'worktree' && targetAnd(sent[0], 'option', 'value'), sent);
+check('j then Enter sends set-session-option where worktree: a name, never a path', sent.length === 1 && sent[0].option === 'where' && sent[0].value === 'worktree' && targetAnd(sent[0], 'option', 'value', 'for') && sent[0].for === nowFor(), sent);
 
 // A session that runs in a worktree: the row names it, fixed.
 await show('worktree');
@@ -329,7 +336,7 @@ await sleep(250);
 sent = posts(from);
 m = await menu();
 check('j then Enter, once the menu held still, sends set-session-option: the Target, the option and the name, nothing else; the menu stays open, the keyboard on the effort',
-  sent.length === 1 && sent[0].type === 'set-session-option' && sent[0].option === 'model' && sent[0].value === 'sonnet' && targetAnd(sent[0], 'option', 'value')
+  sent.length === 1 && sent[0].type === 'set-session-option' && sent[0].option === 'model' && sent[0].value === 'sonnet' && targetAnd(sent[0], 'option', 'value', 'for') && sent[0].for === nowFor()
   && m.open && JSON.stringify(m.items.slice(4)) === JSON.stringify(EFFORTS({ high: '*<' })), { sent, m });
 // slk draws the row with the model the reader chose: the keyboard's
 // item (the effort) is as it was, so nothing holds the keys.
@@ -353,7 +360,7 @@ await page.key('Enter');
 await afterMenu();
 await sleep(250);
 sent = posts(from);
-check('Enter on an effort sends set-session-option effort and closes the menu', sent.length === 1 && sent[0].option === 'effort' && sent[0].value === 'max' && targetAnd(sent[0], 'option', 'value') && !(await menu()).open, sent);
+check('Enter on an effort sends set-session-option effort and closes the menu', sent.length === 1 && sent[0].option === 'effort' && sent[0].value === 'max' && targetAnd(sent[0], 'option', 'value', 'for') && sent[0].for === nowFor() && !(await menu()).open, sent);
 state.session = null;
 s.push('session');
 await sleep(250);
@@ -429,7 +436,7 @@ await page.click('.sp-menu .sp-oi[data-value="acceptEdits"]');
 await afterMenu();
 await sleep(250);
 sent = posts(from);
-check('a click on Accept edits sends set-session-option mode acceptEdits', sent.length === 1 && sent[0].option === 'mode' && sent[0].value === 'acceptEdits' && targetAnd(sent[0], 'option', 'value'), sent);
+check('a click on Accept edits sends set-session-option mode acceptEdits', sent.length === 1 && sent[0].option === 'mode' && sent[0].value === 'acceptEdits' && targetAnd(sent[0], 'option', 'value', 'for') && sent[0].for === nowFor(), sent);
 
 // ---------- An item slk drew again changed is new: a key on it waits ----------
 from = s.posts.length;
@@ -549,17 +556,22 @@ const begin = async (text = 'Add a rain warning') => {
   await page.key('Enter');
   await sleep(250);
 };
-// beginNew is the card's "Start a new session" pressed with words in
-// the box, once the button and the row held still: it starts a session
-// with them beside one his message would continue.
-const NEW = '#session [data-action="start-session"][data-start="message"]';
-const beginNew = async (text) => {
-  await page.asReader(`(slk.cursor(${BOX}), true)`);
-  await page.type(text);
-  await untilRowStill();
-  await until(() => js(`(() => { const b = document.querySelector('${NEW}'); return !!b && slk.keyStill(b, performance.now()); })()`));
-  await page.click(NEW);
-  await sleep(250);
+// runRow runs the row of the list of actions that reads label.
+const runRow = async (label) => {
+  await page.key('k', { ctrl: true });
+  if (!(await until(() => js("slk.top()?.name === 'palette' && document.activeElement?.matches('.palette-shade input')"), 1500))) return false;
+  await page.type(label.toLowerCase());
+  await until(() => js(`(() => { const r = [...document.querySelectorAll('.palette-shade .jump-row .nm')].map((n) => n.textContent); return r.length === 1 && r[0] === ${JSON.stringify(label)}; })()`), 2500);
+  await page.key('Enter');
+  return until(() => js("slk.top()?.name !== 'palette'"), 1500);
+};
+const untilSendStill = () => until(() => js("(() => { const b = document.querySelector('#session .sp-send'); return !!b && slk.keyStill(b, performance.now()); })()"));
+// asNew shows the panel of a stopped session his message would continue
+// as a new session's, by the row of the list of actions, which puts the
+// cursor in the box.
+const asNew = async () => {
+  await runRow('Start a new session');
+  await until(() => js("document.activeElement?.id === 'session-box' && document.querySelector('#session .sp-head .st')?.textContent.trim() === 'New session'"));
 };
 // fresh draws the thread with no session again, its options not read,
 // the panel hidden, the box empty and the keys in the thread.
@@ -956,9 +968,9 @@ await sleep(250);
 sent = posts(from);
 check('with a question open, Shift+Tab from the box puts the cursor on Allow, and Enter there allows that question: one answer-session, naming its request',
   onAllow === `answer-session true ${askOf('asks')}` && sent.length === 1 && sent[0].type === 'answer-session' && sent[0].allow === true && sent[0].request === askOf('asks'), { onAllow, sent });
-// Continue, on the card of a session that stopped.
+// Continue, on the card of a session that stopped by itself.
 from = s.posts.length;
-const earlyCont = await asItComes('ended', contCard);
+const earlyCont = await asItComes('crashed-continues', contCard);
 earlyCont.sent = posts(from).filter((p) => p.type === 'continue-session');
 earlyCont.said = await toastSaid();
 check('Enter on the Continue of a stopped session\'s card that just came continues nothing, and says to look first',
@@ -984,48 +996,39 @@ check('after Enter on Continue, slk\'s draw of the session takes the button from
 // The mode's menu offers it last while no session runs, in words, with
 // the warning triangle and what it means under it. The triangle is on
 // the Mode button too while that is the row's mode. The panel says what
-// it means once, where the reader acts: in the card beside Start; beside
-// the mode while the session runs (in words: the button has the
-// triangle); on a stopped session's card in a line of its own above the
-// buttons, ending over Continue. A stopped session that ran in it shows
-// the thread's own mode in the row, which a new session starts with, and
-// its card's line says Continue resumes it in Bypass permissions. A
-// start names the row it showed; a continue names what the card said.
-// The bypass-* parts are the steps an App played (internal/ui's
+// it means once, where the reader acts: on a card beside Continue (a
+// session that stopped by itself, one slk lost); with no Continue on a
+// card, in the box's foot row (before a session, while one runs, beside
+// one he ended). A stopped session that ran in it, which slk can
+// continue, shows it in its own row: c, Continue and his message resume
+// it in that mode, and the new session he may start in its place shows
+// the thread's own. A start and a continue each name the row they
+// showed. The bypass-* parts are the steps an App played (internal/ui's
 // playBypassSteps).
 const WARNS = 'Claude Code acts without asking.';
-const CONTINUES = 'Continued, it runs in Bypass permissions: Claude Code acts without asking.';
 // warning is the panel's warning as the reader sees it, null with none:
 // its words, its shape, its colour (the panel's amber), that it is the
-// only one and inside the panel, and where it is: in the card with Start
-// (card; beside: left of the button or on the line above it), in a
-// stopped session's card (line; above: over the buttons, its words at
-// the left edge of the card's first line's words and its triangle under
-// that line's shape, each sentence on one line and none past the line's
-// right edge, where the card would cut it), or in the box's foot row
-// (row; left: left of the row's controls, or on a line over them). seen says it is on screen, in the
-// window with nothing over it; press says the same of the card's Start
-// or Continue, null with none. triangles counts the warning triangles in
-// the panel, the Mode button's included.
+// only one and inside the panel, and where it is: in a card with
+// Continue (card; beside: left of the button or on the line above it),
+// or in the box's foot row (row; left: left of the row's controls, or on
+// a line over them). seen says it is on screen, in the window with
+// nothing over it; press says the same of the card's Continue, null with
+// none. triangles counts the warning triangles in the panel, the Mode
+// button's included.
 const warning = () => js(`(() => { const all = [...document.querySelectorAll('#session .sp-warn')].filter((w) => w.getClientRects().length); if (!all.length) return null;
   const w = all[0], r = w.getBoundingClientRect(), p = document.getElementById('session').getBoundingClientRect();
   const on = (el) => { const q = el.getBoundingClientRect(), at = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2); return !!at && el.contains(at) && q.top >= 0 && q.bottom <= innerHeight; };
   const ctls = document.querySelector('#session .sp-ctls').getBoundingClientRect();
   const btn = document.querySelector('#session .sp-cardslot .sp-main'), first = w.parentElement.querySelector('.sp-btn')?.getBoundingClientRect();
-  const btns = [...w.parentElement.querySelectorAll('.sp-acts .sp-btn')].map((b) => b.getBoundingClientRect());
-  const why = w.parentElement.querySelector('.sp-why'), L = (e) => e?.getBoundingClientRect().left ?? NaN;
-  const sentences = [...w.querySelectorAll(':scope > span > span')];
   const probe = document.createElement('span'); probe.style.color = 'var(--pn-amber)'; document.getElementById('session').append(probe); const amber = getComputedStyle(probe).color; probe.remove();
   return { count: all.length, text: w.textContent.trim(), shape: !!w.querySelector('svg')?.getClientRects().length, amber: getComputedStyle(w).color === amber,
-    where: w.classList.contains('sp-warnline') ? 'line' : w.closest('.sp-cardslot') ? 'card' : w.closest('.sp-says') ? 'row' : '',
+    where: w.closest('.sp-cardslot') ? 'card' : w.closest('.sp-says') ? 'row' : '',
     beside: !!btn && !!first && w.nextElementSibling === btn.parentElement && (r.right <= first.left + 0.5 || r.bottom <= first.top + 0.5),
-    above: btns.length > 0 && btns.every((b) => r.bottom <= b.top + 0.5) && Math.abs(L(w.querySelector(':scope > span')) - L(why?.querySelector('span'))) < 1 && Math.abs(L(w.querySelector('svg')) - L(why?.querySelector('svg'))) < 1,
-    whole: sentences.length > 0 && sentences.every((x) => x.getClientRects().length === 1 && x.getBoundingClientRect().right <= r.right + 0.5), sentences: sentences.map((x) => x.textContent),
     left: r.right <= ctls.left + 0.5 || r.bottom <= ctls.top + 0.5,
     inside: r.left >= p.left && r.right <= p.right + 0.5, lines: Math.round(r.height / 18), seen: on(w), press: btn ? on(btn) : null,
     triangles: [...document.querySelectorAll('#session .sp-warn svg, #session .sp-mark svg')].filter((t) => t.getClientRects().length).length }; })()`);
-const warned = (w, where, text = WARNS) => !!w && w.count === 1 && w.text === text && w.amber && w.inside && w.seen && w.where === where
-  && (where === 'card' ? w.shape && w.beside && w.press && w.lines === 1 : where === 'line' ? w.shape && w.above && w.whole && w.press : w.shape && w.left && w.lines === 1 && w.triangles === 2);
+const warned = (w, where) => !!w && w.count === 1 && w.text === WARNS && w.amber && w.inside && w.seen && w.where === where
+  && (where === 'card' ? w.shape && w.beside && w.press && w.lines === 1 : w.shape && w.left && w.lines === 1 && w.triangles === 2);
 // mark is the warning triangle on the Mode button, null with none: amber,
 // drawn, before the value.
 const mark = () => js(`(() => { const m = [...document.querySelectorAll('#session .sp-opt[data-option="mode"] .sp-mark')].find((e) => e.getClientRects().length); if (!m) return null;
@@ -1063,30 +1066,26 @@ const inView = () => js(`(() => { const kl = document.getElementById('keyline').
     talk: (() => { const t = q('.sp-scroll'); return getComputedStyle(t).visibility === 'hidden' ? 'not shown' : Math.round(t.clientHeight); })(),
     // A card in a window too short for it (null: the card is whole): its
     // first line's words (why) start at the card's left (left), stand
-    // left of its buttons and level with them (beside) or on a line of
-    // their own over them (over), and are cut with an ellipsis where the
-    // card is narrower than they are (cut); whether claude's stderr shows
-    // (stderr); and the card's parts are as far from its top edge as from
-    // its bottom one (pad: [above, below], px).
+    // left of its button and level with it (beside) or on a line of
+    // their own over it (over), neither in a card with none (button),
+    // and are cut with an ellipsis where the card is narrower than they
+    // are (cut); whether claude's stderr shows (stderr); and the card's
+    // parts are as far from its top edge as from its bottom one (pad:
+    // [above, below], px).
     short: (() => { const c = q('.sp-stopped.sp-short'); if (!c) return null; const cr = c.getBoundingClientRect(), s = getComputedStyle(c);
-      const shown = [...c.querySelectorAll('.sp-why, .sp-cnote, .sp-warn, .sp-btn')].filter((x) => x.getClientRects().length).map((x) => x.getBoundingClientRect());
-      const why = c.querySelector('.sp-why'), words = why.querySelector('span'), wr = why.getBoundingClientRect(), b = c.querySelector('.sp-btn').getBoundingClientRect(), mid = (r) => (r.top + r.bottom) / 2;
-      return { why: words.textContent, left: Math.abs(wr.left - cr.left - parseFloat(s.borderLeftWidth) - parseFloat(s.paddingLeft)) < 1, beside: wr.right <= b.left + 0.5 && Math.abs(mid(wr) - mid(b)) <= 2, over: wr.bottom <= b.top + 0.5, cut: words.scrollWidth > words.clientWidth,
+      const shown = [...c.querySelectorAll('.sp-why, .sp-cnote, .sp-stderr, .sp-warn, .sp-btn')].filter((x) => x.getClientRects().length).map((x) => x.getBoundingClientRect());
+      const why = c.querySelector('.sp-why'), words = why.querySelector('span'), wr = why.getBoundingClientRect(), b = c.querySelector('.sp-btn')?.getBoundingClientRect() ?? null, mid = (r) => (r.top + r.bottom) / 2;
+      return { why: words.textContent, left: Math.abs(wr.left - cr.left - parseFloat(s.borderLeftWidth) - parseFloat(s.paddingLeft)) < 1, button: !!b, beside: !!b && wr.right <= b.left + 0.5 && Math.abs(mid(wr) - mid(b)) <= 2, over: !!b && wr.bottom <= b.top + 0.5, cut: words.scrollWidth > words.clientWidth,
         stderr: !!c.querySelector('.sp-stderr')?.getClientRects().length, pad: [Math.round(Math.min(...shown.map((r) => r.top)) - cr.top), Math.round(cr.bottom - Math.max(...shown.map((r) => r.bottom)))] }; })() }; })()`);
 // The box stays under a stopped session's short card: his message
-// continues the session, or starts a new one.
+// continues the session, or starts a new one. The follow over the box,
+// or the card's Continue, is press.
 const allInView = (v) => v.box === true && v.row && v.foot && v.press !== false && v.warn !== false && v.ask !== false && v.says !== false;
-// cardOrder is the parts of a stopped session's card as the reader meets
-// them, down and then across.
-const cardOrder = () => js(`(() => { const c = document.querySelector('#session .sp-stopped'), mid = (r) => (r.top + r.bottom) / 2;
-  const parts = [['warning', c.querySelector('.sp-warn')], ['why', c.querySelector('.sp-why')], ['buttons', c.querySelector('.sp-acts')]].filter(([, e]) => e?.getClientRects().length).map(([n, e]) => [n, e.getBoundingClientRect()]);
-  return parts.sort(([, a], [, b]) => (Math.abs(mid(a) - mid(b)) < 8 ? a.left - b.left : a.top - b.top)).map(([n]) => n).join(', '); })()`);
-const storedOrder = {};
 // shortCard says a short card shows its first line whole, with these
-// words, from the card's left: beside its buttons, or on a line of its
-// own over them where the two do not fit one line; and has even padding
+// words, from the card's left: beside its button, or on a line of its
+// own over it where the two do not fit one line; and has even padding
 // above and below.
-const shortCard = (v, why) => !!v.short && v.short.why === why && v.short.left && !v.short.cut && (v.short.beside || v.short.over) && Math.abs(v.short.pad[0] - v.short.pad[1]) <= 1;
+const shortCard = (v, why) => !!v.short && v.short.why === why && v.short.left && !v.short.cut && (!v.short.button || v.short.beside || v.short.over) && Math.abs(v.short.pad[0] - v.short.pad[1]) <= 1;
 
 for (const st of ['following', 'options', 'asks', 'stopped']) {
   await show(st);
@@ -1115,7 +1114,7 @@ await page.key('Enter');
 await afterMenu();
 await sleep(250);
 sent = posts(from);
-check('j then Enter on it sends set-session-option mode bypassPermissions', sent.length === 1 && sent[0].type === 'set-session-option' && sent[0].option === 'mode' && sent[0].value === 'bypassPermissions' && targetAnd(sent[0], 'option', 'value'), sent);
+check('j then Enter on it sends set-session-option mode bypassPermissions', sent.length === 1 && sent[0].type === 'set-session-option' && sent[0].option === 'mode' && sent[0].value === 'bypassPermissions' && targetAnd(sent[0], 'option', 'value', 'for') && sent[0].for === nowFor(), sent);
 
 await before('prestart');
 let warn = await warning();
@@ -1152,34 +1151,42 @@ r = await row();
 warn = await warning();
 const offers = await js(`!!${contBtn}`);
 mk = await mark();
-check('a stored session that ran with it: Continue is offered; the row shows Next session and the mode a new session starts with (Mode Auto, no triangle), Chrome On as it ran; the card says on a line of its own above the buttons, at the card\'s text edge, that continued it runs in Bypass permissions',
-  offers && r[0] === 'Next session' && r.includes('Auto') && r.includes('Chrome On') && mk === null && warned(warn, 'line', CONTINUES), { offers, r, mk, warn });
-await until(() => js(`(() => { const b = ${contBtn}; return !!b && slk.keyStill(b, performance.now()); })()`));
+fixed = await setAt();
+check('a stored session that ran with it, which he ended: no card and no Continue button; the row is the session\'s own (no "Next session"): Bypass permissions with the triangle, which c and his message continue it in, Chrome On as it ran, set at start, and the warning at the left of the box\'s foot row',
+  !offers && !r.includes('Next session') && r.includes('Bypass permissions') && marked(mk) && r.includes('Chrome On') && setOnce(fixed) && warned(warn, 'row'), { offers, r, mk, warn, fixed });
+await untilRowStill();
+await untilSendStill();
 from = s.posts.length;
 await page.key('c');
 await sleep(250);
 sent = posts(from).filter((p) => p.type === 'continue-session');
-check('c continues it, naming what the card said Continue resumes with: the row\'s options, in bypassPermissions', sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'fable/high/bypassPermissions/folder/on/fast', sent);
-// His message continues it, as the card's line says: in the mode it ran
-// in. "Start a new session" starts one with the same words, in the
-// thread's own mode.
+check('c continues it, naming the row it showed: its options, in bypassPermissions', sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'fable/high/bypassPermissions/folder/on/fast', sent);
+// His message continues it, as its row says: in the mode it ran in. A
+// new session in its place, from the list of actions, starts with the
+// thread's own mode. (slk took the continue and draws the session again
+// first: while it is on its way the box sends nothing.)
+await show('bypass-stored');
+await intoPanel();
+await untilSendStill(); // the box's button is a new one once the continue is over
 from = s.posts.length;
 await begin('Try the other way');
 sent = posts(from);
-check('his message to that session continues it, naming what the card said it resumes with: send-to-session with his words, in bypassPermissions',
+check('his message to that session continues it, naming the row it showed: send-to-session with his words, in bypassPermissions',
   sent.length === 1 && sent[0].type === 'send-to-session' && targetAnd(sent[0], 'shown', 'text') && sent[0].text === 'Try the other way' && sent[0].shown === 'fable/high/bypassPermissions/folder/on/fast', sent);
-from = s.posts.length;
-await beginNew('Start over');
-sent = posts(from);
-check('"Start a new session" on that card starts one with the box\'s words and the row it shows, in the thread\'s own mode: no bypassPermissions',
-  sent.length === 1 && sent[0].type === 'start-session' && targetAnd(sent[0], 'shown', 'text') && sent[0].text === 'Start over' && sent[0].shown === 'fable/high/auto/folder/on/fast', sent);
-check('after that press, which empties the card, his keys are still in the panel', await js('slk.session.active()'), await js("document.getElementById('keyline').textContent.replace(/\\s+/g, ' ').trim()"));
-
-// No row asks for a choice that sends nothing. On the stopped card's
-// row Bypass permissions is not the chosen mode, so choosing it is sent
-// (the page sends no choice of the item marked chosen).
 await show('bypass-stored');
 await intoPanel();
+await asNew();
+r = await row();
+warn = await warning();
+mk = await mark();
+check('"Start a new session" in the list of actions shows the new session\'s row beside it: the thread\'s own mode (Auto, no triangle, no warning), Chrome On, and no "Next session"',
+  !r.includes('Next session') && r.includes('Auto') && !r.includes('Bypass permissions') && r.includes('Chrome On') && mk === null && warn === null, { r, mk, warn });
+await page.shot('session-bypass-stored-as-new.png');
+// No row asks for a choice that sends nothing. On the new session's row
+// Bypass permissions is not the chosen mode, so choosing it is sent (the
+// page sends no choice of the item marked chosen); on the stopped
+// session's own row it is the chosen one.
+await page.key('Escape');
 await page.key('p');
 await untilItemStill();
 m = await menu();
@@ -1189,8 +1196,82 @@ await page.key('Enter');
 await afterMenu();
 await sleep(250);
 sent = posts(from);
-check('on that row the Mode menu marks Auto as chosen, and Bypass permissions chosen there is sent (set-session-option mode bypassPermissions)',
+check('on the new session\'s row the Mode menu marks Auto as chosen, and Bypass permissions chosen there is sent (set-session-option mode bypassPermissions)',
   JSON.stringify(m.items) === JSON.stringify(['default', 'acceptEdits', 'plan', 'auto*<', 'bypassPermissions']) && sent.length === 1 && sent[0].type === 'set-session-option' && sent[0].option === 'mode' && sent[0].value === 'bypassPermissions', { m, sent });
+check('that choice names the new session\'s panel, not the stopped session (for: new): slk arms it for the new session alone',
+  sent.length === 1 && targetAnd(sent[0], 'option', 'value', 'for') && sent[0].for === 'new' && nowFor() !== 'new', { sent, own: nowFor() });
+from = s.posts.length;
+await page.asReader(`(slk.cursor(${BOX}), true)`);
+await page.type('Start over');
+await untilRowStill();
+await untilSendStill();
+await page.key('Enter');
+await sleep(250);
+sent = posts(from);
+check('his message in the new session\'s panel starts one with his words and the row that panel shows, in the thread\'s own mode: no bypassPermissions',
+  sent.length === 1 && sent[0].type === 'start-session' && targetAnd(sent[0], 'shown', 'text') && sent[0].text === 'Start over' && sent[0].shown === 'fable/high/auto/folder/on/fast', sent);
+check('after that Enter his keys are still in the panel', await js('slk.session.active()'), await js("document.getElementById('keyline').textContent.replace(/\\s+/g, ' ').trim()"));
+await show('bypass-stored');
+await intoPanel();
+await page.key('p');
+await untilItemStill();
+m = await menu();
+check('on the stopped session\'s own row the Mode menu marks Bypass permissions as chosen, so he can change to another', m.open && JSON.stringify(m.items) === JSON.stringify(['default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions*<']), m);
+await page.key('Escape');
+await afterMenu();
+// The two panels hold two choices. A choice names the panel it was made
+// in (the stopped session by its start, or the new one) and shows on
+// that panel's row alone: one made on the stopped session's own row is
+// not on the new session's, and the reverse.
+await show('ended');
+await intoPanel();
+{
+  const own = nowFor();
+  await page.key('p');
+  await untilItemStill();
+  await page.key('k');
+  from = s.posts.length;
+  await page.key('Enter');
+  await afterMenu();
+  await sleep(250);
+  sent = posts(from);
+  r = await row();
+  check('a mode chosen on the stopped session\'s own row names that session (for: its start, a number) and shows on its row',
+    /^\d+$/.test(own) && sent.length === 1 && sent[0].type === 'set-session-option' && targetAnd(sent[0], 'option', 'value', 'for') && sent[0].for === own && sent[0].value === 'plan' && r.includes('Plan'), { own, sent, r });
+  await asNew();
+  r = await row();
+  check('the new session\'s row beside it does not have that choice: its mode is the thread\'s, Auto', r.includes('Auto') && !r.includes('Plan'), r);
+  await page.key('Escape');
+  await page.key('p');
+  await untilItemStill();
+  await page.key('k');
+  await page.key('k');
+  from = s.posts.length;
+  await page.key('Enter');
+  await afterMenu();
+  await sleep(250);
+  sent = posts(from);
+  r = await row();
+  check('a mode chosen on the new session\'s row names the new session (for: new) and shows on that row',
+    sent.length === 1 && sent[0].type === 'set-session-option' && targetAnd(sent[0], 'option', 'value', 'for') && sent[0].for === 'new' && sent[0].value === 'acceptEdits' && r.includes('Accept edits'), { sent, r });
+  await page.key('Escape');
+  await until(() => js("document.querySelector('#session .sp-head .st')?.textContent.trim() === 'Stopped'"));
+  r = await row();
+  check('Esc back: the stopped session\'s own row does not have the new session\'s choice', !r.includes('Accept edits') && (await js("document.querySelector('#session .sp-head .st')?.textContent.trim()")) === 'Stopped', r);
+}
+// A session that ran in Bypass permissions and stopped by itself: a
+// press on its card's Continue names that mode, as c and his message do
+// beside one he ended.
+await show('crashed-bypass');
+await intoPanel();
+await untilRowStill();
+await until(() => js(`(() => { const b = ${contBtn}; return !!b && slk.keyStill(b, performance.now()); })()`));
+from = s.posts.length;
+await page.click('#session [data-action="continue-session"]');
+await sleep(250);
+sent = posts(from).filter((p) => p.type === 'continue-session');
+check('a press on Continue of a session that ran in Bypass permissions and stopped by itself continues it naming the row it showed, in bypassPermissions',
+  sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/bypassPermissions/folder/on', sent);
 // A thread whose config.toml names it as the default: the row shows it
 // and slk refuses the start until the reader chooses a mode. No mode is
 // marked chosen, so Bypass permissions chosen there is sent too.
@@ -1282,13 +1363,14 @@ for (const w of [760, 1200, 1440, 1600]) {
   modelWidths[w].push((await place('model')).width);
   await page.key('Escape');
   await afterMenu();
-  for (const st of ['bypass-running', 'bypass-stored']) {
+  // crashed-bypass stopped by itself: its card has Continue, and the
+  // warning beside it. bypass-stored he ended: no card.
+  for (const st of ['bypass-running', 'crashed-bypass', 'bypass-stored']) {
     await show(st);
     warn = await warning();
     e = await edges();
-    if (st === 'bypass-stored') storedOrder[w] = await cardOrder();
-    check(`${w}: ${st}, the warning is inside the panel, ${st === 'bypass-stored' ? 'on its own line above the buttons, at the card\'s text edge, breaking only after its colon' : 'at the left of the box\'s foot row'}, and the one left edge holds`,
-      (st === 'bypass-stored' ? warned(warn, 'line', CONTINUES) : warned(warn, 'row')) && oneEdge(e), { warn, e });
+    check(`${w}: ${st}, the warning is inside the panel, ${st === 'crashed-bypass' ? 'on its card beside Continue, or on the line above it' : 'at the left of the box\'s foot row'}, and the one left edge holds`,
+      warned(warn, st === 'crashed-bypass' ? 'card' : 'row') && oneEdge(e), { warn, e });
     await page.shot(`session-${st}-${w}.png`);
   }
   await intoPanel();
@@ -1318,11 +1400,12 @@ for (const st of ['asks', 'working', 'following', 'reconnecting']) {
   if (st === 'asks') await page.shot('session-head-1200.png');
 }
 // A short window under 1100 px: the panel is under the thread. The box,
-// the whole row, the foot, and the card's buttons with its warning stay
+// the whole row, the foot, and the card's button with its warning stay
 // on screen above the key line: a stopped session's card becomes one
-// row, its first line (why it stopped) at the left of its buttons,
-// without claude's stderr, then the panel takes the height it needs from
-// the thread. An ask's card stays whole.
+// row, its first line (why it stopped) at the left of its button, then
+// the panel takes the height it needs from the thread. A session that
+// failed keeps claude's lines, which say why. One he ended has no card.
+// An ask's card stays whole.
 for (const [w, h] of [[960, 520], [760, 600]]) {
   await page.size(w, h);
   await before('bypass-picked');
@@ -1338,10 +1421,15 @@ for (const [w, h] of [[960, 520], [760, 600]]) {
   await show('bypass-stored');
   warn = await warning();
   v = await inView();
-  storedOrder[`${w}x${h}`] = await cardOrder();
-  check(`${w}x${h}: a stored session that ran with it, the box, the row, the foot, the card's buttons and the warning's line over them are all on screen, with "Stopped by you." whole: at the left of the buttons' row where it fits there (960), on a line of its own over them where it does not (760), and without claude's lines`,
-    warned(warn, 'line', CONTINUES) && allInView(v) && shortCard(v, 'Stopped by you.') && !v.short.stderr && v.short.beside === (w === 960), { warn, v });
+  check(`${w}x${h}: a stored session that ran with it, which he ended: no card, and the box, the row with the warning at its left and the foot are all on screen`,
+    warned(warn, 'row') && allInView(v) && v.short === null && v.says === null && v.press === null, { warn, v });
   await page.shot(`session-bypass-stored-${w}x${h}.png`);
+  await show('crashed-bypass');
+  warn = await warning();
+  v = await inView();
+  check(`${w}x${h}: a session in it that crashed, which slk can continue, the box, the row, the foot, Continue and the warning beside it are all on screen, and so are claude's lines: "Claude Code exited with code 3." whole, claude's lines under it, then the warning and the button`,
+    warned(warn, 'card') && allInView(v) && v.press === true && shortCard(v, 'Claude Code exited with code 3.') && v.short.stderr && v.short.over, { warn, v });
+  await page.shot(`session-crashed-bypass-${w}x${h}.png`);
   await show('bypass-running');
   warn = await warning();
   v = await inView();
@@ -1349,7 +1437,7 @@ for (const [w, h] of [[960, 520], [760, 600]]) {
   await page.shot(`session-bypass-running-${w}x${h}.png`);
   await show('crashed');
   v = await inView();
-  check(`${w}x${h}: a session that crashed, the box, the row, the foot and "Follow this thread" are all on screen, and so are claude's lines, which say why: "Claude Code exited with code 3." whole, claude's lines under it, then the button`, allInView(v) && v.press === true && shortCard(v, 'Claude Code exited with code 3.') && v.short.stderr && v.short.over, v);
+  check(`${w}x${h}: a session that crashed, the box, the row, the foot and "Follow this thread" over the box are all on screen, and so are claude's lines, which say why: "Claude Code exited with code 3." whole, claude's lines under it, and no button on the card`, allInView(v) && v.press === true && shortCard(v, 'Claude Code exited with code 3.') && v.short.stderr && !v.short.button, v);
   await page.shot(`session-crashed-${w}x${h}.png`);
   await show('asks');
   v = await inView();
@@ -1428,38 +1516,46 @@ await begin(FIRST);
 const says1100 = await js(`(() => { const f = ${BOX}; return { shown: f.placeholder, whole: f.title }; })()`);
 check('1100: while it starts the box shows its sentence whole', says1100.shown === STARTING && says1100.whole === STARTING, says1100);
 await fresh();
-check('a stored session that ran in Bypass permissions says its card in one order at every size: the warning, why it stopped, the buttons', Object.keys(storedOrder).length === 6 && Object.values(storedOrder).every((o) => o === 'warning, why, buttons'), storedOrder);
 await page.size(1440, 900);
 // The same card in a tall window is whole: why in its first line, then
-// claude's stderr, then the follow, the one button of a session slk
-// cannot continue (his message starts a new one). The head's word is
+// claude's stderr, and no button: slk cannot continue it, his message
+// starts a new one, and the follow is over the box. The head's word is
 // "Stopped".
 await show('crashed');
 const tall = await js(`(() => { const c = document.querySelector('#session .sp-stopped'), t = (sel) => c.querySelector(sel)?.textContent.trim() ?? null;
-  return { short: c.classList.contains('sp-short'), why: t('.sp-why'), stderr: c.querySelector('.sp-stderr')?.getClientRects().length ? t('.sp-stderr') : null, button: t('.sp-btn'), head: document.querySelector('#session .sp-head .st').textContent.trim() }; })()`);
-check('1440x900: a crashed session\'s card is whole: "Claude Code exited with code 3." and nothing after it in its first line, claude\'s stderr, then Follow this thread', !tall.short && tall.why === 'Claude Code exited with code 3.' && tall.stderr === 'fake: something broke <here>\nfake: second line' && tall.button === 'Follow this thread' && tall.head === 'Stopped', tall);
+  return { short: c.classList.contains('sp-short'), why: t('.sp-why'), stderr: c.querySelector('.sp-stderr')?.getClientRects().length ? t('.sp-stderr') : null, button: t('.sp-btn'), head: document.querySelector('#session .sp-head .st').textContent.trim(),
+    follow: [...document.querySelectorAll('#session .sp-cardslot > .sp-actions .sp-btn')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim()), under: c.getBoundingClientRect().bottom <= (document.querySelector('#session .sp-cardslot > .sp-actions')?.getBoundingClientRect().top ?? -1) + 0.5 }; })()`);
+check('1440x900: a crashed session\'s card is whole: "Claude Code exited with code 3." and nothing after it in its first line, claude\'s stderr, and no button; Follow this thread is under it, over the box', !tall.short && tall.why === 'Claude Code exited with code 3.' && tall.stderr === 'fake: something broke <here>\nfake: second line' && tall.button === null && tall.head === 'Stopped'
+  && tall.follow.length === 1 && tall.follow[0].startsWith('Follow this thread') && tall.under, tall);
 await page.shot('session-crashed-1440.png');
 // A crash is no stop of his: its card's line has the amber triangle of
-// what needs him, where a session he stopped has the grey square. A card
-// that is its line alone has as much room under the line as over it.
-const cardLine = () => js(`(() => { const c = document.querySelector('#session .sp-stopped'), why = c.querySelector('.sp-why'), i = why.querySelector('svg.i'), probe = document.createElement('span');
+// what needs him, and so has the head's word. The triangle is all of the
+// card that is amber: its words are in the card's ink, on one line,
+// claude's lines under them across the card (a class that also styles a
+// failure's words in a line made it a row of three columns, its words
+// amber and wrapped).
+const crashedLine = await js(`(() => { const c = document.querySelector('#session .sp-stopped'), why = c.querySelector('.sp-why'), i = why.querySelector('svg.i'), probe = document.createElement('span');
   probe.style.color = 'var(--pn-amber)'; c.append(probe); const amber = getComputedStyle(probe).color; probe.remove();
-  const cr = c.getBoundingClientRect(), wr = why.getBoundingClientRect();
-  const kids = [...c.children].map((k) => k.getBoundingClientRect());
-  return { triangle: i.innerHTML.includes('M8 2.4 14.2 13H1.8z'), amber: getComputedStyle(i).color === amber, parts: c.children.length, room: [Math.round(wr.top - cr.top), Math.round(cr.bottom - wr.bottom)],
-    ink: getComputedStyle(why.querySelector('b') || why).color, lineHigh: Math.round(wr.height), under: kids.every((k, n) => !n || k.top >= kids[n - 1].bottom - 0.5), wide: kids.slice(0, 2).every((k) => k.width > cr.width * 0.8) }; })()`);
-const crashedLine = await cardLine();
-await show('stopped');
-const stoppedLine = await cardLine();
-check('a session that crashed has the amber triangle on its card\'s line; one he stopped has the grey square', crashedLine.triangle && crashedLine.amber && !stoppedLine.triangle && !stoppedLine.amber, { crashedLine, stoppedLine });
-// The triangle is all that differs: the card is laid out as a stopped
-// one (a class that also styles a failure's words in a line made it a row
-// of three columns, its words amber and wrapped).
-check('the crashed card is laid out as a stopped card: its line is one line in the stopped line\'s ink, claude\'s lines under it across the card, the button under those',
-  crashedLine.parts === 3 && crashedLine.under && crashedLine.wide && crashedLine.ink === stoppedLine.ink && crashedLine.lineHigh === stoppedLine.lineHigh, { crashedLine, stoppedLine });
-await show('stopped-plain');
-const plainLine = await cardLine();
-check('a stopped card that is its line alone ("Stopped by you.", no button) has as much room under the line as over it', plainLine.parts === 1 && Math.abs(plainLine.room[0] - plainLine.room[1]) <= 1, plainLine);
+  const cr = c.getBoundingClientRect(), kids = [...c.children].map((k) => k.getBoundingClientRect()), head = document.querySelector('#session .sp-head .st');
+  return { triangle: i.innerHTML.includes('M8 2.4 14.2 13H1.8z'), amber: getComputedStyle(i).color === amber, parts: c.children.length, wordsAmber: getComputedStyle(why.querySelector('b')).color === amber, lines: why.querySelector('b').getClientRects().length,
+    under: kids.every((k, n) => !n || k.top >= kids[n - 1].bottom - 0.5), wide: kids.every((k) => k.width > cr.width * 0.8), head: { tone: head.dataset.tone, triangle: head.innerHTML.includes('M8 2.4 14.2 13H1.8z'), amber: getComputedStyle(head).color === amber } }; })()`);
+check('a session that crashed has the amber triangle on its card\'s line and before "Stopped" in the head, which is amber too', crashedLine.triangle && crashedLine.amber && crashedLine.head.tone === 'amber' && crashedLine.head.triangle && crashedLine.head.amber, crashedLine);
+check('the crashed card\'s words are not amber and stand on one line, claude\'s lines under them across the card', crashedLine.parts === 2 && crashedLine.under && crashedLine.wide && !crashedLine.wordsAmber && crashedLine.lines === 1, crashedLine);
+// One he ended has no card, with the follow over the box (stopped) or
+// with none (stopped-plain): the transcript's last line says he stopped
+// it, a quiet line as slk's own words there are, and the head's word has
+// the grey square.
+const endedLine = {};
+for (const st of ['stopped', 'stopped-plain']) {
+  await show(st);
+  endedLine[st] = await js(`(() => { const slot = document.querySelector('#session .sp-cardslot'), last = [...document.querySelectorAll('#session .sp-scroll .sp-info')].at(-1), head = document.querySelector('#session .sp-head .st');
+    const info = [...document.querySelectorAll('#session .sp-scroll .sp-info:not(.sp-ended)')][0];
+    return { card: !!slot.querySelector('.sp-stopped'), slot: Math.round(slot.getBoundingClientRect().height), follow: !!slot.querySelector('.sp-actions .sp-btn')?.getClientRects().length, last: last?.textContent.trim() ?? null, ended: !!last?.classList.contains('sp-ended'),
+      seen: !!last && last.getBoundingClientRect().bottom <= document.querySelector('#session .sp-scroll').getBoundingClientRect().bottom + 0.5, quiet: !info || getComputedStyle(last).color === getComputedStyle(info).color, tone: head.dataset.tone, square: head.innerHTML.includes('<rect') }; })()`);
+}
+check('a session he stopped has no card: the transcript ends with the quiet line "Stopped by you.", on screen, the head\'s word grey with the square; the follow is over the box where the thread can be followed, and nothing is there where it cannot',
+  ['stopped', 'stopped-plain'].every((st) => !endedLine[st].card && endedLine[st].last === 'Stopped by you.' && endedLine[st].ended && endedLine[st].seen && endedLine[st].quiet && endedLine[st].tone === 'grey' && endedLine[st].square)
+  && endedLine.stopped.follow && !endedLine['stopped-plain'].follow && endedLine['stopped-plain'].slot === 0, endedLine);
 await page.shot('session-stopped-plain-1440.png');
 
 // ---------- A hint on the key line is whole or gone at every width ----------
@@ -1475,13 +1571,15 @@ const oOf = () => js(`(() => { const t = document.querySelector('#session .sp-sc
 // Where the thread can be followed and no session runs, Tab's hint
 // stands after i: the follow sits over the box.
 const FOLLOW = ['Tab', 'To Follow this thread'];
-const START = ['m p W b', 'Model, mode, where, Chrome'], HIDE = ['s', 'Hide'], RUNS = [['X', 'End session'], ['m p', 'Model, mode'], HIDE], LAST = [['j k', 'Scroll'], ['Esc', 'Back to the thread']];
+const START = ['m p W b', 'Model, mode, where, Chrome'], HIDE = ['s', 'Hide'], RUNS = [['X', 'End session'], ['m p', 'Model, mode'], HIDE], ESC = ['Esc', 'Back to the thread'], LAST = [['j k', 'Scroll'], ESC];
+// Before a session the transcript is empty: there is nothing to scroll,
+// and the line offers no "j k Scroll".
 const LINES = {
-  'before a start': [['i', 'Write'], FOLLOW, START, HIDE, ...LAST],
+  'before a start': [['i', 'Write'], FOLLOW, START, HIDE, ESC],
   following: [['i', 'Write'], ...RUNS, ...LAST],
   working: [['i', 'Write'], ['x', 'Interrupt'], ...RUNS, ...LAST],
   asks: [['y', 'Allow'], ['n', 'Deny'], ['i', 'Write'], ...RUNS, ...LAST],
-  'bypass-stored': [['i', 'Write'], FOLLOW, ['c', 'Continue'], START, HIDE, ...LAST],
+  'bypass-stored': [['i', 'Write'], ['c', 'Continue'], ['m p', 'Model, mode'], HIDE, ...LAST],
   stopped: [['i', 'Write'], FOLLOW, START, HIDE, ...LAST],
 };
 // escRight is the "Esc Sidebar" hint at the line's right, before All
@@ -1502,17 +1600,22 @@ for (const [w, h] of [[1600, 900], [1440, 900], [1200, 900], [960, 520], [760, 9
     if (w === 760 || (w === 960 && st === 'bypass-stored')) await page.shot(`session-keyline-${st.replace(/ /g, '-')}-${w}x${h}.png`);
   }
 }
+// Beside a stopped session the way back to the thread stays where the
+// line has no room for all its hints: the others give way, from the end.
+const ESC_STAYS = ['bypass-stored', 'stopped'];
 for (const [st, keys] of Object.entries(LINES)) {
   // The state's full line where o has a fold: o before Scroll.
   const fullOf = (o) => (o ? [...keys.slice(0, -LAST.length), ['o', o], ...LAST] : keys);
   const wide = got[st]['1600x900'].line.map((x) => [x.keys, x.word]);
-  // At each width the line is the first hints of the full line, each with its keys and its words.
-  const whole = Object.values(got[st]).every(({ line: l, o }) => l.length > 0 && JSON.stringify(l.map((x) => [x.keys, x.word])) === JSON.stringify(fullOf(o).slice(0, l.length)));
+  // At each width the line is the first hints of the full line, each
+  // with its keys and its words; beside a stopped session, the first
+  // hints and then Esc.
+  const cutOf = (o, n) => (ESC_STAYS.includes(st) && n < fullOf(o).length ? [...fullOf(o).slice(0, n - 1), ESC] : fullOf(o).slice(0, n));
+  const whole = Object.values(got[st]).every(({ line: l, o }) => l.length > 0 && JSON.stringify(l.map((x) => [x.keys, x.word])) === JSON.stringify(cutOf(o, l.length)));
   const shown = Object.fromEntries(Object.entries(got[st]).map(([size, { line: l, o }]) => [size, { o, line: l.map((x) => `${x.keys} ${x.word}`.trim()) }]));
   // 1600 has room for every hint beside "Ctrl+K Actions" at the line's
-  // right; at 1440 the longest line (a stopped session with Continue
-  // and the follow) has none for Esc, its last.
-  check(`${st}: the key line names ${keys.map(([k]) => k).join(', ')} with every word at 1600, and o before Scroll where a fold is in view; at 1440, 1200, 960x520 and 760 a line too narrow drops hints whole from its end, never a hint's words alone`,
+  // right.
+  check(`${st}: the key line names ${keys.map(([k]) => k).join(', ')} with every word at 1600, and o before Scroll where a fold is in view; at 1440, 1200, 960x520 and 760 a line too narrow drops hints whole from its end, never a hint's words alone${ESC_STAYS.includes(st) ? ', and keeps Esc, its last' : ''}`,
     JSON.stringify(wide) === JSON.stringify(fullOf(got[st]['1600x900'].o)) && whole, { wide, shown });
 }
 // In the box before a session the way out is the line's last to go: Esc
@@ -1673,27 +1776,36 @@ await sleep(150);
 check('before the claude host said whether this Mac has Claude in Chrome the row says "Chrome Checking…", and b opens nothing and says slk is asking',
   r.includes('Chrome Checking…') && !(await menu()).open && !posts(from).some((p) => p.type === 'set-session-option') && (await toasts()).includes('slk is asking the claude host whether this Mac has Claude in Chrome.'), { r, toasts: await toasts() });
 await page.shot('session-options-chrome-checking.png');
-// A stopped session that ran without Chrome, on a Mac that has it: the
-// row is the next session's and says On, and the card says Continue
-// resumes the session as it ran. Each key sends what its words say.
+// A session he ended that ran without Chrome, on a Mac that has it: the
+// row is the session's own and says Off, set at start, which c and his
+// message continue it with. The new session he may start in its place
+// has the thread's own choice, On. Each sends what its row says.
 await show('ended-chrome-differs');
 await page.endHold();
 await intoPanel();
 r = await row();
-const resumes = await js("[...document.querySelectorAll('#session .sp-stopped .sp-cnote')].filter((e) => e.getClientRects().length).map((e) => e.textContent)");
-check('a stopped session that ran without Chrome: the row shows Next session with Chrome On, and the card says "Continue resumes it without Chrome, as it ran."',
-  r[0] === 'Next session' && r.includes('Chrome On') && JSON.stringify(resumes) === JSON.stringify(['Continue resumes it without Chrome, as it ran.']), { r, resumes });
+fixed = await setAt();
+check('a session he ended that ran without Chrome: the row is its own, with no "Next session": Chrome Off, set at start', !r.includes('Next session') && r.includes('Chrome Off') && setOnce(fixed) && fixed.titles.includes('Chrome is set at start'), { r, fixed });
 await page.shot('session-options-chrome-continue-differs.png');
-await until(() => js(`(() => { const b = ${contBtn}; return !!b && slk.keyStill(b, performance.now()); })()`));
+await untilRowStill();
+await untilSendStill();
 from = s.posts.length;
 await page.key('c');
 await sleep(250);
 sent = posts(from).filter((p) => p.type === 'continue-session');
-check('c continues it without Chrome, as the card said', sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/off', sent);
+check('c continues it without Chrome, as its row said', sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/off', sent);
+await show('ended-chrome-differs');
+await intoPanel();
+await asNew();
+r = await row();
 from = s.posts.length;
-await beginNew('Start over');
+await page.type('Start over');
+await untilRowStill();
+await untilSendStill();
+await page.key('Enter');
+await sleep(250);
 sent = posts(from).filter((p) => p.type === 'start-session');
-check('"Start a new session" on that card starts one with Chrome, as the row said', sent.length === 1 && targetAnd(sent[0], 'shown', 'text') && sent[0].shown === 'opus/high/auto/folder/on', sent);
+check('the new session in its place shows Chrome On, the thread\'s own choice, and his message there starts one with Chrome', r.includes('Chrome On') && sent.length === 1 && targetAnd(sent[0], 'shown', 'text') && sent[0].shown === 'opus/high/auto/folder/on', { r, sent });
 await show('following');
 await intoPanel();
 from = s.posts.length;
@@ -1805,7 +1917,7 @@ await afterMenu();
 await sleep(250);
 sent = posts(from);
 check('→ → takes the keyboard to the speed; j then Enter on Fast sends set-session-option fast on, the Target and nothing else, and closes the menu',
-  atSpeed && sent.length === 1 && sent[0].type === 'set-session-option' && sent[0].option === 'fast' && sent[0].value === 'on' && targetAnd(sent[0], 'option', 'value') && !(await menu()).open, { m, sent });
+  atSpeed && sent.length === 1 && sent[0].type === 'set-session-option' && sent[0].option === 'fast' && sent[0].value === 'on' && targetAnd(sent[0], 'option', 'value', 'for') && sent[0].for === nowFor() && !(await menu()).open, { m, sent });
 
 await prestartOf('fast-on');
 r = await row();
@@ -1994,28 +2106,31 @@ await afterMenu();
 await page.size(1440, 900);
 
 // ---------- Each menu over each card ----------
-// Each menu of the panel (a running session's Where and Chrome have
-// none), over each kind of card, at four sizes: a popover 6 px over its
-// chip, inside the window and the panel, under the thread's header.
+// Each menu of the panel, over each thing the panel shows over its box
+// (the follow before a session and beside a stopped one, a crashed
+// session's card, one with Continue and the warning, an ask), at four
+// sizes: a popover 6 px over its chip, inside the window and the panel,
+// under the thread's header. Where and Chrome have no menu while a
+// session runs or beside one his message continues: set at start.
 const badly = [];
 // cutsButtons: the card's buttons the open menu lies over, in part or
 // whole. Where's and Chrome's menus are short: in a window of the usual
-// height they lie clear of the card's buttons (a menu's edge through
-// "Start a new session" reads as a broken button).
+// height they lie clear of the card's buttons (a menu's edge through a
+// button reads as a broken button).
 const cutsButtons = () => js(`(() => { const m = document.querySelector('.sp-menu').getBoundingClientRect(); return [...document.querySelectorAll('#session .sp-cardslot button')].filter((b) => b.getClientRects().length).map((b) => [b.textContent, b.getBoundingClientRect()]).filter(([, b]) => b.left < m.right && m.left < b.right && b.top < m.bottom && m.top < b.bottom).map(([t]) => t); })()`);
 const cutButtons = [];
 let small = 0;
 let overCard = 0;
 for (const [w, h] of [[1440, 900], [1200, 900], [760, 900], [960, 520]]) {
   await page.size(w, h);
-  for (const st of ['prestart', 'stopped', 'bypass-stored', 'crashed', 'asks']) {
+  for (const st of ['prestart', 'stopped', 'crashed-bypass', 'crashed', 'asks']) {
     if (st === 'prestart') await prestartOf(st);
     else {
       await show(st);
       await page.endHold();
       await intoPanel();
     }
-    for (const k of st === 'asks' ? ['m', 'p'] : ['m', 'p', 'W', 'b']) {
+    for (const k of st === 'asks' || st === 'crashed-bypass' ? ['m', 'p'] : ['m', 'p', 'W', 'b']) {
       await page.key(k);
       if (!(await menu()).open) continue;
       overCard++;
@@ -2032,9 +2147,9 @@ for (const [w, h] of [[1440, 900], [1200, 900], [760, 900], [960, 520]]) {
     }
   }
 }
-check(`each of the panel's menus (m, p, W, b), over a card that says no session yet, a stopped one, one that ran in Bypass permissions, a crashed one and an ask, at 1440, 1200, 760 and 960x520 (${overCard} menus): each is 6 px over its chip, inside the window and the panel, under the thread's header, and the box under it shows no hint`,
-  overCard === 72 && !badly.length, { overCard, badly });
-check(`Where's and Chrome's menus over each of those cards at 1440, 1200 and 760 (${small} menus) lie clear of the card's buttons: no menu's edge runs through Start`, small === 24 && !cutButtons.length, { small, cutButtons });
+check(`each of the panel's menus (m, p, W, b), before a session, beside one he stopped, over the card of one that crashed in Bypass permissions and can continue (m and p: the rest is set at start), of a crashed one and of an ask, at 1440, 1200, 760 and 960x520 (${overCard} menus): each is 6 px over its chip, inside the window and the panel, under the thread's header, and the box under it shows no hint`,
+  overCard === 64 && !badly.length, { overCard, badly });
+check(`Where's and Chrome's menus in each of those that has them, at 1440, 1200 and 760 (${small} menus), lie clear of the buttons over the box: no menu's edge runs through one`, small === 18 && !cutButtons.length, { small, cutButtons });
 await page.endHold();
 await page.size(1440, 900);
 

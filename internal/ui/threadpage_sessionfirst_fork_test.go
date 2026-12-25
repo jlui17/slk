@@ -31,14 +31,15 @@ func TestSessionPanel_BeforeASessionHisMessageStartsOne(t *testing.T) {
 		t.Errorf("read: loading %v, message %q, placeholder %q, next %v, began %q; want his message to start one, no \"Next session\" and no session's start", v.Loading, v.Message, v.Placeholder, v.OptionsNext, v.Began)
 	}
 	startWith(t, app, pageURL, "f1", k, "Add a rain warning")
-	if v := panelOf(app, k); !v.Running || v.Message != "" || v.Began != fmt.Sprint(pinClock.UnixMilli()) {
-		t.Errorf("running: %v, message %q, began %q; want a running session that takes his message itself, begun at the clock", v.Running, v.Message, v.Began)
+	if v := panelOf(app, k); !v.Running || v.Message != "" || v.Began != fmt.Sprint(pinClock.Unix()) || v.For != v.Began {
+		t.Errorf("running: %v, message %q, began %q, for %q; want a running session that takes his message itself, begun at the clock, whose row is its own", v.Running, v.Message, v.Began, v.For)
 	}
 }
 
 // A stopped session slk can continue: the part says his message resumes
 // it, and the box says so. One slk cannot continue (the host never
-// started it) says his message starts a new one.
+// started it) says his message starts a new one, in the box's words
+// before a session: one sentence wherever his message starts one.
 func TestSessionPanel_BesideAStoppedSessionHisMessageContinuesOrStarts(t *testing.T) {
 	app, _, _, k, _ := restoredApp(t, pinned.StateFollowing, ranWith)
 	if v := panelOf(app, k); v.Stopped == nil || !v.Stopped.Continue || v.Message != gui.SessionMessageResumes || v.Placeholder != "Write to continue this session" {
@@ -49,7 +50,7 @@ func TestSessionPanel_BesideAStoppedSessionHisMessageContinuesOrStarts(t *testin
 	fakes.fail["start"] = fmt.Errorf("8 sessions run already; stop one first")
 	readOptions(t, app, pageURL, k)
 	startWith(t, app, pageURL, "f1", k, "Add a rain warning")
-	if v := panelOf(app, k); v.Stopped == nil || v.Stopped.Continue || v.Message != gui.SessionMessageStarts || v.Placeholder != "Write to start a new session" {
+	if v := panelOf(app, k); v.Stopped == nil || v.Stopped.Continue || v.Message != gui.SessionMessageStarts || v.Placeholder != sessionPlaceholder(pinned.StateFollowing) {
 		t.Errorf("a session the host never started: card %+v, message %q, placeholder %q; want his message to start a new one", v.Stopped, v.Message, v.Placeholder)
 	}
 	// With no claude host nothing can start: the box takes nothing.

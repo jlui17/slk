@@ -82,6 +82,7 @@ func (a *App) buildThreadState(key threadStateFed, now time.Time) gui.ThreadStat
 	v.Snoozed = pinned.GroupOf(t, now) == pinned.Snoozed
 	v.Settled = !t.SettledAt.IsZero()
 	v.Follow, v.Session = a.followControl(t.Session, now) // threadpage_followpage_fork.go
+	v.Session = chipWordOf(v.Session, a.followTranscript(pinned.Key{Team: a.activeTeamID, Channel: key.ch, Thread: key.ts}))
 	v.Line = pinned.SessionLineOf(t, now)
 	return v
 }

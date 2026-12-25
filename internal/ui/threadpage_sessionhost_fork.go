@@ -294,7 +294,7 @@ func (a *App) sessionJoined(k pinned.Key, s claudesession.HostSession) tea.Cmd {
 	case t != nil && s.Exit != nil && t.Run == s.Run && t.Seen >= s.N:
 		return nil // it has all of it
 	}
-	if f.bypassChosen(k) {
+	if f.bypassChosen(k) || f.bypassForContinue(k) {
 		f.bypassSpent(k) // threadpage_sessionbypass_fork.go
 		a.followChanged()
 	}

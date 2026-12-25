@@ -354,6 +354,22 @@ func StartingWord() Word {
 	return newWord(KindSessionWorking, "Starting", ShapeArc, ToneBlue, 600)
 }
 
+// ContinuingWord is the word of a stopped session whose continue is on
+// its way: the page shows it from the reader's c, or his message, until
+// slk draws the session running again, as it shows StartingWord for a
+// start.
+func ContinuingWord() Word {
+	return newWord(KindSessionWorking, "Continuing", ShapeArc, ToneBlue, 600)
+}
+
+// FailedWord is the word of a session that stopped by failing, in its
+// panel's header: Stopped, as SessionWord says it, with the amber
+// triangle of what needs the reader, as its card's line has and as
+// Halted has.
+func FailedWord() Word {
+	return newWord(KindStopped, "Stopped", ShapeTriangle, ToneAmber, 600)
+}
+
 // sessionAsksInPane is the third line's text of a session that asks
 // something slk cannot read: stage 2 sees from herdr only that Claude
 // Code waits on him in its pane, not what it asks.

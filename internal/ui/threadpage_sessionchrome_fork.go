@@ -25,10 +25,10 @@ import (
 //     took a start or a continue of the thread's, or another slk's
 //     session took the thread (chromeSpent). A start or a continue the
 //     host refused spends nothing.
-//   - Continue resumes a session with the setting it ran with, and its
-//     card says so while a new session would start otherwise
-//     (chromeNote). The row of a session that comes back is that
-//     session's own, as before.
+//   - Continue resumes a session with the setting it ran with, which
+//     its own row says, as set (sessionOptionsPanel): the new session's
+//     is in the panel of the new session. The row of a session that
+//     comes back is that session's own, as before.
 //   - Until the host has answered about (follows.chromeKnown), nothing
 //     says whether this Mac has it: the row says slk is checking, and a
 //     start or a choice of it is refused and asks again (chromeAsked).
@@ -95,19 +95,6 @@ func (a *App) askAboutAgain() tea.Cmd {
 		return nil
 	}
 	return a.askAbout() // threadpage_sessionoptions_fork.go
-}
-
-// chromeNote is the stopped card's line when Continue resumes k's session
-// with another Chrome setting (with's, as it ran) than a new session
-// starts with; none where the row does not say On or Off.
-func (f *follows) chromeNote(k pinned.Key, with claudesession.Options) []string {
-	if !f.chromeKnown || !f.chrome || f.comesBack(k) || f.shownChoice(k).Chrome == with.Chrome {
-		return nil
-	}
-	if with.Chrome == "on" {
-		return []string{"Continue resumes it with Chrome, as it ran."}
-	}
-	return []string{"Continue resumes it without Chrome, as it ran."}
 }
 
 // chromeAsked refuses an act that needs to know whether this Mac has

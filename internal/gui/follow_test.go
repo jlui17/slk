@@ -65,6 +65,12 @@ func TestRenderThreadStateFollowControl(t *testing.T) {
 		// holds, after its control and hidden, the chip the page shows
 		// while a start is on its way: Working's chip with the word
 		// Starting.
+		// Beside a stopped one it also holds the chip of a continue on its
+		// way, the same chip with the word Continuing.
+		continuing := `<button type="button" class="ts-chip" data-action="panel" data-key="session" data-s="session-working" data-continuing hidden `
+		if at := strings.Index(slot, continuing); (at > 0) != (c.name == "stopped") || (at > 0 && (!strings.Contains(slot[at:], ">Continuing</span>") || !strings.Contains(slot[at:], `class="i spin"`))) {
+			t.Errorf("%s: the slot's chip of a continue on its way (want one beside a stopped session only, Working's with the word Continuing): %s", c.name, slot)
+		}
 		starting := `<button type="button" class="ts-chip" data-action="panel" data-key="session" data-s="session-working" data-starting hidden `
 		wantStarting := c.name == "start" || c.name == "stopped"
 		if n := strings.Count(slot, "data-starting"); (n == 1) != wantStarting || (n == 0) == wantStarting {

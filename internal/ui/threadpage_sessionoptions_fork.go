@@ -64,29 +64,25 @@ func (f *follows) choiceOf(k pinned.Key) claudesession.Options {
 	return f.defaultChoice()
 }
 
-// shownChoice is the options k's row shows for what starts next, which
-// a new session starts with: while its stopped session can be continued,
-// what Continue runs with (continueOptions), with where a new session
-// runs as the thread's choice, and with the thread's own mode when the
-// stopped session ran in Bypass permissions, which no new session takes
-// from it (Continue alone resumes it so, and its card says that); else
-// the thread's choice, at the speed slk offers its model. Either is in
-// Bypass permissions when the reader chose that for it. The row of a
-// session that comes back is that session's own, with no new one to
-// start beside it: it shows the mode it ran in, Bypass permissions too,
-// which is what his message or Continue resumes it in.
+// shownChoice is the options a new session of k starts with, which the
+// new session's panel shows: the thread's kept choice, at the speed slk
+// offers its model, in Bypass permissions only when the reader chose
+// that for the new session (bypassChosen). A stopped session's own row
+// is not this: it shows what its continue runs with (continueOptions),
+// and a choice made on it changes that session's record alone. The one
+// exception is a session that comes back: its row is the session's own
+// with no new one to start beside it, so this is what it resumes with,
+// Bypass permissions too, with where a new session runs as the thread's
+// choice.
 func (f *follows) shownChoice(k pinned.Key) claudesession.Options {
 	o := f.choiceOf(k)
-	if f.canContinue(k) {
+	if f.canContinue(k) && f.comesBack(k) { // threadpage_sessionlost_fork.go
 		c, _ := f.continueOptions(k) // threadpage_sessionrecord_fork.go
 		c.Where = o.Where
-		if !f.comesBack(k) {
-			c.Chrome = f.nextChrome(k, o) // threadpage_sessionchrome_fork.go
-		}
-		if c.Mode == claudesession.ModeBypass && !f.bypassChosen(k) && !f.comesBack(k) { // threadpage_sessionbypass_fork.go, threadpage_sessionlost_fork.go
-			c.Mode = o.Mode
-		}
 		return c
+	}
+	if o.Fast == "" { // options kept before fast mode was one, as recordOptions has it
+		o.Fast = f.defaultChoice().Fast
 	}
 	if f.bypassChosen(k) { // threadpage_sessionbypass_fork.go
 		o.Mode = claudesession.ModeBypass
@@ -141,15 +137,21 @@ func optionsRefusal(o claudesession.Options) string {
 }
 
 // pageSetSessionOption is the reader's choice in the panel's composer
-// row: one option of the thread, by name. A name slk does not offer is
-// refused without being repeated. While the session runs, the host
-// changes it, and the choice is kept once it did; else the choice is
-// kept for the thread's next session, and, while a stopped session can
-// be continued, in its record too: Continue runs with what the row shows.
-// Two are held, not kept: Bypass permissions, set only before a session
-// starts (chooseBypass, threadpage_sessionbypass_fork.go), and Chrome on
-// a thread that had a session, which is the next new session's alone and
-// never Continue's (chooseNextChrome, threadpage_sessionchrome_fork.go).
+// row: one option, by name, for the panel the request names (For): a
+// session's own row by that session's start, or the new session's. A
+// name slk does not offer is refused without being repeated, and so is a
+// panel the thread does not show, so a choice made as the panel changed
+// lands nowhere. The two panels hold two choices. While the session
+// runs, the host changes it, and the choice is kept once it did. A
+// choice on a stopped session's own row changes that session's record
+// alone, which is what its continue runs with; a choice in the new
+// session's panel is kept for the thread's next new session alone and
+// leaves the record as it is. Two are held, not kept: Bypass
+// permissions, set only before a session starts and only for the panel
+// it was chosen in (chooseBypass, threadpage_sessionbypass_fork.go), and
+// Chrome on a thread that had a session, which is the next new session's
+// alone and never Continue's (chooseNextChrome,
+// threadpage_sessionchrome_fork.go).
 func (a *App) pageSetSessionOption(act gui.Action) (tea.Cmd, pageOutcome) {
 	k := pinnedKeyOf(act.Target)
 	args := act.Args.(*gui.SessionOption)
@@ -160,6 +162,21 @@ func (a *App) pageSetSessionOption(act gui.Action) (tea.Cmd, pageOutcome) {
 	f := &a.follows
 	if _, read := f.choice[k]; !read && !f.running(k) {
 		return nil, refused("slk has not read this thread's options yet, so nothing changed. Show its Claude Code panel first.")
+	}
+	// The choice names the panel it was made in, and is for that panel
+	// alone: the session's own row (own), or a new session's.
+	panel := a.buildSessionPanel(sessionPanelFed{team: k.Team, ch: k.Channel, ts: k.Thread}, a.now())
+	own := args.For != gui.SessionForNew
+	if args.For == "" || (args.For != panel.For && (own || panel.New == nil)) {
+		return nil, refused("The panel changed as you chose, so nothing changed. Look at it, then choose again.")
+	}
+	// Where a session runs, and a stopped one's Chrome, are set at its
+	// start: its own row offers neither.
+	if own && !f.running(k) && opt == claudesession.OptionWhere {
+		return nil, refused("Where it runs is set when a session starts, so nothing changed.")
+	}
+	if own && !f.running(k) && opt == claudesession.OptionChrome && !f.comesBack(k) {
+		return nil, refused("Chrome is set when a session starts, so nothing changed.")
 	}
 	if f.running(k) && opt == claudesession.OptionWhere {
 		return nil, refused("Where it runs is set when a session starts: stop this one, choose, then start a new one.")
@@ -179,7 +196,7 @@ func (a *App) pageSetSessionOption(act gui.Action) (tea.Cmd, pageOutcome) {
 	if opt == claudesession.OptionChrome && f.byKey[k] != nil && !f.comesBack(k) {
 		return a.chooseNextChrome(k, name) // threadpage_sessionchrome_fork.go
 	}
-	if why := f.fastRefusal(k, opt, name); why != "" { // threadpage_sessionfast_fork.go
+	if why := f.fastRefusal(k, opt, name, own); why != "" { // threadpage_sessionfast_fork.go
 		return nil, refused(why)
 	}
 	delete(f.fastWentOff, k)
@@ -197,15 +214,20 @@ func (a *App) pageSetSessionOption(act gui.Action) (tea.Cmd, pageOutcome) {
 	}
 	if opt == claudesession.OptionMode {
 		if name == claudesession.ModeBypass {
-			return a.chooseBypass(k)
+			return a.chooseBypass(k, own)
 		}
-		f.bypassSpent(k)
+		f.bypassUnchosen(k, own)
 	}
-	off := a.fastOffWith(k, opt, name) // threadpage_sessionfast_fork.go: before the model changes
+	off := a.fastOffWith(k, opt, name, own) // threadpage_sessionfast_fork.go: before the model changes
+	if own {
+		// The session's own row: its record alone, which is what its
+		// continue runs with. The thread's choice, a new session's, is
+		// not touched, and is kept as it stands where the store had none.
+		kept := a.keepOwnRowOption(k, opt, name) // threadpage_sessionrecord_fork.go
+		a.followChanged()
+		return tea.Batch(kept, off), pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
+	}
 	kept := a.keepChoice(act.ID, k, opt, name)
-	if f.canContinue(k) && opt != claudesession.OptionWhere {
-		kept = tea.Batch(kept, a.keepRecordOption(k, opt, name)) // threadpage_sessionrecord_fork.go
-	}
 	return tea.Batch(kept, off), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
 }
 
@@ -329,13 +351,17 @@ func (a *App) sessionOptionReplied(m sessionReplyMsg) (tea.Cmd, bool) {
 }
 
 // sessionOptionsPanel fills the composer row of v: the options the
-// session runs with, or with none running the thread's choice for its
-// next session; each with its menu, the thread's choice checked.
+// session runs with, or with none running choice: what his message or
+// Continue starts it again with, else the thread's choice for its next
+// session; each with its menu, the choice checked.
 func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice claudesession.Options, chrome, chromeKnown bool, models claudesession.ModelList) gui.SessionPanel {
 	// A session that comes back is this session still, not the next one:
 	// the row shows what it starts again with. So is one slk has not
-	// heard about from the claude host yet.
-	v.OptionsNext = !v.Running && !v.ComesBack && !v.Connecting && !v.Prestart // before a session nothing says one is next
+	// heard about from the claude host yet, and a stopped one slk can
+	// continue (again), which resumes where it ran and with the Chrome
+	// setting it ran with: both are set, as while it runs.
+	again := v.Stopped != nil && v.Message == gui.SessionMessageResumes
+	v.OptionsNext = !v.Running && !v.ComesBack && !v.Connecting && !v.Prestart && !again // before a session nothing says one is next
 	v.Choice = choice.String()
 	model := "" // the model the row shows, whose level the effort's row follows
 	for _, row := range []struct {
@@ -385,14 +411,18 @@ func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice
 		// Chrome: what claude offers while it runs, set at start; with no
 		// extension on this Mac, not available; before the host said, checking.
 		if row.opt == claudesession.OptionChrome {
-			if r, fixed := chromeRow(r, v.Running, t, chrome, chromeKnown); fixed {
+			r, fixed := chromeRow(r, v.Running, t, chrome, chromeKnown)
+			if again && !fixed {
+				r.Fixed, fixed = true, true
+			}
+			if fixed {
 				v.Options = append(v.Options, r)
 				continue
 			}
 		}
 		// Where is set when the session starts: while it runs, the row
 		// names the worktree it runs in, and offers no menu.
-		if row.opt == claudesession.OptionWhere && (v.Running || v.ComesBack) {
+		if row.opt == claudesession.OptionWhere && (v.Running || v.ComesBack || again) {
 			r.Fixed = true
 			if t.Worktree != "" {
 				r.Value = "Worktree " + t.Worktree
@@ -489,6 +519,7 @@ func (a *App) sessionPrestart(v gui.SessionPanel) gui.SessionPanel {
 		return v
 	}
 	v.Prestart, v.Folder, v.Message, v.Placeholder = true, a.follows.cfg.Folder, gui.SessionMessageStarts, sessionPlaceholder(pinned.StateFollowing)
+	v.For = gui.SessionForNew
 	if _, read := a.follows.choice[k]; !read {
 		v.Loading = true
 		return v

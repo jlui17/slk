@@ -415,7 +415,7 @@ func (a *App) resumeSession(k pinned.Key, message string, bySlk bool, id string)
 	opts, notes := f.continueOptions(k)
 	if bySlk {
 		opts, notes = f.recordOptions(k)
-		if f.bypassChosen(k) {
+		if f.bypassForContinue(k) {
 			notes = append(notes, bypassNotTaken(opts.Mode))
 		}
 	}

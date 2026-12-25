@@ -165,7 +165,7 @@ func followHTML(v ThreadState) string {
 		chip := fmt.Sprintf(`<button type="button" class="ts-chip" data-action="panel" data-key="session" data-s="%s" title="%s" aria-label="Claude Code session">%s<span class="lbl">Claude Code</span>%s</button>`,
 			esc(string(w.Kind)), esc(tip), pinnedIcon("claude", "cc"), pinnedWordHTML(w))
 		if w.Kind == pinned.KindStopped {
-			chip += followStartingHTML
+			chip += followStartingHTML + followContinuingHTML
 		}
 		return chip
 	}
@@ -176,6 +176,12 @@ func followHTML(v ThreadState) string {
 // the chip of a session that works, with the word Starting.
 var followStartingHTML = fmt.Sprintf(`<button type="button" class="ts-chip" data-action="panel" data-key="session" data-s="%s" data-starting hidden title="Claude Code is starting. Show or hide its panel" aria-label="Claude Code session">%s<span class="lbl">Claude Code</span>%s</button>`,
 	esc(string(pinned.StartingWord().Kind)), pinnedIcon("claude", "cc"), pinnedWordHTML(pinned.StartingWord()))
+
+// followContinuingHTML is the header's chip while a continue of a
+// stopped session is on its way: the same chip with the word Continuing
+// (session.js, continuing).
+var followContinuingHTML = fmt.Sprintf(`<button type="button" class="ts-chip" data-action="panel" data-key="session" data-s="%s" data-continuing hidden title="Claude Code is continuing. Show or hide its panel" aria-label="Claude Code session">%s<span class="lbl">Claude Code</span>%s</button>`,
+	esc(string(pinned.ContinuingWord().Kind)), pinnedIcon("claude", "cc"), pinnedWordHTML(pinned.ContinuingWord()))
 
 // sessionLineHTML is the line above the box, while the session's panel
 // is hidden: the session's lead in bold, its text, and its button, which

@@ -244,9 +244,9 @@ func TestSessionOptionsHTML_WhatARunningSessionCannotChange(t *testing.T) {
 // shape, and on its row of the menu, in the slot every row of that list
 // has its shape in. The panel says the warning once:
 // before Start with the triangle, beside the mode of a running session
-// without (the button has it), and on a stopped session's card in a line
-// of its own above the buttons, which says so when Continue alone runs
-// in it.
+// without (the button has it), on the card of a session that stopped by
+// itself in a line of its own above Continue, and in the box's row of
+// one he ended, which has no card.
 func TestSessionOptionsHTML_BypassPermissions(t *testing.T) {
 	tri := sessionOptionIcon("mode", "bypassPermissions")
 	auto := sessionOptionIcon("mode", "auto")
@@ -274,8 +274,12 @@ func TestSessionOptionsHTML_BypassPermissions(t *testing.T) {
 		// So it is beside a stopped session slk cannot continue, which his message starts a new one beside.
 		"stopped for good": {SessionPanel{OptionsNext: true, CanFollow: true, Message: SessionMessageStarts, Stopped: &SessionStopped{Why: "Claude Code exited."}}, `<div class="sp-says" data-slot="says"><span class="sp-next">Next session</span><span class="sp-warn">` + tri + `Claude Code acts without asking.</span></div><div class="sp-opts" data-slot="opts">`},
 		"running":          {SessionPanel{Running: true}, `<div class="sp-says" data-slot="says"><span class="sp-warn">` + tri + `Claude Code acts without asking.</span></div><div class="sp-opts" data-slot="opts">`},
-		"stopped": {SessionPanel{OptionsNext: true, Stopped: &SessionStopped{Why: "Stopped by you.", Continue: true}},
-			`<div class="sp-stopped"><p class="sp-warn sp-warnline">` + tri + `<span><span>Claude Code acts without asking.</span></span></p><p class="sp-why">`},
+		// A session that stopped by itself has it on its card, beside Continue, as a halted one has.
+		"stopped": {SessionPanel{Message: SessionMessageResumes, Stopped: &SessionStopped{Why: "Claude Code exited.", Continue: true}},
+			`</p><div class="sp-press"><span class="sp-warn">` + tri + `Claude Code acts without asking.</span><div class="sp-acts"><button type="button" class="sp-btn sp-main" data-action="continue-session"`},
+		// One he ended has no card: the box is where he continues it.
+		"stopped by him": {SessionPanel{Message: SessionMessageResumes, Stopped: &SessionStopped{Why: "Stopped by you.", Continue: true, ByReader: true}},
+			`<div class="sp-says" data-slot="says"><span class="sp-warn">` + tri + `Claude Code acts without asking.</span></div><div class="sp-opts" data-slot="opts">`},
 	} {
 		c.v.Options = []SessionOptionRow{mode}
 		got := panel(c.v)
@@ -287,22 +291,5 @@ func TestSessionOptionsHTML_BypassPermissions(t *testing.T) {
 		if n := strings.Count(got, `class="sp-warn`); n != 1 {
 			t.Errorf("%s: the warning shows %d times:\n%s", name, n, got)
 		}
-	}
-	// The session ran in it and the row shows another mode: Continue's
-	// line, and no mark.
-	mode.Value, mode.Name, mode.Warn = "Auto", "auto", false
-	got := panel(SessionPanel{OptionsNext: true, Choice: "opus/default/auto/folder/off", Continues: "opus/default/bypassPermissions/folder/off",
-		Options: []SessionOptionRow{mode}, Stopped: &SessionStopped{Why: "Stopped by you.", Continue: true, ContinueBypass: true}})
-	for _, w := range []string{
-		`data-choice="opus/default/auto/folder/off" data-continues="opus/default/bypassPermissions/folder/off"`,
-		`<div class="sp-stopped"><p class="sp-warn sp-warnline">` + tri + `<span><span>Continued, it runs in Bypass permissions:</span> <span>Claude Code acts without asking.</span></span></p><p class="sp-why">`,
-		`</b></span></p><div class="sp-acts"><button type="button" class="sp-btn" data-action="start-session" data-start="message"`,
-	} {
-		if !strings.Contains(got, w) {
-			t.Errorf("Continue alone in it: no %s in\n%s", w, got)
-		}
-	}
-	if strings.Contains(got, "sp-mark") || !strings.Contains(got, `aria-label="Mode: Auto"><span class="sp-ico">`+auto+`</span><b>Auto</b>`+sessionIcon("opens", "sp-opens")+`</button>`) || strings.Count(got, `class="sp-warn`) != 1 {
-		t.Errorf("Continue alone in it:\n%s", got)
 	}
 }
