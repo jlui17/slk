@@ -583,7 +583,11 @@ await press('Escape');
 l = await typed('hide');
 const hidesBefore = l.rows.filter((r) => /^Hide( Claude Code.*)?$/.test(r.label)).map((r) => r.k);
 await press('Escape');
+// A start waits for its button and for every chip of the options' row
+// (session.js, rowStill). The where menu, closed above, was one chip's
+// own and lay over two more: their still time began when it closed.
 await looked('#session [data-start="follow"]');
+for (const chip of await js("[...document.querySelectorAll('#session .sp-opt')].map((o) => o.dataset.option)")) await looked(`#session .sp-opt[data-option="${chip}"]`);
 l = await typed('follow');
 check('before a session starts s is one row there, Hide Claude Code, and "Follow this thread" is a row with no key',
   JSON.stringify(hidesBefore) === JSON.stringify(['Claude Code: Hide Claude Code']) && JSON.stringify(l.rows.map((r) => [r.k, ...r.keys])) === JSON.stringify([['Claude Code: Follow this thread']]), { hidesBefore, follow: l.rows });
