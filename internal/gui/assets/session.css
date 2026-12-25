@@ -417,9 +417,9 @@
    the buttons it has a line of its own over them, and is cut with an
    ellipsis only in a card narrower than its words. A session that failed
    (.sp-stopfailed) keeps claude's lines, which say why, between the two.
-   Where the box takes nothing (slk can run no
-   session here), the field under a stopped session's short card goes
-   too, and its card's edge with it: it would say "The session stopped"
+   Where the box takes nothing (slk can run no session here), the field
+   under a stopped session's short card goes too (.sp-nofield), and its
+   card's edge with it: it would say "The session stopped"
    under a card that says why. Its foot row stays, the next session's
    chips. A box that takes his message stays: it is how the session
    continues, or a new one starts. A transcript left with less than a
@@ -432,8 +432,8 @@
 [data-look="t3"] #session .sp-short > .sp-cnote { flex: 1 1 100%; margin-top: 0; }
 [data-look="t3"] #session .sp-short > .sp-acts, [data-look="t3"] #session .sp-short > .sp-press { flex: none; max-width: 100%; margin-left: auto; margin-top: 0; }
 [data-look="t3"] #session .sp-short > .sp-press > .sp-acts, [data-look="t3"] #session .sp-short > .sp-press > .sp-warn { margin-top: 0; }
-[data-look="t3"] #session .sp-cardslot:has(> .sp-short) + .sp-boxrow:has(.sp-field:disabled) > :not(.sp-boxfoot) { display: none; } /* the field, in its rich view's wrap or not */
-[data-look="t3"] #session .sp-cardslot:has(> .sp-short) + .sp-boxrow:has(.sp-field:disabled) { padding: 0 0 0 12px; border-color: transparent; background: none; }
+[data-look="t3"] #session .sp-boxrow.sp-nofield > :not(.sp-boxfoot) { display: none; } /* the field, in its rich view's wrap or not */
+[data-look="t3"] #session .sp-boxrow.sp-nofield { padding: 0 0 0 12px; border-color: transparent; background: none; }
 [data-look="t3"] #session.sp-tight .sp-scroll { visibility: hidden; }
 [data-look="t3"] #session .sp-optmenu { display: none; }
 /* A chip's menu: a popover over the page, 6 px over its chip, placed by

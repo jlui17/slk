@@ -14852,9 +14852,19 @@ opening 776, a pinned row's state 496, a line in the Claude Code panel
 481. With the class, 120, 122, 160, 211, 122 and 159.
 `tools/pagetest/gesture-restyle.mjs` holds those, and the pointer onto
 the next message (58), each under 300 elements, the median of 3. A
-:has() stays fine where its subject is small (a message, a menu row):
-only an element that can hold the whole page makes every change under
-it a restyle of the page.
+:has() stays fine where its subject is small (a message, a menu row)
+and the rule's last step names a class or a tag: an element that can
+hold the whole page makes every change under it a restyle of the page,
+and a last step that names nothing makes every change the :has() could
+hold for a restyle of all below that step. `session.css` hid the field
+of a box that takes nothing by `.sp-cardslot:has(> .sp-short) +
+.sp-boxrow:has(.sp-field:disabled) > :not(.sp-boxfoot)`, true only in a
+short window under a stopped session, and each letter typed in the
+panel's box restyled about 250 elements for it; with a class `fit`
+writes (`sp-nofield`, `session.js`) a letter restyles about 45. With
+all 56 :has() rules of the page taken out, 13 other gestures restyled
+at most 74 elements fewer, so the rest stay. The same check refuses
+that shape in every stylesheet.
 
 Rejected: previewing through slk's thread panel (it marks a thread read
 and moves slk's focus); reading Slack for every preview (the cache

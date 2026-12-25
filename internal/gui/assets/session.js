@@ -483,10 +483,16 @@
   function fit() {
     if (!shownFor) return;
     const card = cardSlot.querySelector('.sp-stopped');
-    card?.classList.remove('sp-short');
+    // A class says it of the box, and no :has(): a rule with one made each
+    // letter typed there restyle all of the box (gesture-restyle.mjs).
+    const short = (on) => {
+      card?.classList.toggle('sp-short', on);
+      fieldRow.classList.toggle('sp-nofield', on && field.disabled);
+    };
+    short(false);
     panel.style.minHeight = '';
     const over = () => panel.scrollHeight > panel.clientHeight;
-    if (over() && card) card.classList.add('sp-short');
+    if (over() && card) short(true);
     if (over()) panel.style.minHeight = `${panel.scrollHeight}px`;
     const pad = getComputedStyle(talk);
     panel.classList.toggle('sp-tight', talk.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom) < lineHeight);

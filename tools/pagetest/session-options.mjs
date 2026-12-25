@@ -1439,6 +1439,13 @@ for (const [w, h] of [[960, 520], [760, 600]]) {
   v = await inView();
   check(`${w}x${h}: a session that crashed, the box, the row, the foot and "Follow this thread" over the box are all on screen, and so are claude's lines, which say why: "Claude Code exited with code 3." whole, claude's lines under it, and no button on the card`, allInView(v) && v.press === true && shortCard(v, 'Claude Code exited with code 3.') && v.short.stderr && !v.short.button, v);
   await page.shot(`session-crashed-${w}x${h}.png`);
+  // The same card where slk can run no session: the box takes nothing,
+  // so its field and its edge go and its foot row stays.
+  await show('crashed', fx('crashed', 'session').replace('data-message="start"', 'data-message=""'));
+  v = await inView();
+  const box = await js(`(() => { const r = document.querySelector('#session .sp-boxrow'), s = getComputedStyle(r), f = document.getElementById('session-box'); return { off: f.disabled, field: f.getClientRects().length > 0, foot: r.querySelector('.sp-boxfoot').getClientRects().length > 0, edge: s.borderTopColor, pad: s.padding }; })()`);
+  check(`${w}x${h}: a session that crashed where slk can run none: its short card says why, the box under it shows no field and no edge, and its row stays`,
+    shortCard(v, 'Claude Code exited with code 3.') && v.row && v.foot && box.off && !box.field && box.foot && box.edge === 'rgba(0, 0, 0, 0)' && box.pad === '0px 0px 0px 12px', { v, box });
   await show('asks');
   v = await inView();
   check(`${w}x${h}: a session that asks, the whole ask, the box, the row and the foot are all on screen`, allInView(v) && v.ask === true, v);

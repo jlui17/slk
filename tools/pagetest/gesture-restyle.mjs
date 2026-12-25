@@ -5,8 +5,8 @@
 // the gesture to two frames after it, for j and k, the pointer onto the
 // next message, a letter in the reply box and in the channel's box, a
 // reaction arriving, a thread opening beside the conversation, a pinned
-// row's state changing, and a line arriving in the Claude Code panel
-// (which shows only in the thread view). Each is tried 3 times, and the
+// row's state changing, and, in the Claude Code panel (which shows only
+// in the thread view), a letter in its box and a line arriving. Each is tried 3 times, and the
 // row takes the median.
 // A :has() whose subject is the frame (resize.css's
 // .frame:has(> #pinned > *) was one) puts the frame in every :has()
@@ -14,7 +14,12 @@
 // its subject: j restyled about 1,390 of the page's 10,100 elements, a
 // reaction 1,640, a letter 510; with the frame's has-pinned class in its
 // place each is 108 to 215. The bound, 300, is under a third of the
-// smallest of those before. Real parts on the stub; invented content.
+// smallest of those before. A :has() before the last step of a rule that
+// names no class or tag there restyles all below that step at each
+// change it could hold for: session.css had one that hid the panel box's
+// field (.sp-boxrow:has(.sp-field:disabled) > :not(.sp-boxfoot)), and a
+// letter in that box restyled every element of it. That row's bound is
+// PANEL_BOUND. Real parts on the stub; invented content.
 //
 //   node tools/pagetest/gesture-restyle.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
@@ -22,6 +27,7 @@ import { setup, check, sleep, state } from './questions/stub.mjs';
 import { fixture, done } from './lib.mjs';
 
 const BOUND = 300;
+const PANEL_BOUND = 100;
 const THREAD = 'C1/1796290860.000100';
 const h = await setup('gesture-restyle');
 const { js, page, s } = h;
@@ -58,7 +64,7 @@ async function restyled(act) {
 }
 
 const rows = [];
-async function gesture(name, prep, act) {
+async function gesture(name, prep, act, bound = BOUND) {
   const tries = [];
   for (let i = 0; i < 3; i++) {
     await prep?.(i);
@@ -67,7 +73,7 @@ async function gesture(name, prep, act) {
   }
   const counts = tries.map((t) => t?.elements ?? null);
   const median = counts.includes(null) ? null : [...counts].sort((x, y) => x - y)[1];
-  rows.push({ name, median, tries });
+  rows.push({ name, bound, median, tries });
 }
 
 const center = (id) => js(`(() => { const r = document.getElementById(${JSON.stringify(id)}).getBoundingClientRect(); return [r.left + 200, r.top + r.height / 2]; })()`);
@@ -117,6 +123,9 @@ await page.endHold();
 await page.asReader("(slk.pinned.view('thread'), 0)");
 await page.endHold();
 const panel = await h.until(() => js(`document.getElementById('frame').classList.contains('session-open')`), 5000);
+await gesture("a letter in the Claude Code panel's box", async (i) => { if (i === 0) await page.click('#session-box'); }, () => page.key('a'), PANEL_BOUND);
+await js(`document.getElementById('session-box').value = ''`);
+await h.blur();
 await gesture('a line arriving in the Claude Code panel', null, async (i) => {
   const lines = () => js(`document.getElementById('session').textContent.length`);
   const was = await lines();
@@ -127,6 +136,38 @@ await gesture('a line arriving in the Claude Code panel', null, async (i) => {
 
 console.log('INFO what each gesture restyled (median elements; each try elements and ms of the thread)', JSON.stringify({ shown, panel, rows }));
 check('the conversation holds 1,000 messages beside the thread in the Slack view, with the sidebar drawn, and the Claude Code panel shows in the thread view', shown.view === 'slack' && shown.sidebar && shown.messages > 1000 && shown.thread && panel, { shown, panel });
-for (const r of rows) check(`${r.name} restyles fewer than ${BOUND} elements of the page (median of 3)`, r.median !== null && r.median > 0 && r.median < BOUND, r);
+for (const r of rows) check(`${r.name} restyles fewer than ${r.bound} elements of the page (median of 3)`, r.median !== null && r.median > 0 && r.median < r.bound, r);
+// anyAfterHas is the selectors of the list text that style any element
+// below or beside one a :has() picks: their last step names no class,
+// id, attribute or tag. over is the selectors text is nested in.
+const anyAfterHas = (text, over = '') => {
+  const found = [];
+  let deep = 0;
+  let from = 0;
+  let last = 0;
+  for (let i = 0; i <= text.length; i++) {
+    if (!deep && (i === text.length || text[i] === ',')) {
+      const named = text.slice(last, i).replace(/:(not|has)\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, '');
+      if (`${over} ${text.slice(from, last)}`.includes(':has(') && !/[.#[&]|^[a-z]|\([a-z]/i.test(named)) found.push(text.slice(from, i).trim());
+      from = i + 1;
+      last = text[i + 1] === ' ' ? i + 2 : i + 1;
+      i = last - 1;
+    } else if (text[i] === '(' || text[i] === '[') deep++;
+    else if (text[i] === ')' || text[i] === ']') deep--;
+    else if (!deep && ' >+~'.includes(text[i])) last = i + 1;
+  }
+  return found;
+};
+const styleRules = await js(`(() => {
+  const out = [];
+  const walk = (rules, over) => { for (const r of rules) { const text = r.selectorText || ''; if (text) out.push([text, over]); if (r.cssRules) walk(r.cssRules, over + ' ' + text); } };
+  for (const sheet of document.styleSheets) walk(sheet.cssRules, '');
+  return out;
+})()`);
+const anyHits = styleRules.flatMap(([text, over]) => anyAfterHas(text, over));
+check('no rule styles any element below or beside one a :has() picks: such a rule names a class or a tag in its last step', styleRules.length > 1000 && !anyHits.length, { rules: styleRules.length, anyHits });
+check('the row above finds such a rule each way it is written, and no other',
+  anyAfterHas('.a:has(> .b) + .c:has(.d:disabled) > :not(.e), .a:has(.b) > *, .a:has(.b) ::after').length === 3 && anyAfterHas('& > *', '.a:has(.b)').length === 1
+  && !anyAfterHas('.a:has(.b), .a:has(.b)::after, .a:not(:has(> :is(.b, .c)))::after, .a:has(.b) > .c, .a:has(.b) > li:first-child, .a:has(.b) > :is(.c, .d), .a > *').length);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
