@@ -935,8 +935,8 @@ const scrollWriters = [
   ['pinneddrag.js', 'if (by) slk.ownScroll(list, (l) => { l.scrollTop += by; });', "the pinned sidebar's list: a row held near its top or bottom edge scrolls it, a few pixels a frame"],
   ['picker.js', 'if (s) slk.ownScroll(s, (x) => { x.scrollTop = top; });', "the picker's preview: the place it had, given back when slk draws the same thread again"],
   ['richview.js', 'if (layer.scrollTop !== area.scrollTop) slk.ownScroll(layer, (l) => { l.scrollTop = area.scrollTop; });', "a box's drawn text (the layer over its textarea): where the textarea's own scroll is, which is his or the browser's"],
-  ['session.js', 'const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = t.scrollHeight; });', "the Claude Code panel's transcript: at its newest line while he has it there, and at his G or his press on its button to the end"],
-  ['session.js', 'slk.ownScroll(talk, (t) => { const top = t.scrollTop; slk.fitToText(field, fieldRoom); t.scrollTop = atEnd ? t.scrollHeight : top; });', "the Claude Code panel's transcript: at its newest line, or at the line he has it at, while the box under it changes height"],
+  ['session.js', 'const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = endAt(t); });', "the Claude Code panel's transcript: at its newest line while he has it there, and at his G or his press on its button to the end (endAt: at its top while his first message on its way is all it holds and fits)"],
+  ['session.js', 'slk.ownScroll(talk, (t) => { const top = t.scrollTop; slk.fitToText(field, fieldRoom); t.scrollTop = atEnd ? endAt(t) : top; });', "the Claude Code panel's transcript: at its newest line, or at the line he has it at, while the box under it changes height"],
   ['session.js', 'slk.ownScroll(field, (f) => { f.scrollTop = showEnd ? f.scrollHeight : inside; });', "the Claude Code panel's box: its own text where he has it, or its end after he wrote at the end, while the box changes height"],
   ['session.js', "if (k === 'j' || k === 'ArrowDown') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop += step; });", "the Claude Code panel's transcript: his j"],
   ['session.js', "else if (k === 'k' || k === 'ArrowUp') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop -= step; });", "the Claude Code panel's transcript: his k"],
@@ -1838,7 +1838,7 @@ const clockChanges = {
   'read.mjs:144': 'the skew: a minute with no input',
   'read.mjs:148': 'the skew: a minute more',
   'read.mjs:178': 'the skew: a minute with no input, in each box',
-  'session-sent.mjs:288': 'the page\'s 30 s wait for slk\'s word on a sent message made 700 ms; its other timers run as asked',
+  'session-sent.mjs:299': 'the page\'s 30 s wait for slk\'s word on a sent message made 700 ms; its other timers run as asked',
   'session-stream.mjs:1208': 'Date set to the second slk drew the frame at, so the page\'s clock agrees with slk\'s and the turn\'s line counts on',
   'session-stream.mjs:1211': 'Date three seconds on',
   'session-stream.mjs:1213': 'Date a minute on',
@@ -2249,7 +2249,7 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 //   no slk.key is registered with a function that does nothing;
 //   palette.js reads slk.runnable() and none of the registry's lists.
 {
-  const keysOnly = new Set(['j', 'k', 'h', 'l', '↑', '↓', '←', '→', 'Tab', 'Esc', 'Shift+↵', '⇧↵', 'a–z', 'A–Z']);
+  const keysOnly = new Set(['j', 'k', 'h', 'l', '↑', '↓', '←', '→', 'Tab', 'Shift+Tab', 'Esc', 'Shift+↵', '⇧↵', 'a–z', 'A–Z']);
   const inALayer = 'in a layer or a field, where the list of actions does not open';
   const onAButton = "the browser's own Enter or Space on the message box's button that has the cursor: the list of actions takes the cursor from a button before it reads its rows (palette.js, open)";
   const optionsTogether = "the Claude Code panel's options, whose keys the line names together: each option's menu is a row of its own (slk.more in session.js)";

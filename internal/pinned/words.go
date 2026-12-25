@@ -346,6 +346,14 @@ func SessionWord(s Session, now time.Time) Word {
 	return Word{}
 }
 
+// StartingWord is the word of a session whose start is on its way: the
+// page shows it from the reader's Enter until slk draws the session
+// (docs/fork.md, "A session starts on his first message"), in the place
+// and the look of Working, which takes its place.
+func StartingWord() Word {
+	return newWord(KindSessionWorking, "Starting", ShapeArc, ToneBlue, 600)
+}
+
 // sessionAsksInPane is the third line's text of a session that asks
 // something slk cannot read: stage 2 sees from herdr only that Claude
 // Code waits on him in its pane, not what it asks.

@@ -243,7 +243,7 @@ func isAskEvent(e claudesession.Event) bool {
 	return strings.Contains(string(e.Line), `"can_use_tool"`)
 }
 
-// "Follow with Claude Code" on a pinned thread asks Slack for the
+// "Follow this thread" on a pinned thread asks Slack for the
 // thread's link, as Y does, and asks the claude host to start claude
 // with [claude_code]'s command and folder and the first message with
 // that link; the session reads Working, and its pinned thread carries it.
@@ -317,9 +317,10 @@ func TestStartSession_Refusals(t *testing.T) {
 }
 
 // A start-session forged with fields of its own (a command, a folder, a
-// link, a message, the try launch's names) starts what a plain one
+// link, a first_message, the try launch's names) starts what a plain one
 // starts: the page's JSON gives slk the Target and nothing else that
-// reaches the host.
+// reaches the host. Its text alone does, as the session's first prompt
+// (threadpage_sessionstart_fork_test.go), as a send-to-session's does.
 func TestStartSession_FieldsOfItsOwnReachNothingItRuns(t *testing.T) {
 	plain, plainFakes, k, pageURL, _ := followApp(t, true, true)
 	followAct(t, plain, pageURL, gui.ActionStartSession, "f1", k)
@@ -328,7 +329,7 @@ func TestStartSession_FieldsOfItsOwnReachNothingItRuns(t *testing.T) {
 	postAction(t, app, pageURL2, fmt.Sprintf(`{"type":%q,"id":"r0","team":%q,"channel":%q,"thread":%q,"message":""}`, gui.ActionReadSessionOptions, k2.Team, k2.Channel, k2.Thread))
 	pageOutcomeOf(t, pageURL2, "r0")
 	followAct(t, app, pageURL2, gui.ActionStartSession, "f1", k2, fmt.Sprintf(`"shown":%q,`, app.follows.choiceOf(k2).String())+
-		`"command":"touch /tmp/slk-forged","argv":["bash","-c","x"],"folder":"/","cwd":"/","link":"https://evil.example/p1","args":["--dangerously-skip-permissions"],"first_message":"rm -rf ~","text":"forged",`+
+		`"command":"touch /tmp/slk-forged","argv":["bash","-c","x"],"folder":"/","cwd":"/","link":"https://evil.example/p1","args":["--dangerously-skip-permissions"],"first_message":"rm -rf ~","prompt":"forged","first":"forged",`+
 		`"SLK_CLAUDE_CODE_FOLDER":"/","SLK_CLAUDE_CODE_COMMAND":"bash","SLK_CLAUDE_CODE_FIRST_MESSAGE":"forged","claude_code":{"folder":"/","command":"bash"}`)
 	if got, want := fakes.calls(), plainFakes.calls(); got != want {
 		t.Errorf("forged: %s\nplain:  %s", got, want)
@@ -501,6 +502,11 @@ func TestSendToSession(t *testing.T) {
 	if got := send("s2", "   "); got != "refused There is nothing to send." {
 		t.Errorf("empty: %q", got)
 	}
+	// What the claude host strips and Go's TrimSpace leaves: the host
+	// would refuse it after slk had drawn it as his prompt.
+	if got := followAct(t, app, pageURL, gui.ActionSendToSession, "s2b", k, `"text":"\u001c \u001f"`); got != "refused There is nothing to send." {
+		t.Errorf("only separators the host strips: %q", got)
+	}
 	fakes.fail["send"] = claudesession.RefusedError{Reason: "the session's input is closed"}
 	if got := send("s3", "again"); got != "failed The claude host did not take it: the session's input is closed." {
 		t.Errorf("refused by the host: %q", got)
@@ -518,8 +524,10 @@ func TestSendToSession(t *testing.T) {
 	for _, e := range hostEvents(t, "crash", k) {
 		app.Update(ClaudeEventMsg{Event: e})
 	}
-	if got := send("s5", "late"); got != "refused This thread's Claude Code session has stopped." {
-		t.Errorf("a stopped session: %q", got)
+	// A message sent to it as it stopped names no options (the page sent
+	// it to a running session): it continues nothing.
+	if got := send("s5", "late"); got != "refused "+sessionStoppedAsSent {
+		t.Errorf("a session that stopped as he sent: %q", got)
 	}
 	fakes.mu.Lock()
 	defer fakes.mu.Unlock()

@@ -51,7 +51,7 @@ type Follow string
 
 const (
 	FollowNone  Follow = ""      // none: slk is not in herdr, or the thread is not pinned
-	FollowStart Follow = "start" // "Follow with Claude Code"
+	FollowStart Follow = "start" // "Claude Code": no session yet, the button shows the panel
 	FollowUnset Follow = "unset" // "Set [claude_code] in config.toml to follow threads"
 	FollowChip  Follow = "chip"  // "Claude Code | <the session's word>"
 )
@@ -132,33 +132,50 @@ func renderThreadState(v ThreadState) string {
 	return b.String()
 }
 
-// followHTML is the header's session slot: the Follow button (its words
-// past "Follow" go under 900 px), the button that says [claude_code] is
-// not set and does nothing ("Set [claude_code] to follow" under 900 px,
-// where the whole sentence would leave the title no room; its tooltip
-// has it all), or the session's chip with its word, which shows or hides
-// the session's panel (session.js: "panel" is the page's own move, no
-// action of slk's). With no session, or a stopped one, it shows the
-// panel too, which starts one only from its Start.
+// followHTML is the header's session slot: the button that shows the
+// Claude Code panel ("Claude Code" at every width: under 900 px the
+// header drops the thread's channel first, threadstate.css), the button
+// that says [claude_code] is not set and does nothing ("Set
+// [claude_code] to follow" under 900 px, where the whole sentence would
+// leave the title no room; its tooltip has it all), or the session's
+// chip with its word, which shows or hides the session's panel
+// (session.js: "panel" is the page's own move, no action of slk's). With
+// no session, or a stopped one, it shows the panel too, where a session
+// starts with his first message or with the follow (docs/fork.md, "A
+// session starts on his first message"): the button names no follow,
+// since showing the panel starts none. Wherever a start can be sent (no
+// session, a stopped one) the slot also holds the chip of a start on its
+// way ("Claude Code | Starting", followStartingHTML), hidden: the page
+// shows it in the other's place from his Enter until slk draws the
+// session or refuses the start (session.js, starting).
 func followHTML(v ThreadState) string {
 	switch v.Follow {
 	case FollowStart:
-		return `<button type="button" class="ts-ctl ts-main ts-follow" data-action="panel" data-key="session" title="Choose how a Claude Code session on this Mac starts for this thread, then start it" aria-label="Follow with Claude Code">` +
-			pinnedIcon("claude", "") + `<span class="nm">Follow<span class="long"> with Claude Code</span></span></button>`
+		return `<button type="button" class="ts-ctl ts-main ts-follow" data-action="panel" data-key="session" title="Show Claude Code beside this thread: write to it, or have it follow the thread" aria-label="Claude Code">` +
+			pinnedIcon("claude", "") + `<span class="nm">Claude<span class="long"> Code</span></span></button>` + followStartingHTML
 	case FollowUnset:
 		return `<button type="button" class="ts-ctl ts-unset" aria-disabled="true" title="Set [claude_code] in config.toml to follow threads">` +
 			pinnedIcon("claude", "") + `<span class="nm">Set [claude_code]<span class="long"> in config.toml</span> to follow<span class="long"> threads</span></span></button>`
 	case FollowChip:
 		w := v.Session
-		action, label, tip := "panel", "Claude Code session", "Show or hide the Claude Code session beside the thread"
+		tip := "Show or hide the Claude Code session beside the thread"
 		if w.Kind == pinned.KindStopped {
-			action, label, tip = "panel", "Follow with Claude Code", "Its session stopped. Show its panel to start a new one"
+			tip = "Its session stopped. Show its panel to continue it or start a new one"
 		}
-		return fmt.Sprintf(`<button type="button" class="ts-chip" data-action="%s" data-key="session" data-s="%s" title="%s" aria-label="%s">%s<span class="lbl">Claude Code</span>%s</button>`,
-			action, esc(string(w.Kind)), esc(tip), esc(label), pinnedIcon("claude", "cc"), pinnedWordHTML(w))
+		chip := fmt.Sprintf(`<button type="button" class="ts-chip" data-action="panel" data-key="session" data-s="%s" title="%s" aria-label="Claude Code session">%s<span class="lbl">Claude Code</span>%s</button>`,
+			esc(string(w.Kind)), esc(tip), pinnedIcon("claude", "cc"), pinnedWordHTML(w))
+		if w.Kind == pinned.KindStopped {
+			chip += followStartingHTML
+		}
+		return chip
 	}
 	return ""
 }
+
+// followStartingHTML is the header's chip while a start is on its way:
+// the chip of a session that works, with the word Starting.
+var followStartingHTML = fmt.Sprintf(`<button type="button" class="ts-chip" data-action="panel" data-key="session" data-s="%s" data-starting hidden title="Claude Code is starting. Show or hide its panel" aria-label="Claude Code session">%s<span class="lbl">Claude Code</span>%s</button>`,
+	esc(string(pinned.StartingWord().Kind)), pinnedIcon("claude", "cc"), pinnedWordHTML(pinned.StartingWord()))
 
 // sessionLineHTML is the line above the box, while the session's panel
 // is hidden: the session's lead in bold, its text, and its button, which

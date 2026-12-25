@@ -108,6 +108,7 @@
         caps(controls);
       }
       placeControls(controls, inner);
+      if (controls) starting();
       if (!drawn()) return;
       if (!k) {
         const none = slot('none');
@@ -132,12 +133,25 @@
     },
   };
   slk.marks.push(mark);
+  // starting shows the header's Claude Code control as the chip of a
+  // start on its way ("Claude Code | Starting", which slk's part holds
+  // hidden beside the control: threadstate.go, followStartingHTML) while
+  // the page has a start of his on its way for the open thread
+  // (session.js, which calls this as that changes), and as slk drew it
+  // otherwise.
+  function starting() {
+    const chip = document.querySelector('#head .ts-controls [data-starting]');
+    if (!chip) return;
+    const on = !!slk.session?.starting(chip.closest('.ts-controls').dataset.for);
+    for (const el of chip.parentElement.children) el.hidden = (el === chip) !== on;
+  }
   // working says slk words the open thread as Working (themes.js).
   // newAt is the id of the open thread's first reply under the New line,
   // or '' (foldrules.js counts a run's new messages from it).
   slk.threadState = {
     working: () => drawn() && root.querySelector('[data-slot="sentence"]')?.dataset.kind === 'working',
     newAt: () => (drawn() && root.dataset.new ? `m-${root.dataset.new}` : ''),
+    starting,
   };
 
   // newLine draws the New line above the first reply slk's pane draws
@@ -223,7 +237,7 @@
   // control is the header control (or the sentence's or the line's
   // button) of a move with key name, as drawn now: the header's first.
   const control = (name) => {
-    for (const el of document.querySelectorAll('#head .ts-controls [data-key], .ts-row [data-key], .ts-linerow [data-key]')) if (el.dataset.key === name) return el;
+    for (const el of document.querySelectorAll('#head .ts-controls [data-key], .ts-row [data-key], .ts-linerow [data-key]')) if (el.dataset.key === name && !el.hidden) return el;
     return null;
   };
 
@@ -240,7 +254,7 @@
     { keyName: 'settle', order: 21, views: ['thread'], when: pinned, label: 'Settle or un-settle' },
     { keyName: 'snooze', order: 22, views: ['thread'], when: pinned, label: 'Snooze… or wake' },
     { keyName: 'pin', order: 23, views: ['thread', 'slack'], when: () => true, label: 'Pin or unpin' },
-    // Follow with Claude Code, or show or hide its panel (the chip). With
+    // Show or hide the Claude Code panel (the header's button, or the chip). With
     // [claude_code] not set the header's button has no key and s does
     // nothing.
     { keyName: 'session', order: 20, views: ['thread'], when: pinned, label: 'Show or hide the Claude Code session' },
@@ -251,13 +265,14 @@
       key: keys[keyName],
       order: m.order,
       group: 'Pinned threads',
-      // The key line's word is the control's. The chip of a session that
-      // runs shows or hides its panel (session.js, toggle): slk names it
-      // "Claude Code session" (threadstate.go, followHTML), and the hint
-      // says which it does.
+      // The key line's word is the control's. The session's control
+      // shows or hides the Claude Code panel (session.js, toggle): slk
+      // names it "Claude Code" before a session and "Claude Code
+      // session" from its start on (threadstate.go, followHTML), and the
+      // hint says which of the two the key does.
       get hint() {
         const words = control(keyName)?.getAttribute('aria-label') || m.label;
-        return words === 'Claude Code session' ? `${slk.session?.shows() ? 'Hide' : 'Show'} Claude Code session` : words;
+        return words === 'Claude Code' || words === 'Claude Code session' ? `${slk.session?.shows() ? 'Hide' : 'Show'} ${words}` : words;
       },
       label: m.label,
       // The list of actions names what the key does now. Snooze asks

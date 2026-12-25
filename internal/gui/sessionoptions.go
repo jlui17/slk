@@ -64,10 +64,14 @@ type SessionOptionChoice struct {
 // menu and in the panel while it is the row's mode.
 const sessionBypassWarning = "Claude Code acts without asking."
 
-// sessionContinueBypassLead begins the stopped card's warning when
-// Continue alone runs in Bypass permissions (the session ran in it, and
-// a new one starts in the row's mode); sessionBypassWarning ends it.
-const sessionContinueBypassLead = "Continue resumes it in Bypass permissions:"
+// sessionContinueBypassLead begins the stopped card's warning when only
+// what continues the session runs in Bypass permissions (the session
+// ran in it, and a new one starts in the row's mode): his message in the
+// box, and Continue. sessionBypassWarning ends it. It is one sentence
+// that never wraps inside, so it is short enough for the narrowest card
+// (a longer one, naming the message and Continue, ran past the card's
+// edge at 1100 px and was cut there).
+const sessionContinueBypassLead = "Continued, it runs in Bypass permissions:"
 
 // sessionRowWarns says the row's mode is Bypass permissions.
 func sessionRowWarns(v SessionPanel) bool {
@@ -81,9 +85,10 @@ func sessionRowWarns(v SessionPanel) bool {
 
 // sessionWarningHTML is the panel's warning while the row's mode is
 // Bypass permissions: amber, the warning triangle before the words. It
-// sits where the reader acts, so it is on screen whenever the button is:
-// in the card beside Start (sessionActsHTML); with no card, while the
-// session runs, at the left of the box's foot row (sessionOptionsHTML).
+// sits where the reader acts, so it is on screen whenever what he
+// presses is: in the card beside Continue (sessionActsHTML); where the
+// card has no Continue, or there is no card, at the left of the box's
+// foot row (sessionOptionsHTML), the box being what he acts in.
 func sessionWarningHTML() string {
 	return `<span class="sp-warn">` + pinnedIcon(string(pinned.ShapeTriangle), "") + sessionBypassWarning + `</span>`
 }
@@ -114,9 +119,11 @@ func sessionActsHTML(warning, buttons string) string {
 // sessionOptionsHTML is what slk draws in the box's foot row, as T3
 // Code's composer has its controls there (docs/fork.md, "The session's
 // options"), in two slots. The first is what the row says, at its left:
-// the row's line (fast mode went off), "Next session" while none runs,
-// and the warning (sessionWarningHTML) while a session runs in Bypass
-// permissions.
+// the row's line (fast mode went off), "Next session" beside a session
+// that stopped, and the warning (sessionWarningHTML) where no card's
+// Continue has it: while a session runs in Bypass permissions, and where
+// his message starts one in it (before a session, beside a stopped one
+// slk cannot continue).
 // The second is the controls, at its right before the box's button: the
 // model's chip (its effort and speed after the name) and the mode's,
 // each with its hidden menus. A chip says its value and, after it, that
@@ -135,8 +142,8 @@ func sessionOptionsHTML(v SessionPanel) string {
 	if v.OptionsNext {
 		b.WriteString(`<span class="sp-next">Next session</span>`)
 	}
-	// The warning is here only with no Start or Continue to sit beside.
-	if !v.Prestart && v.Stopped == nil && v.Halted == nil && sessionRowWarns(v) {
+	// The warning is here only with no Continue to sit beside.
+	if v.Halted == nil && (v.Stopped == nil || !v.Stopped.Continue) && sessionRowWarns(v) {
 		b.WriteString(sessionWarningHTML())
 	}
 	b.WriteString(`</div><div class="sp-opts" data-slot="opts">`)
@@ -362,25 +369,35 @@ func sessionOptionMenuHTML(b *strings.Builder, r SessionOptionRow) {
 	b.WriteString(`</div>`)
 }
 
-// sessionPrestartHTML is the panel of a pinned thread with no session
-// yet: its card says none runs, and once slk has read the thread's
-// options, shows them in the row with Start (s in the panel), which
-// starts the session with what the row shows.
+// sessionFollowHTML is the built-in action that starts a session with
+// nothing typed: the follow, a start with no text (docs/fork.md, "A
+// session starts on his first message"). It is drawn only where a follow
+// can start (SessionPanel.CanFollow), and has no key of its own: every
+// letter means something somewhere in the page, so Tab reaches it and
+// the key line says so (session.js). Its title says what it starts, since
+// "Follow this thread" is also Slack's name for being told of replies.
+// says is the follow's first message as far as slk knows it
+// (SessionPanel.FollowSays), which the page shows as sent from his press.
+func sessionFollowHTML(says string) string {
+	return `<button type="button" class="sp-btn" data-action="` + ActionStartSession + `" data-start="follow" data-says="` + esc(says) + `" title="Start Claude Code on this Slack thread, with no message of yours: it gets first_message of [claude_code]">Follow this thread</button>`
+}
+
+// sessionPrestartHTML is the panel of a pinned thread before its first
+// session, as T3 Code shows a new thread: an empty transcript and the
+// box. Nothing says that no session runs, and nothing starts one but his
+// first message in the box (session.js) and, where a follow can start,
+// the follow, in a row of its own over the box. The options' row comes
+// once slk has read the thread's options; the box takes his words before.
 func sessionPrestartHTML(v SessionPanel) string {
 	var b strings.Builder
-	b.WriteString(`<div class="sp-head" data-slot="head"><span class="sp-ttl">` + pinnedIcon("claude", "") + `<span class="sp-ttlw">Claude Code</span></span><span class="st" data-tone="grey">No session yet</span><span class="sp-gap"></span>`)
+	b.WriteString(`<div class="sp-head" data-slot="head"><span class="sp-ttl">` + pinnedIcon("claude", "") + `<span class="sp-ttlw">Claude Code</span></span><span class="sp-gap"></span>`)
 	b.WriteString(`<button type="button" class="sp-ctl" data-action="panel" data-key="s" title="Hide the panel. Nothing starts." aria-label="Hide the panel">` + sessionIcon("hide", "") + `</button></div>`)
-	b.WriteString(`<div class="sp-talk" data-slot="talk"></div>`)
-	b.WriteString(`<div class="sp-card" data-slot="card"><div class="sp-stopped sp-prestart">`)
-	if v.Loading {
-		b.WriteString(`<p class="sp-why"><span>Reading this thread's options…</span></p></div></div>`)
-	} else {
-		b.WriteString(`<p class="sp-why"><span><b>No session yet.</b></span></p>`)
-		warning := ""
-		if sessionRowWarns(v) {
-			warning = sessionWarningHTML()
-		}
-		b.WriteString(sessionActsHTML(warning, `<button type="button" class="sp-btn sp-main" data-action="`+ActionStartSession+`" data-key="session">Start<kbd>s</kbd></button>`) + `</div></div>`)
+	b.WriteString(`<div class="sp-talk" data-slot="talk"></div><div class="sp-card" data-slot="card">`)
+	if !v.Loading && v.CanFollow {
+		b.WriteString(`<div class="sp-actions">` + sessionFollowHTML(v.FollowSays) + `</div>`)
+	}
+	b.WriteString(`</div>`)
+	if !v.Loading {
 		b.WriteString(sessionOptionsHTML(v))
 	}
 	b.WriteString(sessionFootHTML(v))

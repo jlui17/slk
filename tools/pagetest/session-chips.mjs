@@ -76,14 +76,17 @@ const intoPanel = async () => {
 };
 const panelShows = () => js("!!document.getElementById('session').getClientRects().length");
 // prestartOf shows the panel of the thread before its first session, as
-// the fixture name draws it, with the keys in it.
+// the fixture name draws it, with the keys in it: s puts the cursor in
+// the box, where his first message starts the session, and Esc takes it
+// out to the panel's keys.
 const prestartOf = async (name) => {
   if (await panelShows()) await page.asReader(`(slk.session.toggle(${JSON.stringify(OPEN)}), true)`);
   await show(name);
   await page.endHold();
   await toThread();
   if (!(await panelShows())) await page.key('s');
-  await until(() => js(`!!document.querySelector('#session [data-action="start-session"]')`));
+  await until(() => js(`!!document.querySelector('#session .sp-opts .sp-opt')`));
+  if (await js("document.activeElement === document.getElementById('session-box')")) await page.key('Escape');
 };
 const posts = (from) => s.posts.slice(from).filter((p) => /session/.test(p.type));
 const menuOpen = () => js("(() => { const m = document.querySelector('.sp-menu'); return !m.hidden && !!m.getClientRects().length; })()");

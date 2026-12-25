@@ -208,6 +208,31 @@ func TestSessionChrome_ARefusedStartOrContinueKeepsHisChoice(t *testing.T) {
 			t.Errorf("the start after the refused one: %v", calls)
 		}
 	})
+	// A start with his own first message is the same start
+	// (startSession): refused, it spends nothing either.
+	t.Run("start with his first message", func(t *testing.T) {
+		app, fakes, _, _, k, pageURL := stoppedApp(t, ranWith, nil)
+		if got := setOption(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {
+			t.Fatalf("choosing Off: %q", got)
+		}
+		fakes.fail["start"] = refused
+		if got := startWith(t, app, pageURL, "m1", k, "Print the return label"); !strings.Contains(got, "8 sessions run already") {
+			t.Fatalf("the refused start: %q", got)
+		}
+		delete(fakes.fail, "start")
+		if r := chromeRowOf(app, k); r.Fixed || r.Value != "Off" {
+			t.Errorf("the Chrome row after the refused start: %+v", r)
+		}
+		if got := startWith(t, app, pageURL, "m2", k, "Print the return label"); got != "done " {
+			t.Fatalf("the start after it: %q", got)
+		}
+		if calls := hostCalls(fakes); len(calls) != 2 || strings.Contains(calls[1], " chrome") {
+			t.Errorf("the start after the refused one: %v", calls)
+		}
+		if _, held := app.follows.chromeNext[k]; held {
+			t.Errorf("the start the host took did not spend his choice: %v", app.follows.chromeNext)
+		}
+	})
 	t.Run("continue", func(t *testing.T) {
 		app, fakes, _, _, k, pageURL := stoppedApp(t, ranWith, nil)
 		if got := setOption(t, app, pageURL, "c1", k, "chrome", "off"); got != "done " {

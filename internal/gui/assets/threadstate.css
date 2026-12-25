@@ -68,12 +68,16 @@
   }
 
   /* ---------- The thread view: Claude Code's control (stage 2) ---------- */
-  /* Follow is the labelled button Pin is; "with Claude Code" goes under
-     900 px. The button for [claude_code] not set reads its sentence and
-     does nothing: grey, a dashed edge, no key. The chip is the session's
-     mark, "Claude Code", a rule and the session's word with its shape:
-     an amber edge while it waits for him. Under 900 px it drops "Claude
-     Code". */
+  /* The button that shows the panel is the labelled button Pin is, and
+     reads "Claude Code" at every width: under 900 px the header drops the
+     thread's channel first (the open row in the sidebar names it). The
+     button for [claude_code] not set reads its sentence and does nothing:
+     grey, a dashed edge, no key. The chip is the session's mark, "Claude
+     Code", a rule and the session's word with its shape: an amber edge
+     while it waits for him. Under 900 px it drops "Claude Code". Beside
+     the control slk draws the chip of a start on its way, hidden, and the
+     page shows one of the two (threadstate.js, starting). */
+  .ts-session > [hidden] { display: none; }
   .ts-ctl.ts-follow .i { width: 14px; height: 14px; }
   .ts-ctl.ts-unset { cursor: default; border: 1px dashed var(--line-strong); padding: 0 10px; color: var(--ink-muted); white-space: nowrap; }
   .ts-ctl.ts-unset > .nm { display: inline; font-weight: 400; }
@@ -165,7 +169,8 @@
 }
 
 @media (max-width: 899px) {
-  [data-look="t3"] .ts-session .long, [data-look="t3"] .ts-chip .lbl { display: none; }
+  [data-look="t3"] .ts-unset .long, [data-look="t3"] .ts-chip .lbl { display: none; }
+  [data-look="t3"] .frame[data-view="thread"] #head .ts-title .tw { display: none; }
 }
 
 @keyframes ts-spin { to { transform: rotate(360deg); } }

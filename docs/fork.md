@@ -6978,17 +6978,28 @@ The frame (`index.html`, `page.css`, `page.js`):
       from the moment the field lost the cursor (`noteFieldLost`, after
       every change of the page), so a pause of his before slk's change
       does not let the next key by, and a steady `j` is not dropped for
-      as long as he presses it. `box-closed-while-typing.mjs`: the
+      as long as he presses it. A session that stops where slk can run
+      one no longer closes its box ("A session starts on his first
+      message", below): the box stays with his cursor and his words,
+      and the letters go on into it. The rule holds where a box still
+      closes under his typing: a session that stops where slk can run
+      none (`[claude_code]` no longer set: the box takes nothing), a
+      thread another slk unpins (the panel goes with its box), a form
+      its app closes. `box-closed-while-typing.mjs`: such a
       session stopping under "check", `h f`, and `y` with a permission
       card on screen (slk draws a card only while the session runs,
-      when the box takes text; the row has the session stop and ask
-      again while he types); a pause, Esc and a click, each ending it;
+      when the box takes text; the row has the box close and the
+      session ask again while he types); a pause, Esc and a click, each ending it;
       a pause of his before the stop, and the mouse moving after it,
       which end nothing; twenty `j` at 340 ms, which act again after
       three seconds, each dropped one with the words on the key line; a
       form drawn again under his typing, which takes his next letters;
       and a box he left with Esc or with his own Enter, and a key
-      pressed outside a field, which start nothing. A box slk points at
+      pressed outside a field, which start nothing; a form closed and
+      a thread unpinned under his typing; and a session that stops
+      where slk can run one, whose box takes every letter he types on
+      and sends them with Enter, and which puts no cursor in the box by
+      itself. A box slk points at
       another thread keeps the cursor, and the next guard is for that
       case.
       *The one send guard* (`page.js`, `retargeted`). The page is
@@ -10470,7 +10481,8 @@ Actions, one list of what can run (`palette.js`, `palette.css`,
   `label` so, the script gives them as `inActions`, a text or a function
   that gives one, which only `slk.runnable()` reads. The same field
   spells out a key line hint that is too short alone ("Hide" in the
-  Claude Code panel is "Hide Claude Code session") and adds the "…" to a
+  Claude Code panel is "Hide Claude Code session", or "Hide Claude Code"
+  before a session) and adds the "…" to a
   mode's hint ("Group…", "Snooze…" in the sidebar, whose All keys words
   are its own).
 - **One thing done to one thing is one row.** The thread's Settle,
@@ -14747,14 +14759,17 @@ What stage 2 settled and P3 keeps: `[claude_code]`
 (`internal/config/config_claudecode_fork.go`) gives the command, the
 folder and the first message; a start asks Slack for the thread's link
 as `Y` does and goes on only if the link names the same channel and
-thread; nothing the page sends reaches what runs; the session is the
+thread; nothing the page sends reaches what runs, but the first
+message of a start that carries one ("A session starts with a first
+message" below); the session is the
 pinned thread's `Session`, so `internal/pinned`'s rules give its row
 cause 2 only for Waits for you, and herdr's row reports it while it
 does; while it works a turn the row reads Working ("A thread and its
 session show one status"). The page reads the session through:
 
 ```go
-func (a *App) followConfigured() bool                   // a claude host, [claude_code] set
+func (a *App) sessionConfigured() bool                  // a claude host, [claude_code]'s folder and command
+func (a *App) followConfigured() bool                   // that, and a first_message with {link}
 func (a *App) followSession(k pinned.Key) pinned.Session // State "" with no session; also in pinnedThread(k).Session
 func (a *App) followSessions() []followRow               // every session, the one that needs the reader most first
 func (a *App) followGen() uint64                         // moves with every change to them
@@ -14780,15 +14795,17 @@ sentence; the sessions menu as a third menu of `pinned.js`'s.
 
 - **The header's control**, on a pinned thread in the thread view
   only: with no claude host none (no session can start); with no session
-  "Follow with Claude Code `s`", "Follow `s`" under 900 px; with
-  `[claude_code]` not set a button with no key that reads "Set
-  [claude_code] in config.toml to follow threads" and does nothing (a
-  dashed edge); once a session follows the thread, a chip: the mark,
-  "Claude Code" (dropped under 900 px), a rule, the session's word with
-  its shape, and `s`. On a stopped session the chip starts a new
-  session (`start-session`); on any other it shows or hides the
-  session's panel (P3: "panel", the page's own move, which sends slk
-  nothing). An unpinned thread shows Pin only.
+  "Claude Code `s`", "Claude `s`" under 900 px, which shows the panel
+  and starts nothing ("A session starts on his first message", below;
+  it read "Follow with Claude Code" while the panel's one start was a
+  follow); with `[claude_code]`'s folder or command not set a button
+  with no key that reads "Set [claude_code] in config.toml to follow
+  threads" and does nothing (a dashed edge); once the thread has a
+  session, a chip: the mark, "Claude Code" (dropped under 900 px), a
+  rule, the session's word with its shape, and `s`. The chip shows or
+  hides the session's panel in every state, a stopped session's too
+  (P3: "panel", the page's own move, which sends slk nothing). An
+  unpinned thread shows Pin only.
 - **One word per state, the same everywhere** (`pinned.SessionWord`):
   Following, a grey ring; Working, a blue open arc that turns; Waits
   for you, amber pause bars, and the chip takes an amber edge; Stopped,
@@ -16624,7 +16641,7 @@ host takes only `["claude"]` (`command_error`). The host's own flags
 come first and in one order (`test_the_hosts_flags_come_in_one_order`).
 
 **What starts is what the row showed.** The part names the row's
-options (`data-choice`), and Start sends them back: slk starts only when
+options (`data-choice`), and a start sends them back: slk starts only when
 they are still the thread's options as it holds them, else refuses
 (`startChanged`: "The thread's options changed as it started, so
 nothing was started. Look at them, then start again."). The page says
@@ -16641,7 +16658,7 @@ with what its row showed. A thread's
 options are read before its first session (`read-session-options`,
 when its panel shows) and again whenever the pins' version moves, which
 every write of them moves, so another slk's change redraws the row; the
-page refuses a Start while the row's buttons have not held still. A
+page refuses a start while the row's buttons have not held still. A
 write stores only the option that changed, and a failed one puts it
 back and says so.
 
@@ -16874,17 +16891,20 @@ shapes have.
 
 **The warning** is that sentence, amber, shown once for as long as
 the row's mode is Bypass permissions, where the reader acts
-(`sessionWarningHTML`), its triangle before its words: in the card
-beside Start; while the session runs, at the left of the box's foot
-row (the mode's chip in that row keeps its own triangle, the mode's
-shape, which is all a folded chip shows). A stopped session
-that ran in it has the warning for Continue alone, on a line of its
-own, the card's first at every width and height (it came after why the
-session stopped in a tall window and before it in a short one), starting
-at the card's text edge:
-"Continue resumes it in Bypass permissions: Claude Code acts without
+(`sessionWarningHTML`), its triangle before its words: at the left of
+the box's foot row before a session, while one runs, and beside a
+stopped one slk cannot continue (the mode's chip in that row keeps its
+own triangle, the mode's shape, which is all a folded chip shows; before
+a session it was in the card beside Start, which is gone). A stopped
+session that ran in it and can be continued has the warning for what
+resumes it, on a line of its own, the card's first at every width and
+height (it came after why the session stopped in a tall window and
+before it in a short one), starting at the card's text edge:
+"Continued, it runs in Bypass permissions: Claude Code acts without
 asking." (`sessionWarningLineHTML`), two parts that never wrap inside,
-so the line breaks after the colon or not at all; the same line carries
+so the line breaks after the colon or not at all, and the first is short
+enough for the narrowest card (one that named the message and Continue
+ran past the card's edge at 1100 px and was cut); the same line carries
 the plain sentence when the reader chose the mode on that row. A
 session that comes back ("A session comes back when its thread is
 opened" above) is as one that runs: its chips are its own, so the
@@ -16925,9 +16945,10 @@ holds all of it on screen at 960x520 and 760x600.
   showing it, or in the resume of a session that already ran in it.*
   The mode goes to the host in the `start` request of `start-session`
   and of `continue-session`, and in the resume of a session that comes
-  back ("A session comes back when its thread is opened" above): at his
-  message, which names the row as Continue does, and in slk's own
-  continue of a lost turn. The last is the one place the mode reaches
+  back ("A session comes back when its thread is opened" above) or
+  that stopped and can be continued ("A session starts on his first
+  message", below): at his message, which names the row as Continue
+  does, and in slk's own continue of a lost turn. The last is the one place the mode reaches
   the host with nobody pressing anything at that moment. The session
   was started in it by his choice, its record holds it for that reason
   alone, its row shows it with the warning, and `AfterLoss` decides
@@ -17058,8 +17079,10 @@ opening the thread with its panel.
   "Claude Code exited with code 3.", "Claude Code was killed by signal
   9.", or slk's own reason; claude's last stderr lines; Start a new
   session: the card does not say its keys in a sentence, the buttons and
-  the key line do). Before a session the card says "No session yet." and
-  has Start. The foot names the folder, and when the session started
+  the key line do). Before a session there is no card, and no word about
+  a session: an empty transcript and the box, with "Follow this thread"
+  over it where a follow can start ("A session starts on his first
+  message", below). The foot names the folder, and when the session started
   while it runs: under "Next session" a start time would read as the
   next one's. The box is the page's own and
   keeps its text across slk's redraws.
@@ -17067,9 +17090,10 @@ opening the thread with its panel.
   click in it; `h` or Esc back): `j` `k` scroll, `i` or Enter the box,
   Enter sends (`send-to-session`) or, with an ask open, denies it with
   the text (`answer-session`), `x` interrupts a turn, `X` stops the
-  session, `y` and `n` answer the ask, `s` hides the panel or, once the
-  session stopped, starts a new one. `n` in the panel is Deny only,
-  never New thread. On the thread, `s` and the chip show or hide it.
+  session, `y` and `n` answer the ask, `s` hides the panel, `c`
+  continues a stopped session. `n` in the panel is Deny only,
+  never New thread. On the thread, `s` and the chip show or hide it;
+  shown with no process running a session, the cursor is in the box.
 - **The gates.** `y`, `n` and `X` act only on a control that has been
   still for the still time a click needs (`slk.keyStill`, the press
   judge's `stillLeft` with no point): a key pressed as the card appears,
@@ -17079,14 +17103,16 @@ opening the thread with its panel.
   hidden and shown again in place, by `s` or by a look switch, counts as
   new when it shows (the press judge's own rule), so the panel keeps
   its elements across a hide. Only the reader's own
-  key or click starts a session (`slk.inAct`), and only on a start that
-  has been still: `s` hides the panel while the session runs and starts
-  one once it stopped, so an `s` that came as it stopped or crashed
-  meant hide. The panel's start button is new when the session stops;
-  the thread's chip, and Follow on a thread with no session, show the
-  panel and never start one (a session starts only from the panel's
-  Start). A key or click on Start inside the still time starts nothing
-  and says so.
+  key or click starts a session (`slk.inAct`), and only on a control
+  that has been still: Enter in the box as slk changed what it sends
+  (the session stopped, another thread's words came: `primarySlkAt`)
+  sends nothing and keeps the words; a click on Send, on "Start a new
+  session" or on "Follow this thread" inside the still time starts
+  nothing and says so; and a first message, or one that resumes a
+  stopped session, waits for the options' row to have held still too.
+  `s` never starts one. The card's buttons are new when the session
+  stops; the thread's chip, and the header's button on a thread with no
+  session, show the panel and never start one.
 - **The box's button**, where T3 Code's composer has its own and in
   its form (ComposerPrimaryActions.tsx: one round button, 32 px, at the
   foot row's right end, a shape in it and no word; Stop in Send's place
@@ -17241,7 +17267,7 @@ opening the thread with its panel.
   everything the draw (`buildSessionPanel`) reads that changes while slk
   runs: the open thread, the sessions' generation, the minute (the
   ages), the pinned threads' generation (the draw asks whether the
-  thread is pinned, so a thread pinned while it is open gets its Start
+  thread is pinned, so a thread pinned while it is open gets its box
   in that update), whether a start of the thread waits on Slack's link
   (Continue is not offered meanwhile), and whether the host found Claude
   in Chrome. What the draw reads newly goes in the key.
@@ -17258,13 +17284,13 @@ opening the thread with its panel.
   with an ellipsis where the row is too narrow, so a short card still
   says which card it is. Its parts keep the order of the tall card (the
   warning's line, why, a note, the buttons): fewer rows, never another
-  order. The box's field under such a card is not shown, nor the box's
-  edge: it would say "The session stopped" under a card that says why.
-  Its foot row stays, "Next session" and the chips. If that is not enough
-  the panel takes the height it needs from the thread. The card before
-  a first start is that one row at every height, "No session yet."
-  beside Start: on two rows it had an empty band between them. An ask's
-  card stays whole. A transcript left with
+  order. The box's field under such a card is not shown where the box
+  takes nothing, nor the box's edge: it would say "The session stopped"
+  under a card that says why. Where the box takes his message (it
+  continues the session, or starts one) the field stays, since the box
+  is then what he acts on. Its foot row stays, "Next session" and the
+  chips. If that is not enough the panel takes the height it needs from
+  the thread. An ask's card stays whole. A transcript left with
   less than one line's height is not shown, so no line is cut in half.
   It is done in the script because the nested flex boxes' automatic
   minimums cannot say "these parts first".
@@ -18046,16 +18072,23 @@ that draw; before, nothing showed for that long.
   prompt sent while a call runs is kept before that call in the
   transcript (`Transcript.Prompted`): the call is the last line while
   it runs, so the prompt does not move when the call is done.
-- **A message that was not sent says so where the ring stood.** When
-  slk refuses the request (no host, no session, too long), slk recorded
-  nothing: the ring gives way, in its place at the bubble's left, to a
-  triangle and "Not sent" in amber, on one line whose middle is where
-  the ring's was, with slk's reason in its title and its label. Nothing
-  comes under the bubble and no line moves. In the narrowest panel the
-  mark is wider than the room left of the bubble and stands up to 10 px
-  into the transcript's own margin. The words go back into the box (`submit`'s `giveBack`), and
-  the reason is said once, in the key line under the box (the toast),
-  beside what he pressed. The
+- **A message that was not sent says so, and why, under its bubble.**
+  When slk refuses the request (no host, no session, too long), slk
+  recorded nothing: the ring goes, and a line comes under the bubble,
+  ending at its right edge: a triangle, "Not sent." in amber, then slk's
+  reason in the quiet ink, on as many lines as the transcript's column
+  gives it (the mark's title and label hold both too). The bubble keeps
+  its box (`.sp-unsent`: the outline is then on its words, and `.sp-you`
+  holds the bubble and the line), no line over it moves, and those
+  under it go down by that line. The words go back into the box
+  (`submit`'s `giveBack`), and the key line's toast says the reason too,
+  beside what he pressed. Before, "Not sent" stood at the bubble's left
+  where the ring was, with the reason in the toast and the mark's title
+  alone: at 760 px the toast is cut to its first words ("That thread
+  is…") and goes after a while, so a refused first message said nowhere
+  why, and in the narrowest panel (1100 px) the mark was wider than the
+  room left of the bubble and stood up to 10 px into the transcript's
+  margin. The
   message keeps its place as the session's lines come under it, and
   goes at his next message on the thread. When the host does not take
   a prompt slk had recorded, slk's own transcript has the bubble and
@@ -18842,6 +18875,303 @@ such line, and need none: `:agent` marks the thread slk's thread panel
 shows, which is a Slack thread, and `judgePinned` asks no verdict for a
 thread with no Slack thread. The prune needs none: it matches a record
 to its thread by the row's own values.
+
+### A session starts with a first message
+
+A session started only as a follow: `start-session` asked Slack for the
+thread's link, put it in `[claude_code]`'s `first_message` and started
+Claude Code with that. A session the reader starts with words of his
+own had no way in, and every part of a session (its panel, its options,
+Continue) asked for the follow prompt to be set.
+
+- **One function starts a session.** `startSession(id, k, first, opts)`
+  in `internal/ui/threadpage_session_fork.go` takes the thread's key,
+  the first prompt and the options, and holds everything a start does
+  after its first prompt is known: the checks made again at that moment
+  (the workspace, the pin, no session running, the options still the
+  ones the press named, the worktree's name), the transcript with the
+  prompt as its first item, and the claude host's `start`. It names no
+  option: it passes `opts` through as it got them. A follow is the
+  caller that asks Slack for the link first (`followLinked`) and hands
+  it the follow prompt; nothing a follow does changed.
+- **`start-session` takes `text`.** `gui.SessionStart` is `{shown,
+  text}`. With a `text` the session starts with it, trimmed, as its
+  first prompt, in the same turn of slk's loop: no Slack call is made
+  and the thread is not held as starting. It keeps what a follow
+  checks: `shown` is what the options row showed, the thread is pinned,
+  no session runs on it and no follow waits for Slack's link. One over
+  the prompt's limit (`maxPrompt` runes, the limit of a later prompt)
+  is refused as a later prompt is. `text` is the one thing a page sends
+  that reaches what runs, and it reaches it as a later prompt does: as
+  the words Claude Code reads, never as a word of the command.
+- **No text and an empty text differ.** A start with no `text`, or a
+  null one, is a follow. A `text` that is there and empty, or only white
+  space, is refused ("There is nothing to send.") and starts nothing:
+  the page sends the box's words as `text`, and an empty box must never
+  start a follow by accident. So `Text` is a `*string`.
+- **slk trims as the claude host does.** The host refuses a prompt that
+  is empty after Python's `str.strip`, which takes the separators
+  U+001C to U+001F that Go's `strings.TrimSpace` leaves. A prompt of
+  only those passed slk's check, was drawn as sent, and came back
+  refused, leaving a stopped session where a first message was. A first
+  message, a later prompt and the message that wakes a session are
+  trimmed by `trimPrompt`, which takes both sets.
+- **Two questions, where there was one.** `sessionConfigured`: slk can
+  run a session (a claude host, a folder, a command). It is what the
+  panel, the options' read, Continue and a start with `text` ask.
+  `followConfigured`: also a `first_message` that holds `{link}`. Only
+  a start with no `text` and the header's Follow control ask it; a
+  start with no `text` that fails it alone is refused with "Set
+  first_message in [claude_code] of config.toml, with {link} in it, to
+  follow threads." `config.ClaudeCode.Configured` is the first
+  question. A config that has `first_message` behaves as before.
+- **The panel says whether a follow can start.** `gui.SessionPanel` has
+  `CanFollow`: `followConfigured` and the thread has a Slack thread
+  (`pinned.Key.HasSlack`).
+
+Rejected: a second action beside `start-session`, which would be two
+gates, two refusal lists and two places the options are checked for one
+process starting; a start with `text` that also asks Slack for the
+link, a network call a session with no thread to read does not need;
+and keeping one gate, under which a plain session needed a prompt it
+never sends.
+
+**Limits.** `start-session` still takes only a thread with a Slack
+thread (`pinnedSlackTargets`): the change that opens a thread with no
+Slack thread lifts that. The page sends `text` and draws `CanFollow`
+since "A session starts on his first message", below.
+
+Tests: `internal/ui/threadpage_sessionstart_fork_test.go`
+(`TestStartSession_WithAFirstMessage*`,
+`TestStartSession_NoTextOrANullOneIsAFollow`,
+`TestStartSession_ATextOfAnotherTypeIsNoRequest`,
+`TestSessionPanel_SaysWhetherAFollowCanStart`,
+`TestContinueSession_NeedsNoFollowPrompt`,
+`TestContinueSession_AForgedTextReachesNothing`), `TestClaudeCodeConfigured`
+in `internal/config` and `TestSessionConfig` in `cmd/slk`.
+
+### A session starts on his first message
+
+Before this, `s` on a pinned thread showed a panel that said "No
+session yet." over a Start button, and its box took nothing ("Start the
+session to write to it"): a second key started a session, and the only
+session it could start was a follow, with `[claude_code]`'s
+`first_message`. A session with words of his own had no way in from the
+page, and its options could be chosen only on that card, before a start
+nobody had asked for yet.
+
+Now the panel before a session is a new thread, as T3 Code shows one:
+an empty transcript and the box. The session starts when his first
+message is sent.
+
+- **`s`, then his letters, then Enter.** `s` on the thread, the
+  header's control and a click on either show the panel with the cursor
+  in the box (`toggle` in `session.js`), wherever no process runs a
+  session and the box takes his message: before a session, and beside a
+  stopped one. Enter sends `start-session` with
+  the box's words as `text` and the row's options as `shown` (`submit`).
+  Esc takes the cursor out, to the panel's keys (`m`, `p`, `W`, `b`,
+  `i` back into the box). The page draws his words as his bubble at
+  once, marked as on their way, and slk's own draw of the session takes
+  its place (`showSent` with the session's start, `data-began`, since a
+  first prompt is the transcript's first whichever session it is).
+- **The start shows as taken in Enter's own frame.** From his Enter (or
+  his press on the follow) until slk draws the session, the page holds
+  the start as on its way (`starting` in `session.js`: the start's own
+  message is in the page's list of messages slk has not drawn). The
+  panel's head says "Starting" where "Working" will stand, in Working's
+  blue with its turning arc, and the thread header's control is the
+  chip it is for a session, with the same word: slk draws both, hidden
+  (`sessionStartingHTML` in the session part, `followStartingHTML`
+  beside the header's control; `pinned.StartingWord`), and the page
+  shows them, so the word and its look are slk's. "Follow this thread"
+  and a stopped session's card are gone in that frame: a second press
+  would start a second session. The box no longer asks for a first
+  message: it says "It is starting. Wait, then press Enter." (short enough
+  to read whole in the panel at 1100 px; "Enter sends once it runs" read
+  as "press now, it sends later"), keeps what he types, and a second Enter is refused with
+  "Claude Code is starting. Wait for it, then press Enter again." (there
+  is no session yet for a second message to go to, and the page sends
+  nothing later on its own); Send takes no press and the key line names
+  no Enter. When slk draws the session, his message stands where the
+  page's bubble stood and "Working" where "Starting" stood. A start
+  slk refuses, or says nothing of in time, puts all of it back as his
+  words return to the box. Until slk draws the session that bubble is
+  all the transcript holds, and where the view holds it whole from its
+  top the transcript rests there, with the room over the bubble
+  (`endAt`): at its end, a first message of three lines in a window
+  760 by 700 had its top cut for the empty room under it.
+- **The box does not move when the session starts.** The line under
+  the box (`.sp-foot`) is one height in Enter's frame and when slk draws
+  the session. Two things changed it: the session's age ("· started a
+  moment ago") came beside the folder and, at 1440 px, pushed the two
+  words for where it runs and Chrome onto a second line (the box went
+  up 22 px under his cursor); and those two are chips with a chevron
+  before a session and plain words while one runs, a different width.
+  Now the age asks for no room (`.sp-age`): it takes what the folder's
+  line has left and shows whole or not at all, in CSS alone (its words
+  wrap to a second line of its own one-line box), so it is left out at
+  1440 px and whole at 760 px; and the plain words keep the room of the
+  chevron they do not draw (`.sp-foot .sp-opt[data-fixed]`), so they
+  stand where the chips' words stood. The plain words are in the regular
+  weight where the chips' values are medium, so the group is a few
+  pixels narrower while a session runs: a panel within that much of
+  wrapping the line can still differ by a line between the two. A page
+  script that measures the line and hides the age was the alternative:
+  it runs a layout on every draw of the foot and at every resize.
+- **Nothing says "session" before one.** The head has the mark, "Claude
+  Code" and Hide: no state word. There is no card and no Start. The box
+  says "Tell it what to do on this computer". The options row is the
+  box's own, with no "Next session" before it.
+- **The follow is one button, where a follow can start**
+  (`gui.SessionPanel.CanFollow`): "Follow this thread", quiet, in a row
+  over the box (`sessionFollowHTML`, `.sp-actions`). It sends
+  `start-session` with no `text`, the one control that does. Its title
+  says what it starts ("Start Claude Code on this Slack thread, with no
+  message of yours: it gets first_message of [claude_code]"), since
+  "Follow this thread" is also Slack's name for being told of replies.
+  It starts a session with no message of his, so it shows only over an
+  empty box: with any text in the box it is not shown and takes no
+  press, its place kept so nothing moves (`fitFollow`, `.sp-away`). Its
+  press shows at once, as his Enter does: the button gives way to the
+  follow's own message as one on its way, in slk's words for it
+  (`gui.SessionPanel.FollowSays`: `first_message` with an ellipsis where
+  the thread's link comes, which slk asks Slack for), and the panel says
+  Starting; a follow slk refuses takes that message out again. It has no
+  letter: every lowercase letter means something somewhere in the page
+  (`f` pins and unpins), a key has one meaning across the page, and the
+  uppercase letters still free (J, V) say nothing about following. The
+  key line names the way to it while it shows: Shift+Tab from the box
+  (the box's last hint, after Esc, so a line too narrow for both keeps
+  the way out), Tab from the panel's keys (which puts the keyboard on
+  it), and Enter once the keyboard is on it; a click presses it too. His keys stay in
+  the panel after the press, though the press takes the button away: a
+  click is outside the panel by the path it came (`composedPath`), not
+  by where its target is afterwards. In the list of
+  actions it is a row with no key, "Follow this thread", which presses
+  the button by the button's own rules (`slk.more` in `session.js`:
+  the key line's Tab hint runs nothing, and a row whose key only moves
+  is left out). Enter there is
+  the browser's press of the button the cursor is on, as on any button
+  of the card (Allow, Continue), and takes the button's own rules: one
+  that just came takes no press inside the still time. When the keys go
+  back to the thread (Esc, `leave`), the cursor leaves the panel's
+  button with them: it stayed there, and Enter on the thread started a
+  follow.
+  A thread with no Slack thread, and a config with no `first_message`,
+  have no such button and nothing else that sends a start with no text.
+- **The header's control reads "Claude Code"** at every width (under
+  900 px the header drops the thread's channel first, which the open
+  row in the sidebar names; the button read "Claude" there beside a
+  channel that kept its place),
+  not "Follow with Claude Code": showing the panel starts no follow.
+  The key line and the list of actions name `s` for what it does now,
+  as they do for a session's chip: "Show Claude Code" or "Hide Claude
+  Code" before a session, "Show Claude Code session" or "Hide Claude
+  Code session" from its start on (`threadstate.js`, the action's
+  `hint`). It
+  shows wherever slk can run a session (`sessionConfigured`: a claude
+  host, a folder, a command), so a config with no `first_message` gets
+  the panel, with no follow in it.
+- **A stopped session takes his message too.** The part says what a
+  message does (`data-message`, `sessionMessageOf` in
+  `internal/ui/threadpage_sessionpanel_fork.go`):
+  - `resume`, where slk can continue the session (Continue is offered,
+    or it comes back): his message resumes it, as a session that comes
+    back already did (`send-to-session` with `shown` = `data-continues`,
+    `pageWakeSession`). The box says "Write to continue this session".
+    The card keeps why it stopped and has "Start a new session" beside
+    Continue: the one control that drops the conversation. It starts a
+    session with the box's words (`data-start="message"`); with an empty
+    box it starts nothing, puts the cursor in the box and says "Write
+    the new session's first message in the box, then start it." While
+    the cursor is in the box the key line says "Continue this session"
+    for Enter, so the two controls that take the same words say apart
+    what each does.
+  - `start`, where slk cannot continue it: his message starts a new
+    session. The box says "Write to start a new session" and the card
+    has no button but the follow.
+  A session slk halted has a box too ("Write what it should do, or
+  press Continue"): it names no letter, since a letter typed with the
+  cursor in the box is text.
+  A session that ended by a failure still says so: the card with why,
+  claude's last stderr lines and slk's notes. A failure is no stop of
+  his, so its line has the amber triangle of what needs him where a
+  session that only stopped has the grey square
+  (`gui.SessionStopped.Failed`, `stoppedFailed`: not his stop, not
+  Claude Code's own exit with code 0; a session slk restored keeps who
+  ended it; the card's class is `.sp-stopfailed`, since `.sp-failed` is
+  a failure's words in a line), and in a window too short for the whole card it keeps
+  claude's lines, which are the reason. A short card shows its first
+  line whole: beside its buttons where both fit one line, else on a line
+  of its own over them.
+- **A stop closes no box.** While the session ran the box took his
+  message, and beside the stopped session it still does, so a session
+  that stops while he types in its box leaves the box as it is: his
+  cursor, his words, and every letter he types on. Before, the box was
+  disabled under him and the page dropped the keys he typed on for up
+  to three seconds ("Keys typed on after his box closed", above), which
+  it still does where a box does close. Enter then sends his words,
+  once the panel has held still since the stop (`primarySlkAt`: an
+  Enter that came as the session stopped is refused, and keeps them).
+  A stop moves no cursor: his keyboard in the panel's keys or in the
+  thread stays there, and End session clicked with his cursor in the
+  box leaves the cursor in the box, where his next keys are letters
+  (`session-stop-keys.mjs`).
+- **`s` in the panel only hides it**, in every state: it started a new
+  session once the session had stopped, which made one key mean two
+  things by the state. `c` continues.
+- **What starts is what the row showed, still.** A first message is
+  refused by the page before slk has read the thread's options (there
+  is no row to name), and while the row has not held still; slk refuses
+  it when `shown` is not the thread's options (`startChanged`). When
+  slk refused to read the options, nothing reads them again by itself:
+  Enter asks again (`readOptions`) and says that slk could not read
+  them, with slk's reason, and that it is asking again. A
+  message that resumes a stopped session names `data-continues` and is
+  checked as Continue is; one sent as the session stops names nothing
+  and continues nothing, and slk says the true reason ("This thread's
+  Claude Code session has stopped, so nothing was sent. Look, then send
+  it again."; a session that comes back and names nothing keeps "The
+  session's options changed as you sent that…"). The Bypass rules are unchanged: a new session takes the mode
+  the row shows, never the stopped session's; a message that resumes a
+  session that ran in Bypass permissions resumes it in that mode, as
+  Continue does, and the card's first line says so before he writes
+  ("Continued, it runs in Bypass permissions: Claude Code acts without
+  asking."). Before a session, and beside a stopped one
+  slk cannot continue, the Bypass warning is at the left of the box's
+  foot row, where he acts.
+- **A refused or failed start gives the words back** to the box, as a
+  refused prompt does (`giveBack`): the outcome of `start-session` is
+  tracked as a prompt's is, and the stopped transcript keeps his prompt
+  with the card that says why.
+
+T3 Code, read at its commit 90b91e17, for what this follows and where
+it differs: a new thread there is a heading and the composer, which has
+the cursor when the thread opens; the agent starts at the first send. A
+thread whose agent stopped says nothing (the server closes an idle
+session after two minutes with no banner) and the next message resumes
+it; only a failure shows a banner. Its ways to drop the conversation are
+out of the way ("/clear": "Your next message starts a fresh session").
+slk's stopped card says more than that where it must (why a session
+ended, the Bypass line) and keeps Continue, which sends
+`continue_message` to a turn that was cut, a thing a typed message does
+not do.
+
+Rejected: a letter for the follow (above); a "new session" switch on
+the box in place of the card's second button, T3 Code's `/clear` way,
+since the switch is one more state the box can be in with nothing on
+screen at the moment of Enter but a small word; Enter starting a
+follow from an empty box (the seam refuses an empty `text` for that
+reason); keeping `s` as "start" on a stopped panel.
+
+Tests: `internal/ui/threadpage_sessionfirst_fork_test.go`,
+`TestRenderSessionPrestart` and
+`TestRenderSessionPanel_StoppedThatContinues` in `internal/gui`, and
+the rows of the `session-options`, `session`, `session-comes-back` and
+`followpage` page checks under "Before a thread's first session" and
+the stopped and ended cards; the row that holds the fault this fixes
+is "s, then his letters, then Enter, and no other key".
 
 ## Sibling rules name the elements they follow
 

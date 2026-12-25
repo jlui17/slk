@@ -73,12 +73,34 @@ type SessionPanel struct {
 	// OptionsNote is a line the row says after its buttons ("Fast mode
 	// is off: Opus 5.6 has none."), "" for none.
 	OptionsNote string
+	// CanFollow says a follow can start here: [claude_code] has a
+	// first_message with {link} and the thread has a Slack thread. A
+	// session started with the reader's own first message needs neither.
+	// FollowSays is what a follow's first message says as far as slk knows
+	// before it has asked Slack for the thread's link: first_message with
+	// an ellipsis where the link comes. The page shows it as his message
+	// on its way from his press on the follow until slk draws the session.
+	CanFollow  bool
+	FollowSays string
 	// Prestart is the panel of a pinned thread with no session yet
 	// (sessionoptions.go): its options row and Start, once Loading is
 	// over (slk has read the thread's kept options).
 	Prestart, Loading bool
+	// Message says what the reader's message does while no process runs
+	// the session (docs/fork.md, "A session starts on his first
+	// message"): SessionMessageStarts starts a session with it as its
+	// first message (before a session, and beside a stopped one slk
+	// cannot continue), SessionMessageResumes starts the session again
+	// with it (one that comes back, and a stopped one slk can continue).
+	// "" while it runs, where the message goes to it, and where slk can
+	// run no session: there the box takes nothing.
+	Message string
+	// Began is when the session started, as a number: the page tells by
+	// it that slk drew another session of the thread than the one it
+	// showed, with his first message in it (session.js, placeSent).
+	Began string
 	// Choice is what the row shows as the next session's options
-	// ("opus/high/auto/folder"), which Start sends back. Continues is what
+	// ("opus/high/auto/folder"), which a start sends back. Continues is what
 	// Continue resumes the stopped session with, which Continue sends
 	// back: the row's options but for the mode of a session that ran in
 	// Bypass permissions, which its card says (SessionStopped). A session
@@ -86,6 +108,13 @@ type SessionPanel struct {
 	// message, which resumes it.
 	Choice, Continues string
 }
+
+// What the reader's message does while no process runs the session
+// (SessionPanel.Message).
+const (
+	SessionMessageStarts  = "start"
+	SessionMessageResumes = "resume"
+)
 
 // SessionItem is one line of the transcript.
 type SessionItem struct {
@@ -158,7 +187,10 @@ type SessionAsk struct {
 // (continue-session); Notes say what Continue runs with other than what
 // the session ran with (an option slk no longer offers). ContinueBypass
 // says Continue resumes it in Bypass permissions: the session ran in it,
-// or the reader chose it on the row.
+// or the reader chose it on the row. Failed says it did not end by his
+// stop nor by Claude Code's own clean exit: its line wears the amber
+// triangle of what needs him, where a session that only stopped has the
+// grey square.
 type SessionStopped struct {
 	Why            string
 	More           string
@@ -166,6 +198,7 @@ type SessionStopped struct {
 	Continue       bool
 	Notes          []string
 	ContinueBypass bool
+	Failed         bool
 }
 
 // SessionHalted is the card of a session slk lost in a turn or at a
@@ -241,10 +274,10 @@ func renderSessionPanel(v SessionPanel) string {
 	if v.Ask != nil {
 		ask = v.Ask.Request
 	}
-	fmt.Fprintf(&b, `<div class="sp" data-team="%s" data-thread="%s" data-state="%s" data-ask="%s" data-running="%t" data-resumes="%t" data-connecting="%t" data-placeholder="%s" data-prestart="%t" data-choice="%s" data-continues="%s" data-prompts="%d">`,
-		esc(v.TeamID), esc(v.ChannelID+"/"+v.ThreadTS), esc(string(v.Word.Kind)), esc(ask), v.Running, v.ComesBack, v.Connecting, esc(v.Placeholder), v.Prestart, esc(v.Choice), esc(v.Continues), v.Prompts)
+	fmt.Fprintf(&b, `<div class="sp" data-team="%s" data-thread="%s" data-state="%s" data-ask="%s" data-running="%t" data-resumes="%t" data-connecting="%t" data-placeholder="%s" data-prestart="%t" data-choice="%s" data-continues="%s" data-prompts="%d" data-message="%s" data-began="%s">`,
+		esc(v.TeamID), esc(v.ChannelID+"/"+v.ThreadTS), esc(string(v.Word.Kind)), esc(ask), v.Running, v.ComesBack, v.Connecting, esc(v.Placeholder), v.Prestart, esc(v.Choice), esc(v.Continues), v.Prompts, esc(v.Message), esc(v.Began))
 	if v.Prestart { // sessionoptions.go
-		return b.String() + sessionPrestartHTML(v) + `</div>`
+		return b.String() + sessionPrestartHTML(v) + sessionStartingHTML + `</div>`
 	}
 	if v.Word.Text == "" {
 		b.WriteString(`</div>`)
@@ -273,11 +306,22 @@ func renderSessionPanel(v SessionPanel) string {
 	case v.Halted != nil:
 		b.WriteString(sessionHaltedHTML(*v.Halted, sessionRowWarns(v))) // sessionoptions.go
 	case v.Stopped != nil:
-		b.WriteString(sessionStoppedHTML(*v.Stopped, sessionRowWarns(v))) // sessionoptions.go
+		b.WriteString(sessionStoppedHTML(v))
 	}
-	b.WriteString(`</div>` + sessionOptionsHTML(v) + sessionFootHTML(v) + `</div>`) // sessionoptions.go
+	b.WriteString(`</div>` + sessionOptionsHTML(v) + sessionFootHTML(v)) // sessionoptions.go
+	if v.Stopped != nil {                                                // a start can be sent beside it
+		b.WriteString(sessionStartingHTML)
+	}
+	b.WriteString(`</div>`)
 	return b.String()
 }
+
+// sessionStartingHTML is the word of a start on its way, which the part
+// holds wherever a start can be sent and shows in no slot: the page puts
+// it in the panel's head, where the session's word stands, from his
+// Enter (or his press on the follow) until slk draws the session it
+// started or refuses the start (session.js, starting).
+var sessionStartingHTML = `<div data-starting hidden>` + sessionWordHTML(pinned.StartingWord()) + `</div>`
 
 // sessionWordHTML is the state word with its shape, as the chip has it.
 func sessionWordHTML(w pinned.Word) string {
@@ -451,28 +495,45 @@ func sessionHaltedHTML(h SessionHalted, rowWarns bool) string {
 	return b.String()
 }
 
-// sessionStoppedHTML is why the session stopped, alone in its line (the
-// buttons name their keys), claude's last stderr lines, and the buttons
-// that continue it or start a new one. With rowWarns (the row's mode, a
-// new session's, is Bypass permissions) the warning sits with the
-// buttons. A card with Continue has it on a line of its own, the card's
-// first: when only Continue runs in Bypass permissions (the session ran
-// in it, and a new one starts in the row's mode), the line says that it
-// is Continue's (sessionoptions.go). The card's parts come in this
-// order at every height of the window: the page gives them fewer rows
-// in a short one and never another order.
-func sessionStoppedHTML(s SessionStopped, rowWarns bool) string {
+// sessionStoppedHTML is why the session stopped, alone in its line,
+// claude's last stderr lines, and the card's buttons. His message in
+// the box continues a session slk can continue, so that card has "Start
+// a new session", the one control that drops the conversation: it
+// starts the new session with the box's words (data-start="message":
+// session.js sends them as the start's text), and has no key of its own;
+// and Continue, which continues it with no words of his. A session slk
+// cannot continue has neither: his message starts a new one. The follow
+// (sessionFollowHTML) comes first where one can start. A session that
+// failed (SessionStopped.Failed) has the amber triangle before why, and
+// keeps claude's last lines in a short window too.
+//
+// A card with Continue has the warning on a line of its own, the card's
+// first, when the row's mode is Bypass permissions; when only the
+// session that stopped ran in it (a new one starts in the row's mode),
+// the line says that it is his message's and Continue's
+// (sessionoptions.go). The warning of a card with no Continue is in the
+// box's row (sessionOptionsHTML). The card's parts come in this order at
+// every height of the window: the page gives them fewer rows in a short
+// one and never another order.
+func sessionStoppedHTML(v SessionPanel) string {
+	s := *v.Stopped
 	var b strings.Builder
-	b.WriteString(`<div class="sp-stopped">`)
+	shape := pinned.ShapeSquare
+	if s.Failed {
+		b.WriteString(`<div class="sp-stopped sp-stopfailed">`)
+		shape = pinned.ShapeTriangle
+	} else {
+		b.WriteString(`<div class="sp-stopped">`)
+	}
 	if s.Continue {
 		switch {
-		case rowWarns:
+		case sessionRowWarns(v):
 			b.WriteString(sessionWarningLineHTML(sessionBypassWarning))
 		case s.ContinueBypass:
 			b.WriteString(sessionWarningLineHTML(sessionContinueBypassLead, sessionBypassWarning))
 		}
 	}
-	b.WriteString(`<p class="sp-why">` + pinnedIcon(string(pinned.ShapeSquare), "") + `<span><b>` + esc(s.Why) + `</b></span></p>`)
+	b.WriteString(`<p class="sp-why">` + pinnedIcon(string(shape), "") + `<span><b>` + esc(s.Why) + `</b></span></p>`)
 	if s.More != "" {
 		b.WriteString(`<p class="sp-cnote">` + esc(s.More) + `</p>`)
 	}
@@ -482,16 +543,18 @@ func sessionStoppedHTML(s SessionStopped, rowWarns bool) string {
 	for _, n := range s.Notes {
 		b.WriteString(`<p class="sp-cnote">` + esc(n) + `</p>`)
 	}
+	buttons := ""
+	if v.CanFollow {
+		buttons = sessionFollowHTML(v.FollowSays)
+	}
 	if s.Continue {
-		b.WriteString(sessionActsHTML("", `<button type="button" class="sp-btn" data-action="`+ActionStartSession+`" data-key="session">Start a new session<kbd>s</kbd></button>`+
-			`<button type="button" class="sp-btn sp-main" data-action="`+ActionContinueSession+`" data-key="c" title="Continue this session where it stopped (c)">Continue<kbd>c</kbd></button>`) + `</div>`)
-		return b.String()
+		buttons += `<button type="button" class="sp-btn" data-action="` + ActionStartSession + `" data-start="message" title="Start a new session with the words in the box. It does not carry this session&#39;s conversation.">Start a new session</button>` +
+			`<button type="button" class="sp-btn sp-main" data-action="` + ActionContinueSession + `" data-key="c" title="Continue this session where it stopped (c)">Continue<kbd>c</kbd></button>`
 	}
-	warning := ""
-	if rowWarns {
-		warning = sessionWarningHTML()
+	if buttons != "" {
+		b.WriteString(sessionActsHTML("", buttons))
 	}
-	b.WriteString(sessionActsHTML(warning, `<button type="button" class="sp-btn sp-main" data-action="`+ActionStartSession+`" data-key="session">Start a new session<kbd>s</kbd></button>`) + `</div>`)
+	b.WriteString(`</div>`)
 	return b.String()
 }
 

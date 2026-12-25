@@ -7,8 +7,9 @@ import (
 	"testing"
 )
 
-// Every key must be set, the folder absolute and the first message
-// holding {link}; nothing has a default.
+// The folder and the command must be set, the folder absolute; neither
+// has a default. The first message is a follow's alone: a session the
+// reader starts with his own first message runs without one.
 func TestClaudeCodeConfigured(t *testing.T) {
 	set := ClaudeCode{Folder: "/src/kiosk", Command: "echo", FirstMessage: "follow {link}"}
 	for _, c := range []struct {
@@ -21,7 +22,9 @@ func TestClaudeCodeConfigured(t *testing.T) {
 		{"no folder", ClaudeCode{Command: set.Command, FirstMessage: set.FirstMessage}, false},
 		{"a relative folder", ClaudeCode{Folder: "~/src/kiosk", Command: set.Command, FirstMessage: set.FirstMessage}, false},
 		{"no command", ClaudeCode{Folder: set.Folder, Command: "  ", FirstMessage: set.FirstMessage}, false},
-		{"no {link}", ClaudeCode{Folder: set.Folder, Command: set.Command, FirstMessage: "follow"}, false},
+		{"no {link}", ClaudeCode{Folder: set.Folder, Command: set.Command, FirstMessage: "follow"}, true},
+		{"no first message", ClaudeCode{Folder: set.Folder, Command: set.Command}, true},
+		{"a first message alone", ClaudeCode{FirstMessage: set.FirstMessage}, false},
 	} {
 		if got := c.cc.Configured(); got != c.want {
 			t.Errorf("%s: Configured = %v, want %v", c.name, got, c.want)

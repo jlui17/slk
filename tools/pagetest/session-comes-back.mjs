@@ -9,7 +9,7 @@
 // where slk lost it and slk's message, marked as slk's. Until the claude
 // host answers, the panel shows the session as slk last saw it and takes
 // nothing. A session he ended reads Stopped with Continue; one Claude
-// Code no longer has reads Stopped with Start a new session alone, under
+// Code no longer has reads Stopped with the follow alone, under
 // its transcript. The parts are fixture/session (internal/ui's
 // TestSessionPageFixtures). Every name is invented.
 //
@@ -225,7 +225,7 @@ check('halted: the card is built as the Stopped card: no title row, the amber tr
 check('halted: the line where slk lost it is amber, triangle and words: it waits for him', haltedShape.lost === 'amber' && haltedShape.lostShape === 'amber', haltedShape);
 check('halted: the transcript ends on the line where slk lost it', d.talk.endsWith('slk lost the session here. What it did after this is not shown.'), d.talk.slice(-200));
 check('halted: the box is ready and the key line offers Continue and Write',
-  !d.disabled && d.placeholder === 'Write what it should do, or press c to continue' && d.hints.includes('c Continue') && d.hints.includes('i Write') && d.end, d);
+  !d.disabled && d.placeholder === 'Write what it should do, or press Continue' && d.hints.includes('c Continue') && d.hints.includes('i Write') && d.end, d);
 await page.shot('comes-back-halted.png');
 from = s.posts.length;
 await js(`(() => { document.querySelector('#session [data-action="continue-session"]').click(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true })); return true; })()`);
@@ -523,13 +523,15 @@ await page.asReader(`(slk.session.unhide(${JSON.stringify(OPEN)}), true)`);
 await show('resume-refused');
 await intoPanel();
 d = await drawn();
-check('resume refused: Stopped with Claude Code\'s reason and Start a new session alone, under the transcript it had; its box takes nothing',
-  d.word?.text === 'Stopped' && JSON.stringify(d.cards) === JSON.stringify(['sp-stopped'])
-  && d.card === 'Claude Code no longer has this session, so it cannot continue. Its file is gone, perhaps past its 30 days. Start a new session s'
-  && d.talk.includes('Done. You asked:') && d.disabled && d.opts.includes('Next session'), d);
+// A continue Claude Code refused is a failure, no stop of his: the card's
+// line has the amber triangle (.sp-stopfailed).
+check('resume refused: Stopped with Claude Code\'s reason and the follow alone, under the transcript it had; its box takes his message, which starts a new session',
+  d.word?.text === 'Stopped' && JSON.stringify(d.cards) === JSON.stringify(['sp-stopped sp-stopfailed'])
+  && d.card === 'Claude Code no longer has this session, so it cannot continue. Its file is gone, perhaps past its 30 days. Follow this thread'
+  && d.talk.includes('Done. You asked:') && !d.disabled && d.placeholder === 'Write to start a new session' && d.opts.includes('Next session'), d);
 {
   const c = await cardShape();
-  check('resume refused: the reason is a second line under the bold sentence', JSON.stringify(c.rows) === JSON.stringify(['sp-why', 'sp-cnote', 'sp-acts']) && c.shape === 'grey', c);
+  check('resume refused: the reason is a second line under the bold sentence, whose shape is the amber triangle', JSON.stringify(c.rows) === JSON.stringify(['sp-why', 'sp-cnote', 'sp-acts']) && c.shape === 'amber' && c.triangle, c);
 }
 await page.shot('comes-back-resume-refused.png');
 from = s.posts.length;
@@ -540,8 +542,8 @@ check('resume refused: c continues nothing', !posts(from).length && !d.hints.som
 await show('ended');
 await intoPanel();
 d = await drawn();
-check('ended by him: Stopped with "Stopped by you.", Continue and Start a new session; its box takes nothing and nothing says slk lost it',
-  d.word?.text === 'Stopped' && JSON.stringify(d.cards) === JSON.stringify(['sp-stopped']) && d.card === 'Stopped by you. Start a new session s Continue c' && d.disabled && !d.talk.includes('slk lost') && d.row && !d.row.chip, d);
+check('ended by him: Stopped with "Stopped by you.", the follow, Start a new session and Continue; its box takes his message, which continues it, and nothing says slk lost it',
+  d.word?.text === 'Stopped' && JSON.stringify(d.cards) === JSON.stringify(['sp-stopped']) && d.card === 'Stopped by you. Follow this thread Start a new session Continue c' && !d.disabled && d.placeholder === 'Write to continue this session' && !d.talk.includes('slk lost') && d.row && !d.row.chip, d);
 {
   const c = await cardShape();
   check('ended by him: the Halted card\'s Continue sits where this card\'s does (the last row, the same distance from the card\'s right and bottom edges)',
@@ -549,9 +551,10 @@ check('ended by him: Stopped with "Stopped by you.", Continue and Start a new se
 }
 await page.shot('comes-back-ended.png');
 from = s.posts.length;
-await write('nothing should go');
+await write('pick it up again');
 await page.key('Enter');
 await sleep(250);
-check('ended by him: Enter sends nothing', !posts(from).length, posts(from));
+sent = posts(from);
+check('ended by him: Enter sends his message with the row the card continues with, which continues the session', sent.length === 1 && sent[0].type === 'send-to-session' && sent[0].text === 'pick it up again' && sent[0].shown === 'opus/high/auto/folder/on', sent);
 
 done();

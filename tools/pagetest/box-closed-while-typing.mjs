@@ -1,9 +1,11 @@
 // Keys he types on after his box closed (page.js, "Keys typed on after
 // his box closed"). He types in a text field, and something that is not
 // his own act takes the cursor out of it: the Claude Code session stops
-// and its box is disabled. The letters he was typing would be page keys
-// from there (h leaves the panel, e settles the thread, f unpins it and
-// stops its session, y allows what a session asks). So a typing key
+// where slk can run none, so its box is disabled; another slk unpins the
+// thread, and the panel goes with its box; an app closes its form. The
+// letters he was typing would be page keys from there (h leaves the
+// panel, e settles the thread, f unpins it and stops its session, y
+// allows what a session asks). So a typing key
 // (one character, Space, Enter, Backspace) does nothing for up to three
 // seconds after the field lost the cursor, while he has not paused a
 // second since then or since his key before it, and the key dropped
@@ -13,8 +15,13 @@
 // key acts. It starts only from typing in a field: a key pressed
 // anywhere else acts at once after slk's change (moved-keys-act.mjs),
 // and so does one after a box he closed himself (Esc, his own Enter). A
-// field drawn again with the cursor put back in it was never left. Run
-// on lib.mjs's stub and headless Chrome; every name is invented.
+// field drawn again with the cursor put back in it was never left.
+// A session that stops where slk can run one closes no box (docs/fork.md,
+// "A session starts on his first message"): the box stays, with his
+// cursor and his words, and takes his message, so the keys he types on
+// are letters in it, and Enter sends them once he has seen the change. A
+// stop never puts the cursor in the box by itself. Run on lib.mjs's stub
+// and headless Chrome; every name is invented.
 //
 //   node tools/pagetest/box-closed-while-typing.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
@@ -25,15 +32,17 @@ const quiet = (n) => read('threadstate', 'quiet', `${n}.html`);
 const fx = (st, n) => read('session', st, `${n}.html`);
 const OPEN = quiet('thread-state').match(/data-thread="([^"]*)"/)[1];
 
-const state = { name: 'following', outcomes: [], form: '' };
+// unpinned is what slk draws of a thread once it is unpinned: no session
+// part, its header without the pinned controls.
+const state = { name: 'following', unpinned: false, outcomes: [], form: '' };
 const parts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel-box'].map((n) => [n, () => read('merged', 'thread', `${n}.html`)])),
   head: () => quiet('head'),
   thread: () => quiet('thread'),
   box: () => quiet('box'),
-  pinned: () => fx(state.name, 'pinned'),
-  'thread-state': () => fx(state.name, 'thread-state'),
-  session: () => fx(state.name, 'session'),
+  pinned: () => (state.unpinned ? '' : fx(state.name, 'pinned')),
+  'thread-state': () => (state.unpinned ? fx(state.name, 'thread-state').replace(' data-pinned', '').replace(/<span class="ts-session".*?<\/span><\/button><\/span>/, '') : fx(state.name, 'thread-state')),
+  session: () => (state.unpinned ? '' : fx(state.name, 'session')),
   form: () => state.form,
   outcomes: () => '<div>' + state.outcomes.map(([id, st]) => `<i data-id="${id}" data-state="${st}"></i>`).join('') + '</div>',
 };
@@ -93,11 +102,19 @@ const now = () => js(`(() => {
 })()`);
 const posted = (from) => s.posts.slice(from).map((p) => p.type);
 const boxClosed = () => js("(() => { const f = document.getElementById('session-box'); return f.disabled || document.activeElement !== f; })()");
-// stops is slk stopping the session by itself: its box takes nothing.
-const stops = () => {
-  state.name = 'stopped';
+// closes is the session stopping where slk can run none (nothing
+// continues it and nothing starts one): its box takes nothing. stops is
+// it stopping where slk can run one, as name draws it: the box stays and
+// takes his message.
+const closes = () => {
+  state.name = 'stopped-box-closed';
   s.push('pinned', 'thread-state', 'session');
 };
+const stops = (name = 'stopped') => {
+  state.name = name;
+  s.push('pinned', 'thread-state', 'session');
+};
+const stoppedNow = () => js("document.querySelector('#session .sp-head .st')?.textContent.trim() === 'Stopped'");
 // typesThrough is him typing on, a key every 40 ms or so with no pause,
 // from before slk's change to after it: letters into the box until it
 // has closed, then word, key by key. then runs once the box has closed
@@ -121,19 +138,19 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   return after === word.length;
 };
 
-// ---------- The session stops while he types in its box ----------
+// ---------- The session stops, where slk can run none, while he types in its box ----------
 {
   await following();
   await inBox();
   for (const ch of 'Please ') await page.key(ch, { unseen: true });
   const before = await now();
   const from = s.posts.length;
-  const typed = await typesThrough(stops, 'check');
+  const typed = await typesThrough(closes, 'check');
   await sleep(150);
   const after = await now();
   const sent = posted(from);
   console.log('INFO the session stops while he types, c h e c k: ' + JSON.stringify({ before, after, sent }));
-  check('the session stops while he types in its box, and he types on, c h e c k: no key of them does anything (nothing is sent, his keyboard stays in the panel, the selection stays), and the page says once "The box closed while you were typing. Those keys did nothing."',
+  check('the session stops where slk can run none, so its box closes while he types in it, and he types on, c h e c k: no key of them does anything (nothing is sent, his keyboard stays in the panel, the selection stays), and the page says once "The box closed while you were typing. Those keys did nothing."',
     typed && before.inBox && after.boxOff && !sent.length && after.inPanel && after.selected === before.selected && after.says === WORDS, { before, after, sent });
   // A pause of a second ends it: the next key acts.
   await sleep(1100);
@@ -148,7 +165,7 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   await following();
   await inBox();
   const from = s.posts.length;
-  const typed = await typesThrough(stops, 'ch');
+  const typed = await typesThrough(closes, 'ch');
   const inPanel = (await now()).inPanel;
   await page.key('Escape', { unseen: true });
   await sleep(60);
@@ -165,7 +182,7 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   await following();
   await inBox();
   const from = s.posts.length;
-  const typed = await typesThrough(stops, 'ch');
+  const typed = await typesThrough(closes, 'ch');
   const first = await js("document.querySelector('#thread > .msgs .msg')?.id || ''");
   await page.click(`#${first.replace(/\./g, '\\.')} .body`);
   await sleep(60);
@@ -182,7 +199,7 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   await following();
   await inBox();
   const from = s.posts.length;
-  const typed = await typesThrough(stops, 'hf');
+  const typed = await typesThrough(closes, 'hf');
   await sleep(200);
   const after = await now();
   const sent = posted(from);
@@ -190,14 +207,14 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   check('... h f typed on: the keyboard stays in the panel and the thread stays pinned (no unpin-thread, which would end its session too)', typed && after.inPanel && !sent.length, { after, sent });
 }
 {
-  // The session stops, then asks (a session started again that wants a
+  // The box closes, then the session asks (one started again that wants a
   // permission): the card is on screen, past its own still time, while
   // he is still typing.
   await following();
   await inBox();
   const from = s.posts.length;
   let cardAt = 0;
-  const typed = await typesThrough(stops, 'y', {
+  const typed = await typesThrough(closes, 'y', {
     then: () => {
       state.name = 'asks';
       s.push('pinned', 'thread-state', 'session');
@@ -223,12 +240,12 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   for (const ch of 'Please ') await page.key(ch, { unseen: true });
   await sleep(1200);
   const from = s.posts.length;
-  stops();
+  closes();
   await until(boxClosed, 900);
   await page.key('h', { unseen: true });
   await sleep(150);
   const after = await now();
-  check('he pauses over a second in the box, the session stops in the pause, and he presses h at once: it does nothing (his keyboard stays in the panel), and the page says why',
+  check('he pauses over a second in the box, the session stops and its box closes in the pause, and he presses h at once: it does nothing (his keyboard stays in the panel), and the page says why',
     after.boxOff && after.inPanel && after.says === WORDS && !posted(from).length, { after, sent: posted(from) });
 }
 {
@@ -238,7 +255,7 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   await inBox();
   for (const ch of 'ok') await page.key(ch, { unseen: true });
   const t0 = Date.now();
-  stops();
+  closes();
   await until(boxClosed, 900);
   await page.mouse(640, 320);
   await page.mouse(652, 331);
@@ -246,7 +263,7 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   const took = Date.now() - t0;
   await sleep(150);
   const after = await now();
-  check('the session stops under his typing and the mouse moves before his next letter: h does nothing all the same, and the page says why', after.boxOff && after.inPanel && after.says === WORDS, { took, after });
+  check('the box closes under his typing and the mouse moves before his next letter: h does nothing all the same, and the page says why', after.boxOff && after.inPanel && after.says === WORDS, { took, after });
 }
 
 // ---------- It ends by itself ----------
@@ -259,7 +276,7 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   await following();
   await inBox();
   await js(`(window.__lost = 0, window.__seen = 0, new MutationObserver(() => { if (document.getElementById('session-box').disabled && !window.__lost) window.__lost = performance.now(); }).observe(document.getElementById('session-box'), { attributes: true, attributeFilter: ['disabled'] }), addEventListener('keydown', (e) => { if (e.key === 'j') window.__seen++; }, true), 0)`);
-  const typed = await typesThrough(stops, 'j');
+  const typed = await typesThrough(closes, 'j');
   const keys = [];
   for (let i = 0; i < 20; i++) {
     if (i === 3) await js('slk.untoast()');
@@ -325,13 +342,13 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   const from = s.posts.length;
   await page.key('Enter', { unseen: true });
   const t0 = Date.now();
-  stops();
+  closes();
   await until(boxClosed, 900);
   await page.key('h', { unseen: true });
   const took = Date.now() - t0;
   await sleep(150);
   const after = await now();
-  check('he sends his words with Enter, the session stops, and he presses h within a second of his Enter: it acts, and nothing is said (his Enter ended what he typed there)',
+  check('he sends his words with Enter, the session stops and its box closes, and he presses h within a second of his Enter: it acts, and nothing is said (his Enter ended what he typed there)',
     took < 1000 && posted(from).includes('send-to-session') && after.boxOff && !after.inPanel && !after.says, { took, after, sent: posted(from) });
 }
 
@@ -343,13 +360,151 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   const there = await now();
   await page.key('j', { unseen: true });
   const t0 = Date.now();
-  stops();
+  closes();
   await until(() => js("document.getElementById('session-box').disabled"), 900);
   await page.key('h', { unseen: true });
   const took = Date.now() - t0;
   await sleep(150);
   const after = await now();
-  check('his keyboard in the panel, not in its box: the session stops right after his key j, and h within a second acts, nothing said', took < 1000 && there.inPanel && !there.inBox && !after.inPanel && !after.says, { took, there, after });
+  check('his keyboard in the panel, not in its box: the session stops and its box closes right after his key j, and h within a second acts, nothing said', took < 1000 && there.inPanel && !there.inBox && !after.inPanel && !after.says, { took, there, after });
+}
+
+// ---------- A session that stops where slk can run one closes no box ----------
+// The box stays, with his cursor and his words: what he types on is
+// letters in it, whatever the letter, and nothing is dropped or said.
+// slk cannot continue 'stopped' (his message starts a session) and can
+// continue 'ended' (his message resumes it).
+const sendStill = () => until(() => js("(() => { const b = document.querySelector('#session .sp-send'); return !!b && [b, ...document.querySelectorAll('#session .sp-opt')].every((o) => slk.keyStill(o, performance.now())); })()"), 4000);
+const emptyBox = () => page.asReader("(() => { const f = document.getElementById('session-box'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
+{
+  // His keyboard in the panel, not in its box: the stop leaves it there.
+  await following();
+  await emptyBox();
+  await page.key('l');
+  await sleep(100);
+  const there = await now();
+  await page.key('j', { unseen: true });
+  stops();
+  const stopped = await until(stoppedNow, 1500);
+  await sleep(100);
+  const still = await now();
+  await page.key('h', { unseen: true });
+  await sleep(150);
+  const after = await now();
+  check('his keyboard in the panel, not in its box: the session stops right after his key j, and the stop puts no cursor in the box; h then acts (the keyboard goes from the panel to the thread), nothing is typed and nothing is said',
+    stopped && there.inPanel && !there.inBox && still.inPanel && !still.inBox && !after.inPanel && !after.inBox && after.box === '' && !after.says, { there, still, after });
+}
+{
+  // His keyboard in the thread: the stop moves it nowhere.
+  await following();
+  await emptyBox();
+  const there = await now();
+  stops();
+  const stopped = await until(stoppedNow, 1500);
+  await sleep(100);
+  const after = await now();
+  check('his keyboard in the thread: the session stops, and his keyboard stays in the thread, no cursor in the box', stopped && !there.inPanel && !after.inPanel && !after.inBox, { there, after });
+}
+{
+  // Enter, then the stop: the cursor stayed in the box after his send,
+  // so the stop finds it there and leaves it there.
+  await following();
+  await emptyBox();
+  await inBox();
+  for (const ch of 'ok') await page.key(ch, { unseen: true });
+  const from = s.posts.length;
+  await page.key('Enter', { unseen: true });
+  await sleep(60);
+  const sentIt = await now();
+  stops();
+  const stopped = await until(stoppedNow, 1500);
+  await page.key('h', { unseen: true });
+  await sleep(150);
+  const after = await now();
+  check('he sends his words with Enter, the cursor staying in the box as after every send, then the session stops and he presses h: the cursor is in the box still, where h is a letter, and nothing is said',
+    stopped && posted(from).includes('send-to-session') && sentIt.inBox && sentIt.box === '' && after.inBox && after.box === 'h' && after.inPanel && !after.says, { sentIt, after, sent: posted(from) });
+}
+for (const [name, sends, what] of [['ended', 'send-to-session', 'slk can continue it, so they resume it'], ['stopped', 'start-session', 'slk cannot continue it, so they start a session']]) {
+  await following();
+  await emptyBox();
+  await inBox();
+  for (const ch of 'Please ') await page.key(ch, { unseen: true });
+  const before = await now();
+  const from = s.posts.length;
+  let through = 0; // the letters typed as slk's change came
+  stops(name);
+  for (let i = 0; i < 150 && !(await stoppedNow()); i++) {
+    await page.key('a', { unseen: true });
+    through++;
+    await sleep(40);
+  }
+  for (const ch of 'check hfy') {
+    await page.key(ch, { unseen: true });
+    await sleep(40);
+  }
+  await sleep(150);
+  const after = await now();
+  const typedOn = posted(from);
+  console.log(`INFO the session stops (${name}) while he types, c h e c k, h f y: ` + JSON.stringify({ before, after, through, typedOn }));
+  check(`the session stops while he types in its box (${name}): the box stays, and every key he types on is a letter in it, in order (c h e c k, then h f y: none leaves the panel, unpins the thread or answers anything); nothing is sent and nothing is said`,
+    before.inBox && after.inBox && !after.boxOff && after.inPanel && after.box === before.box + 'a'.repeat(through) + 'check hfy' && !typedOn.length && !after.says, { before, after, through, typedOn });
+  // Once the panel has held still, Enter sends what the box holds.
+  await sendStill();
+  await page.key('Enter', { unseen: true });
+  await until(async () => s.posts.slice(from).some((p) => p.type === sends), 1500);
+  const post = s.posts.slice(from).filter((p) => /session/.test(p.type));
+  const end = await now();
+  check(`... Enter then sends his words whole: ${what} (one ${sends} with them as its text), and the box is empty`,
+    post.length === 1 && post[0].type === sends && post[0].text === after.box && end.box === '', { post, end });
+  await page.key('Escape', { unseen: true });
+}
+
+// ---------- Another box that closes: an app's form ----------
+{
+  await following();
+  state.form = read('apps', 'form.html');
+  s.push('form');
+  const open = () => js("!document.querySelector('.form-shade').hidden");
+  if (!(await until(open, 300))) await page.key('o', { ctrl: true });
+  await until(open);
+  await sleep(600);
+  await page.click('.form-shade textarea');
+  for (const ch of 'ab') await page.key(ch, { unseen: true });
+  const from = s.posts.length;
+  const selected = (await now()).selected;
+  // slk closes the form under his typing (the app did): he types on.
+  await page.key('a', { unseen: true });
+  state.form = '';
+  s.push('form');
+  let after = 0;
+  for (let i = 0; i < 150 && after < 2; i++) {
+    const closed = !(await open());
+    await page.key(closed ? 'hf'[after] : 'a', { unseen: true });
+    if (closed) after++;
+    await sleep(40);
+  }
+  await sleep(150);
+  const end = await now();
+  check('an app closes its form while he types in its field, and he types on, h f: no key of them does anything (nothing is sent, the thread stays pinned, the selection stays), and the page says why',
+    after === 2 && !posted(from).length && end.selected === selected && end.says === WORDS, { end, sent: posted(from) });
+}
+
+// ---------- The thread is unpinned under his typing ----------
+{
+  // Another slk unpins the thread: its session part goes, and the panel
+  // with its box.
+  await following();
+  await emptyBox();
+  await inBox();
+  const from = s.posts.length;
+  const typed = await typesThrough(() => {
+    state.unpinned = true;
+    s.push('pinned', 'thread-state', 'session', { by: '' });
+  }, 'hf');
+  await sleep(200);
+  const after = await js(`({ panel: document.getElementById('session').getClientRects().length > 0, says: [...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.title).join('|') })`);
+  check('the thread is unpinned by another slk while he types in the session\'s box, and he types on, h f: the panel went with its box, no key of them does anything (nothing is sent), and the page says why',
+    typed && !after.panel && !posted(from).length && after.says === WORDS, { after, sent: posted(from) });
 }
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

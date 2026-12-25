@@ -16,13 +16,15 @@ import (
 // followControl is the Claude Code control in the header of a pinned
 // open thread whose session is s (followControlOf).
 func (a *App) followControl(s pinned.Session, now time.Time) (gui.Follow, pinned.Word) {
-	return followControlOf(a.followHost(), a.followConfigured(), s, now)
+	return followControlOf(a.followHost(), a.sessionConfigured(), s, now)
 }
 
 // followControlOf is the control: none with no claude host, where slk
 // can start no session; the session's chip with its word once slk
-// started one for the thread; else the Follow button, or, with
-// [claude_code] not set, the button that says so.
+// started one for the thread; else the button that opens the panel, or,
+// where slk cannot run a session ([claude_code] has no command or no
+// folder: sessionConfigured), the button that says so. A first_message
+// is not asked for: his own first message needs none.
 func followControlOf(hasHost, configured bool, s pinned.Session, now time.Time) (gui.Follow, pinned.Word) {
 	switch {
 	case !hasHost:

@@ -335,7 +335,7 @@ func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice
 	// A session that comes back is this session still, not the next one:
 	// the row shows what it starts again with. So is one slk has not
 	// heard about from the claude host yet.
-	v.OptionsNext = !v.Running && !v.ComesBack && !v.Connecting
+	v.OptionsNext = !v.Running && !v.ComesBack && !v.Connecting && !v.Prestart // before a session nothing says one is next
 	v.Choice = choice.String()
 	model := "" // the model the row shows, whose level the effort's row follows
 	for _, row := range []struct {
@@ -436,8 +436,8 @@ func (a *App) pageReadSessionOptions(act gui.Action) (tea.Cmd, pageOutcome) {
 	switch {
 	case !a.followHost():
 		return nil, refused(followNoHost)
-	case !a.followConfigured():
-		return nil, refused("Set [claude_code] in config.toml to follow threads.")
+	case !a.sessionConfigured():
+		return nil, refused(sessionUnset)
 	}
 	if _, known := f.choice[k]; known {
 		return a.askAboutAgain(), pageOutcome{Outcome: gui.Outcome{State: gui.Done}} // threadpage_sessionchrome_fork.go
@@ -479,15 +479,16 @@ func (a *App) askAbout() tea.Cmd {
 }
 
 // sessionPrestart is the panel of the open pinned thread with no
-// session: once slk has read its options, the row of them and Start;
-// until then, says it reads them. None with [claude_code] not set, or a
-// thread not pinned.
+// session: the box, which his first message starts the session from, in
+// the words it has while a session waits for him, and once slk has read
+// the thread's options, the row of them. None where slk cannot run a
+// session (sessionConfigured), or for a thread not pinned.
 func (a *App) sessionPrestart(v gui.SessionPanel) gui.SessionPanel {
 	k := pinned.Key{Team: v.TeamID, Channel: v.ChannelID, Thread: v.ThreadTS}
-	if !a.followConfigured() || !a.followPinned(k) {
+	if !a.sessionConfigured() || !a.followPinned(k) {
 		return v
 	}
-	v.Prestart, v.Folder, v.Placeholder = true, a.follows.cfg.Folder, "Start the session to write to it"
+	v.Prestart, v.Folder, v.Message, v.Placeholder = true, a.follows.cfg.Folder, gui.SessionMessageStarts, sessionPlaceholder(pinned.StateFollowing)
 	if _, read := a.follows.choice[k]; !read {
 		v.Loading = true
 		return v

@@ -14,12 +14,13 @@
 // session follows that thread, and he has not hidden it (s, its chip,
 // the panel's hide button); it shows again for a session that starts.
 // A pinned thread with no session shows it only when he asks (s, or the
-// header's Follow): before its first session its card says none runs
-// yet, it asks slk for the thread's kept options (read-session-options)
-// and then shows them in the row with Start, so he chooses them before
-// anything starts. s again, or a click on Start, starts it with what the
-// row shows (never Enter, which a menu takes); hiding it starts nothing
-// and keeps his choice.
+// header's control): before its first session it is an empty transcript
+// and the box, with the cursor in it, as T3 Code shows a new thread
+// (docs/fork.md, "A session starts on his first message"). It asks slk
+// for the thread's kept options (read-session-options) and shows them in
+// the row, so he chooses them before anything starts. The session starts
+// when he sends his first message, with what the row shows; hiding the
+// panel starts nothing and keeps his choice and his words.
 //
 // The keyboard is in the panel or not, a state of the page's own as in
 // the pinned sidebar (pinned.js): l from the thread moves it here
@@ -27,14 +28,13 @@
 // Enter) goes to the box, o opens or folds the line the keyboard is on,
 // or else the newest line in view that opens, r shows what it runs in the background or folds it
 // (sessionwork.go), x interrupts a turn, X stops the session, y
-// and n answer the open ask, s hides the panel or, once the session
-// stopped, starts a new one; c continues a stopped session slk can
-// resume (its card has Continue). y, n, X, s as a start, c and Enter in
-// the box act only on a control that has been still for the press's still
-// time (slk.keyStill): a key pressed as the card or the panel appears, as
-// one card replaces another, as the session stops (the start button is new)
-// or as an ask opens or closes (the Send button's word changes) does
-// nothing. x presses no control and waits the box's still time
+// and n answer the open ask, s hides the panel; c continues a stopped
+// session slk can resume (its card has Continue). y, n, X, c, a press on
+// a button that starts a session and Enter in the box act only on a
+// control that has been still for the press's still time (slk.keyStill):
+// a key pressed as the card or the panel appears, as one card replaces
+// another, as the session stops (what Enter does is new) or as an ask
+// opens or closes (the Send button's word changes) does nothing. x presses no control and waits the box's still time
 // (primarySlkAt). An answer names the ask it was drawn for, which slk and
 // the claude host check again. Only his own key or click starts a session.
 //
@@ -102,6 +102,10 @@
     // A session that comes back (no process runs it, nobody ended it):
     // his message starts it again, with what the row shows.
     wake: { action: 'send-to-session', word: 'Send', key: '↵', shape: 'send', title: 'Send: Claude Code starts again and takes it' },
+    // No session yet, or a stopped one slk cannot continue: his message
+    // starts one, as its first.
+    begin: { action: 'start-session', word: 'Send', key: '↵', shape: 'send', title: 'Send: Claude Code starts with it' },
+    starting: { action: 'start-session', word: 'Send', key: '↵', shape: 'send', title: 'Claude Code is starting: Send takes your next message once it runs' },
     queue: { action: 'send-to-session', word: 'Queue', key: '↵', shape: 'queue', title: 'Queue: Claude Code takes it when its turn ends' },
     deny: { action: 'answer-session', word: 'Deny', key: '↵', shape: 'send', title: 'Deny with these words' },
     interrupt: { action: 'interrupt-session', word: 'Interrupt', key: 'x', shape: 'square', title: 'Interrupt its turn' },
@@ -181,10 +185,18 @@
   const key = () => root?.dataset.thread || '';
   const hasSession = () => drawn() && !!root.dataset.state;
   const running = () => hasSession() && root.dataset.running === 'true';
-  // resumes says no process runs the session and nobody ended it: the box
-  // takes his message, which starts it again. takes says the box takes one.
+  // resumes says no process runs the session and nobody ended it.
   const resumes = () => hasSession() && root.dataset.resumes === 'true';
-  const takes = () => running() || resumes();
+  // What his message does while no process runs the session (the part's
+  // data-message): wakes says it starts the session again (one that comes
+  // back, a stopped one slk can continue), begins that it starts one, as
+  // its first message (before a session, beside a stopped one slk cannot
+  // continue). takes says the box takes a message.
+  const wakes = () => hasSession() && root.dataset.message === 'resume';
+  const begins = () => drawn() && root.dataset.message === 'start';
+  const takes = () => running() || wakes() || begins();
+  // What the box says while a start of his is on its way (starting, below).
+  const startingSays = 'It is starting. Wait, then press Enter.';
   // connecting says slk has not heard from the claude host whether the
   // session still runs: nothing in the panel but scrolling and hiding
   // does anything, and the key line names no other key.
@@ -240,6 +252,20 @@
   function boxChanged() {
     if (boxFor) keep(boxFor, field.value);
     drawPrimary(false);
+    fitFollow();
+  }
+  // The follow starts a session with no message of his, so it shows only
+  // over an empty box: while the box holds any text it is not shown and
+  // takes no press, and its place is kept, so nothing moves as he types
+  // (session.css, .sp-away). The class is the page's, on the element slk
+  // drew: no part of its drawing (slk.keyed).
+  const followBtn = () => cardSlot.querySelector('[data-action="start-session"][data-start="follow"]');
+  const followShown = () => !!followBtn() && !field.value && visible(followBtn());
+  function fitFollow() {
+    const b = followBtn();
+    if (!b || b.classList.contains('sp-away') === !!field.value) return;
+    b.classList.toggle('sp-away', !!field.value);
+    slk.keyline();
   }
 
   // draw places the part's slots in the panel when it shows. A slot
@@ -253,7 +279,9 @@
       if (st && st !== 'stopped' && (!was || was === 'stopped')) hidden.delete(key());
       if (st) wanted.delete(key());
       stateOf.set(key(), st);
+      drewSent(); // a start slk has drawn the session of is over, though the panel is hidden
     }
+    slk.threadState?.starting();
     const on = shows();
     frameEl.classList.toggle('session-open', on);
     if (!on) {
@@ -273,6 +301,14 @@
     for (const [h, name] of slots) {
       const src = root.querySelector(`[data-slot="${name}"]`);
       const next = src ? [...src.cloneNode(true).children] : [];
+      if (starting()) {
+        // Starting stands where the session's word does: after the name,
+        // in a stopped session's head in its word's place.
+        const word = h === headSlot && root.querySelector('[data-starting] > .st')?.cloneNode(true);
+        const at = next.findIndex((el) => el.matches('.st'));
+        if (word) next.splice(at < 0 ? 1 : at, at < 0 ? 0 : 1, word);
+        if (h === cardSlot) next.length = 0;
+      }
       if (h !== talk) {
         // A piece of the options' slots is known by its chip (pieceOf), not
         // by its place: one that goes (unpick) leaves the others their own
@@ -287,6 +323,7 @@
       // A text that starts in this draw: its blocks fade in (grow).
       if (!fresh) for (const t of coming()) if (!came.has(t)) for (const b of t.children) fadeIn(b);
     }
+    fitFollow();
     fitForms();
     fitWork();
     fitBySlk();
@@ -296,8 +333,8 @@
     trimTop();
     settleTurns(began);
     oMoved();
-    // A stopped session's box takes nothing: s starts a new one. One that
-    // comes back takes his message.
+    // The box takes his message wherever it does something: it goes to
+    // the session, starts it again, or starts one.
     fitPlaceholder();
     field.disabled = !takes();
     panel.classList.toggle('sp-connecting', connecting());
@@ -365,8 +402,8 @@
   new ResizeObserver(fitControls).observe(boxFoot);
   // fit keeps what the reader acts on in view when the panel is short
   // (under the thread, in a short window): the box with its controls, the
-  // foot, and the card's buttons with what it says of them. A stopped or
-  // not yet started session's card becomes one row, why it stopped at
+  // foot, and the card's buttons with what it says of them. A stopped
+  // session's card becomes one row, why it stopped at
   // the left of its buttons, without claude's stderr (.sp-short), and if
   // that is not enough the panel takes the height it needs. An ask's
   // card stays whole. A
@@ -379,7 +416,7 @@
     card?.classList.remove('sp-short');
     panel.style.minHeight = '';
     const over = () => panel.scrollHeight > panel.clientHeight;
-    if (over() && card?.querySelector('.sp-acts')) card.classList.add('sp-short');
+    if (over() && card) card.classList.add('sp-short');
     if (over()) panel.style.minHeight = `${panel.scrollHeight}px`;
     const pad = getComputedStyle(talk);
     panel.classList.toggle('sp-tight', talk.clientHeight - parseFloat(pad.paddingTop) - parseFloat(pad.paddingBottom) < lineHeight);
@@ -395,12 +432,13 @@
   // Under an open menu the box shows none (underMenu, set by drawMenu).
   // While his interrupt is on its way the box says so in slk's words'
   // place (interruptingSays; drawPrimary writes it and takes it away).
-  // Nothing else writes the placeholder.
+  // While a start of his is on its way it says that, and what Enter does
+  // then (startingSays). Nothing else writes the placeholder.
   const ruler = document.createElement('canvas').getContext('2d');
   let underMenu = false;
   const interruptingSays = 'Interrupting…';
   function fitPlaceholder() {
-    const whole = interrupting && interrupting === boxKey() ? interruptingSays : root?.dataset.placeholder || '';
+    const whole = interrupting && interrupting === boxKey() ? interruptingSays : starting() ? startingSays : root?.dataset.placeholder || '';
     let shown = underMenu ? '' : whole;
     if (shown && field.clientWidth) {
       const cs = getComputedStyle(field);
@@ -873,7 +911,18 @@
   // lines come, and as the panel's height changes (the window, the card
   // over the box).
   let atEnd = true;
-  const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = t.scrollHeight; });
+  // endAt is where the transcript rests at its end. His first message on
+  // its way is all a transcript holds until slk draws the session: where
+  // the view holds that bubble whole from its top, the transcript rests
+  // there, with the room over the bubble, since its end would cut the
+  // bubble's top for the empty room under it (a first message of three
+  // lines at 760x700).
+  const endAt = (t) => {
+    const only = t.children.length === 1 && t.firstElementChild.matches('.sp-you.sp-pending') ? t.firstElementChild : null;
+    const whole = only && only.getBoundingClientRect().bottom - t.getBoundingClientRect().top + t.scrollTop <= t.clientHeight;
+    return whole ? 0 : t.scrollHeight;
+  };
+  const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = endAt(t); });
   const endSlack = 4; // px short of its end at which the transcript still counts as there
   const fromEnd = () => talk.scrollHeight - talk.clientHeight - talk.scrollTop;
   const endInView = () => fromEnd() <= endSlack;
@@ -982,8 +1031,13 @@
     slk.keyline();
     return true;
   }
+  // leave takes the keyboard out of the panel, and the cursor off a
+  // button of it (the follow, Continue, Allow, reached with Tab): Enter
+  // in the thread, where his keys are from here, presses nothing here.
   function leave() {
     if (!inPanel) return;
+    const on = document.activeElement;
+    if (on && on !== field && panel.contains(on)) on.blur();
     inPanel = false;
     frameEl.classList.remove('session-keys');
     slk.keyline();
@@ -995,7 +1049,11 @@
   }
 
   // toggle is s on the thread, its chip and the panel's hide button: the
-  // panel shows, with the keyboard in it, or hides.
+  // panel shows, with the keyboard in it, or hides. Where no process runs
+  // a session and the box takes his message (it starts one, or starts it
+  // again) the cursor goes into the box as the panel shows, so his next
+  // letters are his message, as T3 Code's composer has the cursor when a
+  // thread opens; Esc takes it out, to the panel's keys.
   function toggle(k) {
     if (k !== key()) return;
     if (shows()) {
@@ -1008,10 +1066,10 @@
       hidden.delete(k);
       if (prestart()) {
         wanted.add(k);
-        send('read-session-options');
+        readOptions();
       }
       draw();
-      enter();
+      if (enter() && !running() && takes()) slk.cursor(field);
     }
     slk.keyline();
   }
@@ -1046,6 +1104,19 @@
     return false;
   }
 
+  // readOptions asks slk for the thread's kept options, which the row
+  // before a session shows and a first message starts with. unread holds
+  // the threads (boxKey) where slk refused the last ask or failed it,
+  // with its reason: Enter there asks again (submit).
+  const unread = new Map();
+  function readOptions() {
+    const k = boxKey();
+    unread.delete(k);
+    send('read-session-options', {}, null, (state, reason) => {
+      if (state === 'refused' || state === 'failed') unread.set(k, reason);
+    });
+  }
+
   // ---------- His message, before slk has it ----------
 
   // A prompt he sends shows at once where slk will draw it, at the
@@ -1058,13 +1129,14 @@
   // part (data-prompts), and the page's own bubble goes when that count
   // has passed what it was when he sent it, or at slk's first draw after
   // it said it took the message. When slk refuses it or fails (send
-  // hears it), the ring gives way, where it stood, to a triangle and
-  // "Not sent" in amber, with slk's reason in its title: nothing comes
-  // under the bubble, and no line moves. The reason is said once, in the
-  // key line under the box (send's toast), where submit gives the words
-  // back; so it goes when slk says
-  // nothing of it for sendWaitMs. slk gives the host 10 s to answer a
-  // request, so that long without a word is a slk that started again
+  // hears it), the ring goes and a line comes under the bubble, in the
+  // transcript's column: a triangle, "Not sent." in amber and slk's
+  // reason, whole at every width (the key line's toast, which says it
+  // too where submit gives the words back, is cut in a narrow window and
+  // goes after a while). The bubble keeps its box, and no line over it
+  // moves. The same when slk says nothing of it for sendWaitMs: slk
+  // gives the host 10 s to answer a request, so that long without a
+  // word is a slk that started again
   // and will not name the request. A message slk has counted by then
   // was sent, whatever slk said of the request or did not: its bubble is
   // slk's, nothing says "Not sent", and no words go back into the box.
@@ -1073,7 +1145,7 @@
   // its own restart (claudesession.EncodeItems). A message that was not
   // sent stays where it stood, as the session's lines come under it,
   // until his next message on the thread.
-  const sent = new Map(); // thread -> his messages slk has not drawn: { text, state: 'sending' | 'taken' | 'failed', why, had, at, on, late, lost }
+  const sent = new Map(); // thread -> his messages slk has not drawn: { text, state: 'sending' | 'taken' | 'failed', why, had, at, on, late, lost, began }
   const sendWaitMs = 30000;
   const lostWords = 'slk did not say whether it took your message. Look at the session before you send it again.';
   const ringShape = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" stroke-dasharray="1.4 2.7"/></svg>';
@@ -1094,7 +1166,11 @@
     m.text.split('\n').forEach((line, i) => p.append(...(i ? [document.createElement('br'), line] : [line])));
     const mark = make('span', failed ? 'sp-sendmark sp-notsent' : 'sp-sendmark');
     mark.innerHTML = failed ? triangleShape : ringShape;
-    if (failed) mark.append('Not sent');
+    if (failed) {
+      const says = document.createElement('span');
+      says.append(Object.assign(document.createElement('b'), { textContent: 'Not sent.' }), ` ${m.why}`);
+      mark.append(says);
+    }
     mark.setAttribute('role', 'img');
     mark.setAttribute('aria-label', failed ? `Not sent. ${m.why}` : 'Sending');
     mark.title = failed ? `Not sent. ${m.why}` : 'Sending: slk has not said yet that it took this message';
@@ -1103,23 +1179,43 @@
   };
   // placeSent puts them among next, the transcript slk drew: one slk has
   // drawn by now is left out for good.
-  const placeSent = (next) => {
+  const drewSent = () => {
     const list = sent.get(key());
-    if (!list) return;
-    const left = list.filter((m) => prompts() <= m.had && !(m.state === 'taken' && root !== m.on));
+    if (!list) return [];
+    // A first message is slk's once slk draws another session than the
+    // one he sent it beside (or beside none): it is that session's first.
+    const drew = (m) => (m.began === undefined ? prompts() > m.had : m.began !== (root.dataset.began || ''));
+    const left = list.filter((m) => !drew(m) && !(m.state === 'taken' && root !== m.on));
     for (const m of list) if (m.state === 'sending' && !left.includes(m)) m.state = 'taken'; // slk counted it
     if (left.length) sent.set(key(), left);
     else sent.delete(key());
+    return left;
+  };
+  // starting says a start of his is on its way on the shown thread: his
+  // first message, or the follow's (showSent with first), from his Enter
+  // or his press until slk draws the session it started (drewSent takes
+  // the message out), refuses it, or says nothing in time (settleSent).
+  // While it is, the panel shows the start as taken: the head and the
+  // thread header's control say Starting where Working will stand (slk's
+  // own word, which the part holds in no slot), the follow and the card
+  // are gone (a second press would start a second session), and the box
+  // says that it is starting and keeps his next message's words, which
+  // Enter sends once the session runs.
+  const starting = () => drawn() && (sent.get(key()) || []).some((m) => m.first && m.state !== 'failed');
+  const placeSent = (next) => {
+    const left = drewSent();
+    if (!left.length) return;
     const end = endOf(next);
     left.forEach((m, added) => next.splice((m.state === 'failed' ? Math.min(m.at, end) : end) + added, 0, sentEl(m)));
   };
   // showSent keeps text as sent, for the draw that follows (submit's,
   // with the transcript at its end); settleSent hears what slk says of
-  // it. lost() runs when slk says nothing in time.
-  const showSent = (text, lost) => {
+  // it. lost() runs when slk says nothing in time. first says the message
+  // starts a session: began is then the session it was sent beside.
+  const showSent = (text, lost, first = false, follow = false) => {
     const k = key();
     const list = (sent.get(k) || []).filter((m) => m.state !== 'failed');
-    const m = { text, state: 'sending', why: '', had: prompts() + list.length, at: 0, on: null, late: false, lost };
+    const m = { text, state: 'sending', why: '', had: prompts() + list.length, at: 0, on: null, late: false, lost, began: first ? root.dataset.began || '' : undefined, first, follow, of: k };
     sent.set(k, [...list, m]);
     setTimeout(() => {
       m.late = true;
@@ -1140,17 +1236,27 @@
   };
   // slk's done is heard for a message the wait gave up on too: slk has
   // it after all, and its own draw shows it.
+  // A start that failed is no longer on its way (starting): the head goes
+  // back to the name alone and the follow comes back, in the draw that
+  // marks his words Not sent (submit gives them back to the box). The
+  // follow's own message was never his to send again: it goes whole, and
+  // the toast says why.
   const settleSent = (m, state, reason) => {
     if (state === 'pending') return;
     if (state === 'done') [m.state, m.on] = ['taken', root];
-    else if (m.state !== 'failed') [m.state, m.why, m.at] = ['failed', reason, endOf(slkTalk())];
+    else if (m.state !== 'failed') {
+      [m.state, m.why, m.at] = ['failed', reason, endOf(slkTalk())];
+      if (m.follow) sent.set(m.of, (sent.get(m.of) || []).filter((x) => x !== m));
+    }
     draw();
+    slk.keyline();
   };
 
   // The card's and the header's controls, as drawn now.
   const askBtn = (allow) => cardSlot.querySelector(`.sp-ask [data-action="answer-session"][data-allow="${allow}"]`);
   const stopBtn = () => headSlot.querySelector('[data-action="stop-session"]');
-  const startBtn = () => cardSlot.querySelector('[data-action="start-session"]');
+  // The card's "Start a new session", which starts one with the box's words.
+  const newBtn = () => cardSlot.querySelector('[data-action="start-session"][data-start="message"]');
   const contBtn = () => cardSlot.querySelector('[data-action="continue-session"]');
   // stillAt is when the key or click being handled came.
   const stillAt = () => window.event?.timeStamp ?? performance.now();
@@ -1215,29 +1321,40 @@
   // continueSession, internal/ui), so the reader meets one sentence.
   const startChanged = "The thread's options changed as it started, so nothing was started. Look at them, then start again.";
   const continueChanged = "The session's options changed as you pressed Continue, so nothing was continued. Look at them, then continue again.";
-  // start starts a new session for a stopped one: only his own key or
-  // click (slk.inAct), and only once its button has been still. s hides
-  // the panel while the session runs and starts one once it stopped: an
-  // s pressed as it stops meant hide, and the new button refuses it.
-  function start(t = stillAt()) {
-    const b = startBtn();
+  // rowStill says the options' row has held still: it says what a start
+  // or a continue runs with, and the press names what it shows, which slk
+  // acts on only if it is still the thread's.
+  const rowStill = (t) => [...dock.querySelectorAll('.sp-opt')].every((o) => slk.keyStill(o, t));
+  // start is a press on a button b of the card that starts a session: the
+  // follow, a start with nothing typed, or "Start a new session", which
+  // starts one with the box's words (submit) and with an empty box puts
+  // the cursor there and says what it waits for. Only his own key or
+  // click (slk.inAct), and only once the button has been still.
+  function start(b, t = stillAt()) {
     if (!slk.inAct() || running()) return;
-    if (!b) {
-      if (prestart()) slk.toast(`slk is still reading this thread's options. Look, then ${again(keys.session)}.`, 'refused');
-      return;
-    }
     if (!slk.keyStill(b, t)) {
-      slk.toast(hasSession() ? `The session just stopped. Look, then ${again(keys.session)}.` : `The panel just opened. Look, then ${again(keys.session)}.`, 'refused');
+      slk.toast(`The panel just changed. Look, then ${again('Enter')}.`, 'refused');
       return;
     }
-    // The row says what starts: it, too, must have held still, and the
-    // start names what it shows, which slk starts with only if it is
-    // still the thread's.
-    if ([...dock.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
+    if (b.dataset.start === 'message') {
+      if (field.value.trim()) return submit(t, b);
+      slk.cursor(field);
+      slk.toast('Write the new session\'s first message in the box, then start it.', 'refused');
+      return;
+    }
+    if (!rowStill(t)) {
       slk.toast(startChanged, 'refused');
       return;
     }
-    send('start-session', { shown: root.dataset.choice || '' });
+    // The press shows at once: the follow's own message stands in the
+    // transcript as one on its way (slk's words for it, the part's
+    // data-says: first_message with an ellipsis where the thread's link
+    // comes), and the panel says Starting, until slk draws the session.
+    const m = showSent(b.dataset.says || '', () => {}, true, true);
+    send('start-session', { shown: root.dataset.choice || '' }, null, (state, reason) => settleSent(m, state, reason));
+    draw();
+    toEnd();
+    slk.keyline();
   }
   // cont continues the stopped session where it stopped: only his own key
   // or click, only on a Continue that has been still, so a c pressed as
@@ -1252,7 +1369,7 @@
       slk.toast(`The session just stopped. Look, then ${again('c')}.`, 'refused');
       return;
     }
-    if ([...dock.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
+    if (!rowStill(t)) {
       slk.toast(continueChanged, 'refused');
       return;
     }
@@ -1260,28 +1377,54 @@
   }
 
   // submit sends the box's text: a prompt, or with an ask open, its
-  // denial in his words. The box empties at once and gets the text back
-  // when slk refuses it. An Enter that came as an ask opened or closed
-  // (the Send button's word changed) sends nothing and keeps the text.
-  function submit(t = stillAt()) {
+  // denial in his words; with no process running the session, the
+  // message that starts it again, or that starts one, as its first
+  // (start-session with the words as its text: a start with no text is a
+  // follow, which only the follow's button sends). by is the button
+  // pressed, the box's own or the card's "Start a new session", which
+  // starts a new one beside a session his message would continue. The
+  // box empties at once and gets the text back when slk refuses it. An
+  // Enter that came as an ask opened or closed (the Send button's word
+  // changed) sends nothing and keeps the text.
+  function submit(t = stillAt(), by = sendBtn) {
     const text = field.value.trim();
     if (!text || !takes()) return;
+    // A start of his is on its way: there is no session yet for a second
+    // message to go to. His words stay in the box.
+    if (starting()) {
+      slk.toast(`Claude Code is starting. Wait for it, then ${again('Enter')}.`, 'refused');
+      return;
+    }
     const ask = root.dataset.ask;
     // Enter in the box is his own key: only slk changing what it sends
     // just then (an ask, a turn, another thread's words in the box:
     // primarySlkAt) refuses it. That refuses a click too, which must
     // also land on a button that held still: the button is the same one
     // over another thread's words.
-    const byKey = window.event?.type?.startsWith('key');
-    if (t - primarySlkAt.at < pressStillMs || (!byKey && !slk.keyStill(sendBtn, t))) {
+    const byKey = window.event?.type?.startsWith('key') && by === sendBtn;
+    if (t - primarySlkAt.at < pressStillMs || (!byKey && !slk.keyStill(by, t))) {
       slk.toast(ask ? `A question just came. Read it, then ${again('Enter')}.` : `The panel just changed. Look, then ${again('Enter')}.`, 'refused');
       return;
     }
-    // His message starts a session that comes back with what the row
-    // shows: the row, too, must have held still, and the message names
-    // what the part says it resumes with, as Continue does.
-    const wakes = resumes();
-    if (wakes && [...dock.querySelectorAll('.sp-opt')].some((o) => !slk.keyStill(o, t))) {
+    // His message starts a session, or starts one again, with what the
+    // row shows: the row, too, must have held still, and the message names
+    // what the part says it starts with (data-choice) or resumes with
+    // (data-continues, as Continue does). Before slk has read the
+    // thread's options there is no row yet, and nothing starts.
+    const first = !running() && (by !== sendBtn || begins());
+    const resume = !running() && !first && wakes();
+    if (first && !root.dataset.choice) {
+      // slk said it could not read them: nothing reads them by itself, so
+      // this Enter asks again, and says what happened.
+      const why = unread.get(boxKey());
+      if (why === undefined) slk.toast(`slk is still reading this thread's options. Look, then ${again('Enter')}.`, 'refused');
+      else {
+        readOptions();
+        slk.toast(`slk could not read this thread's options: ${why} It is asking again. Look, then ${again('Enter')}.`, 'refused');
+      }
+      return;
+    }
+    if ((first || resume) && !rowStill(t)) {
       slk.toast(`The options just changed. Look at them, then ${again('Enter')}.`, 'refused');
       return;
     }
@@ -1314,8 +1457,10 @@
     };
     if (ask) send('answer-session', { request: ask, allow: false, text }, giveBack, null, null, field);
     else {
-      const m = showSent(text, giveBack);
-      send('send-to-session', wakes ? { text, shown: root.dataset.continues || '' } : { text }, giveBack, (state, reason) => settleSent(m, state, reason), null, field);
+      const m = showSent(text, giveBack, first);
+      const heard = (state, reason) => settleSent(m, state, reason);
+      if (first) send('start-session', { shown: root.dataset.choice, text }, giveBack, heard, null, field);
+      else send('send-to-session', resume ? { text, shown: root.dataset.continues || '' } : { text }, giveBack, heard, null, field);
     }
     // His click's send emptied the box, which turns the button under his
     // pointer (Queue to Interrupt): a second click, the rest of a double
@@ -1382,7 +1527,7 @@
   function fitField(showEnd = false) {
     if (!field.clientWidth) return; // the panel is hidden: it fits when it shows
     const inside = field.scrollTop;
-    slk.ownScroll(talk, (t) => { const top = t.scrollTop; slk.fitToText(field, fieldRoom); t.scrollTop = atEnd ? t.scrollHeight : top; });
+    slk.ownScroll(talk, (t) => { const top = t.scrollTop; slk.fitToText(field, fieldRoom); t.scrollTop = atEnd ? endAt(t) : top; });
     slk.ownScroll(field, (f) => { f.scrollTop = showEnd ? f.scrollHeight : inside; });
   }
   slk.marks.push({ clear() {}, apply: () => fitField() }); // after draw's (above): what slk drew is in the panel
@@ -1401,7 +1546,7 @@
   // working says a turn runs now.
   const working = () => running() && root?.dataset.state === 'session-working';
   function modeNow() {
-    if (!running()) return resumes() ? 'wake' : 'send';
+    if (!running()) return starting() ? 'starting' : begins() ? 'begin' : wakes() ? 'wake' : 'send';
     if (root.dataset.ask) return 'deny';
     if (working()) return field.value.trim() ? 'queue' : 'interrupt';
     return 'send';
@@ -1412,7 +1557,7 @@
   function drawPrimary(bySlk) {
     if (interrupting && (interrupting !== boxKey() || !working())) interrupting = '';
     const mode = modeNow();
-    const slkNow = `${running()} ${resumes()} ${root?.dataset.ask || ''} ${working()}`;
+    const slkNow = `${running()} ${wakes()} ${begins()} ${starting()} ${root?.dataset.ask || ''} ${working()}`;
     // A change of the box's words inside a batch that also changed what
     // slk says (a refusal in the commit that brings a question) draws
     // nothing: draw follows in that batch, with the new button and its
@@ -1436,7 +1581,7 @@
     intBtn.hidden = mode !== 'queue';
     // Nothing typed: nothing to send, said by its look, on the same
     // button (a class and no word, so it stays the control it was).
-    const none = mode !== 'interrupt' && !field.value.trim();
+    const none = mode === 'starting' || (mode !== 'interrupt' && !field.value.trim());
     sendBtn.classList.toggle('sp-none', none);
     doesNote.hidden = mode !== 'deny' || none;
     pendingNote.textContent = interruptingSays;
@@ -1505,7 +1650,7 @@
     const a = el?.dataset.action;
     if (a === 'answer-session') answer(el.dataset.allow === 'true', e.timeStamp);
     else if (a === 'stop-session') stop(e.timeStamp);
-    else if (a === 'start-session') start(e.timeStamp);
+    else if (a === 'start-session') start(el, e.timeStamp);
     else if (a === 'continue-session') cont(e.timeStamp);
     else if (a === 'panel') return toggle(key());
     const opt = e.target.closest('.sp-opt');
@@ -1531,8 +1676,12 @@
     const a = document.activeElement;
     return inField() && slk.layers.some((l) => l.open() && l.el?.()?.contains(a));
   };
+  // A click on a button of the panel that its own press took away (the
+  // follow, "Start a new session": the card goes as the start shows) was
+  // in the panel all the same: where the click went is asked of its path,
+  // which holds the panel though the button has left it.
   document.addEventListener('click', (e) => {
-    if (inPanel && !panel.contains(e.target) && !menu.contains(e.target) && !e.target.closest('#keyline, .toast, .palette-shade')) leave();
+    if (inPanel && !e.composedPath().includes(panel) && !menu.contains(e.target) && !e.target.closest('#keyline, .toast, .palette-shade')) leave();
   });
   document.addEventListener('focusin', (e) => {
     if (inPanel && inField() && e.target !== field && !menu.contains(e.target) && !inLayerField()) leave();
@@ -1568,6 +1717,21 @@
       return;
     }
     const k = e.key;
+    // Enter or Space presses the button of the card the cursor is on, as
+    // a button anywhere: the ones with no letter (the follow, Start a new
+    // session), reached with Tab, and Allow, Deny and Continue too. It is
+    // the browser's click on it, so the button's own rules hold: one that
+    // just came takes no press inside the still time.
+    if ((k === 'Enter' || k === ' ') && cardSlot.contains(document.activeElement)) return;
+    // Tab with the keyboard on nothing in the panel goes to the follow,
+    // while it shows: the key line names Tab for it.
+    if (k === 'Tab' && followShown() && !panel.contains(document.activeElement)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      slk.cursor(followBtn());
+      slk.keyline();
+      return;
+    }
     let fn = null;
     if (k === 'j' || k === 'ArrowDown') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop += step; });
     else if (k === 'k' || k === 'ArrowUp') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop -= step; });
@@ -1579,7 +1743,7 @@
     else if (k === 'X') fn = () => stop(e.timeStamp);
     else if (k === 'y') fn = () => answer(true, e.timeStamp);
     else if (k === 'n') fn = () => answer(false, e.timeStamp);
-    else if (k === keys.session) fn = () => (takes() || connecting() ? toggle(key()) : start(e.timeStamp));
+    else if (k === keys.session) fn = () => toggle(key());
     else if (k === 'c') fn = () => cont(e.timeStamp);
     else if (optionKeys[k]) fn = () => openMenu(optionKeys[k]);
     else if (k === 'Escape') fn = back;
@@ -1605,7 +1769,7 @@
       { keys: ['y', 'n'], label: 'Allow or deny what it asks' },
       { keys: ['x'], label: 'Interrupt its turn' },
       { keys: ['X'], label: 'End the session' },
-      { keys: [keys.session], label: 'Hide the panel or start a session' },
+      { keys: [keys.session], label: 'Hide the panel' },
       { keys: ['c'], label: 'Continue a session that stopped' },
       { keys: ['m'], label: 'Model, effort and speed' },
       { keys: ['p'], label: 'Permission mode' },
@@ -1619,12 +1783,18 @@
       oSaid = oSays();
       const o = oSaid ? [{ keys: ['o'], label: oSaid, inActions: `${oSaid} ${oTurns()}`, run: () => here() && foldInView() }] : [];
       // The thread's own s hides the same panel (threadstate.js): the
-      // list of actions names the two once, in the thread's words.
-      const hide = { keys: [keys.session], label: 'Hide', inActions: 'Hide Claude Code session', same: `session ${key()}`, run: () => here() && toggle(key()) };
+      // list of actions names the two once, in the thread's words
+      // ("Claude Code" alone before a session).
+      const hide = { keys: [keys.session], label: 'Hide', inActions: `Hide Claude Code${hasSession() || starting() ? ' session' : ''}`, same: `session ${key()}`, run: () => here() && toggle(key()) };
       if (connecting()) {
         return [...o, { keys: ['j', 'k'], label: 'Scroll' }, hide, { keys: ['Esc'], label: 'Back to the thread', run: back }];
       }
       const out = [];
+      // The follow has no letter: Tab reaches it (named after i, the
+      // box it sits over), and Enter presses it while the keyboard is
+      // on it.
+      const onFollow = followShown() && document.activeElement === followBtn();
+      if (onFollow) out.push({ keys: ['↵'], label: 'Follow this thread', run: () => here() && start(followBtn()) });
       if (askBtn(true)) {
         // same names the request: a row of the list of actions drawn
         // for one question answers no other (palette.js).
@@ -1633,42 +1803,48 @@
         out.push({ keys: ['n'], label: 'Deny', same: `deny ${request}`, run: () => here() && answer(false) });
       }
       if (takes()) out.push({ keys: ['i'], label: 'Write', run: () => here() && slk.cursor(field) });
+      if (followShown() && !onFollow && !panel.contains(document.activeElement)) out.push({ keys: ['Tab'], label: 'To Follow this thread' });
       if (workFold()) {
         workSaid = workInView();
         out.push({ keys: ['r'], label: `${workSaid ? 'Fold' : 'Show'} background work`, run: () => here() && toggleWork() });
       }
       // The line names only keys that act: one interrupt is on its way.
       if (working() && !interrupting) out.push({ keys: ['x'], label: 'Interrupt', run: () => here() && interrupt() });
-      if (takes()) {
-        out.push({ keys: ['X'], label: 'End session', run: () => here() && stop() });
-        if (contBtn() && !running()) out.push({ keys: ['c'], label: 'Continue', run: () => here() && cont() });
-        // While it runs W and b change nothing (set at start); for one
-        // that comes back, W alone.
-        out.push(running() ? { keys: ['m', 'p'], label: 'Model, mode' } : { keys: ['m', 'p', 'b'], label: 'Model, mode, Chrome' });
-        out.push(hide);
-      } else {
-        if (contBtn()) out.push({ keys: ['c'], label: 'Continue', run: () => here() && cont() });
-        out.push({ keys: [keys.session], label: hasSession() ? 'Start a new session' : 'Start', run: () => here() && start() });
-        out.push({ keys: ['m', 'p', 'W', 'b'], label: 'Model, mode, where, Chrome' });
-      }
+      if (stopBtn()) out.push({ keys: ['X'], label: 'End session', run: () => here() && stop() });
+      if (contBtn() && !running()) out.push({ keys: ['c'], label: 'Continue', run: () => here() && cont() });
+      // While it runs W and b change nothing (set at start); for one
+      // that comes back, W alone.
+      if (running()) out.push({ keys: ['m', 'p'], label: 'Model, mode' });
+      else if (resumes()) out.push({ keys: ['m', 'p', 'b'], label: 'Model, mode, Chrome' });
+      else out.push({ keys: ['m', 'p', 'W', 'b'], label: 'Model, mode, where, Chrome' });
+      out.push(hide);
       out.push(...o, { keys: ['j', 'k'], label: 'Scroll' });
       out.push({ keys: ['Esc'], label: 'Back to the thread', run: back });
       return out;
     },
   });
   // In the box: Enter sends, queues while a turn runs, or denies the
-  // open ask in his words: the word the box's button has for it.
+  // open ask in his words: the word the box's button has for it. Beside
+  // a stopped session whose card starts a new one with the same words,
+  // the line says which of the two Enter is.
   const enterSays = () => {
     const mode = modeNow();
     if (mode === 'deny') return primaries.deny.title;
+    if (mode === 'wake' && newBtn()) return 'Continue this session';
     return mode === 'queue' || mode === 'interrupt' ? primaries.queue.word : primaries.send.word;
   };
   slk.mode({
     active: () => document.activeElement === field,
+    // While a start is on its way Enter sends nothing, so the line does
+    // not name it (the box's own words say when it will). The follow has
+    // no letter: Shift+Tab goes to it from the box, while it shows; its
+    // hint is the line's last, so a line too narrow for all of it keeps
+    // Esc, the way out.
     hints: () => [
-      { keys: ['↵'], label: enterSays(), run: () => submit() },
+      ...(starting() ? [] : [{ keys: ['↵'], label: enterSays(), run: () => submit() }]),
       { keys: ['Shift+↵'], label: 'New line' },
       { keys: ['Esc'], label: 'Stop writing', run: () => field.blur() },
+      ...(followShown() ? [{ keys: ['Shift+Tab'], label: 'To Follow this thread' }] : []),
     ],
   });
 
@@ -1877,6 +2053,10 @@
   slk.more((place) => (place !== 'session' ? [] : Object.entries(optionKeys)
     .filter(([, o]) => !connecting() && optBtn(menuOf(o)) && !optBtn(menuOf(o)).dataset.fixed)
     .map(([k, o]) => ({ label: optionRows[o], keys: [k], run: () => here() && openMenu(o) }))));
+  // The follow has no letter (Tab reaches it): while it shows it is a
+  // row of the list of actions with no key, which presses it as a click
+  // does (start: his own act, on a button and a row that held still).
+  slk.more((place) => (place === 'session' && followShown() ? [{ label: 'Follow this thread', keys: [], run: () => here() && start(followBtn()) }] : []));
   function closeMenu() {
     if (menu.hidden) return;
     menuClosedAt = performance.now();
@@ -2254,5 +2434,6 @@
     takesG: () => inPanel && reachable() && !inField() && !slk.top(),
   };
   slk.session = { end, shows, reachable, active: () => slk.keyboardIn('session', inPanel) && reachable(), enter, leave, toggle, unhide: (k) => hidden.delete(k),
+    starting: (k) => k === key() && starting(), // threadstate.js: the header's control says Starting
     working: () => drawn() && root.dataset.state === 'session-working', quiet: () => performance.now() - menuClosedAt < stillAfterMenu };
 })();

@@ -230,7 +230,7 @@ for (const st of STATES) {
     let ok;
     let want;
     if (st === 'start') {
-      want = narrow ? 'Follow s' : 'Follow with Claude Code s';
+      want = 'Claude Code s'; // whole at every width: under 900 px the header drops the channel first
       ok = d.kind === 'start' && d.control === want && d.action === 'panel' && d.mark && !d.sessions;
     } else if (st === 'unset') {
       want = narrow ? 'Set [claude_code] to follow' : 'Set [claude_code] in config.toml to follow threads';
@@ -403,7 +403,7 @@ await view('thread');
 await inThread();
 
 // ---------- the key line names s ----------
-for (const [st, hint] of [['start', 's Follow with Claude Code'], ['following', 's Show Claude Code session'], ['stopped', 's Follow with Claude Code']]) {
+for (const [st, hint] of [['start', 's Show Claude Code'], ['following', 's Show Claude Code session'], ['stopped', 's Show Claude Code session']]) {
   await show(st);
   await inThread();
   const d = await drawn();

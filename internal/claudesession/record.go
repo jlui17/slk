@@ -158,7 +158,7 @@ func Restored(key string, r Record, items []Item, now time.Time) *Transcript {
 		t.AwaitsHost = true
 		return t
 	}
-	t.Exit = &Exit{Words: r.Ended, Gone: r.EndedBy == EndedGone}
+	t.Exit = &Exit{Words: r.Ended, Gone: r.EndedBy == EndedGone, ByStop: r.EndedBy == EndedByReader}
 	t.Gen++
 	return t
 }

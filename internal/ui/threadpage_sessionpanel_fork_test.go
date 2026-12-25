@@ -359,6 +359,10 @@ func TestSessionPanel_FollowsWhatTheHostFindsOfChrome(t *testing.T) {
 
 // ---------- Fixtures for tools/pagetest/session.mjs ----------
 
+// fixtureFirstWords is the reader's first message in the fixtures of a
+// session he started by writing.
+const fixtureFirstWords = "Add a rain warning to the forecast card"
+
 // sessionPageFixture is one state session.mjs draws: the sidebar, the
 // thread-state part and the session part. The thread's header, messages
 // and box are threadstate's "quiet" fixture's.
@@ -383,7 +387,11 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 	open.Thread = fixOpenTS
 	// build draws the thread with session tr; a nil tr is the thread before
 	// its first session, with its options read or, with reading, not yet.
-	reading, cont, hostNote := false, false, ""
+	// follows says a follow can start on the thread; with plain, it has
+	// no Slack thread or [claude_code] no first_message.
+	// starts says slk can run a session on the thread, so the box beside
+	// a stopped one takes his message.
+	reading, cont, follows, starts, hostNote := false, false, true, true, ""
 	// drawn, when set, is the session part as an App drew it for another
 	// thread: the fixture shows it for the open one.
 	var drawn *gui.SessionPanel
@@ -409,17 +417,20 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		}
 		st.Follow, st.Session = followControlOf(true, true, th.Session, fixNow)
 		store.SetThreadState(st)
-		base := gui.SessionPanel{TeamID: "T1", ChannelID: open.Channel, ThreadTS: open.Thread}
+		base := gui.SessionPanel{TeamID: "T1", ChannelID: open.Channel, ThreadTS: open.Thread, CanFollow: follows}
+		if follows {
+			base.FollowSays = followSays(testSessionConfig.FirstMessage)
+		}
 		switch {
 		case drawn != nil:
 			v := *drawn
 			v.TeamID, v.ChannelID, v.ThreadTS = "T1", open.Channel, open.Thread
 			store.SetSessionPanel(v)
 		case tr == nil && reading:
-			base.Prestart, base.Loading, base.Folder, base.Placeholder = true, true, "/work/project", "Start the session to write to it"
+			base.Prestart, base.Loading, base.Folder, base.Message, base.Placeholder = true, true, "/work/project", gui.SessionMessageStarts, sessionPlaceholder(pinned.StateFollowing)
 			store.SetSessionPanel(base)
 		case tr == nil:
-			base.Prestart, base.Folder, base.Placeholder = true, "/work/project", "Start the session to write to it"
+			base.Prestart, base.Folder, base.Message, base.Placeholder = true, "/work/project", gui.SessionMessageStarts, sessionPlaceholder(pinned.StateFollowing)
 			base.OptionsNote = fixtureNote
 			store.SetSessionPanel(sessionOptionsPanel(base, nil, fixtureChoice, fixtureChrome, fixtureChromeKnown, fixtureModels))
 		default:
@@ -433,6 +444,7 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 			if v.Stopped != nil {
 				v.Stopped.Continue = cont
 			}
+			v = sessionMessageOf(v, cont || v.ComesBack, starts)
 			v = sessionOptionsPanel(v, tr, fixtureChoice, fixtureChrome, true, fixtureModels)
 			if cont || v.ComesBack {
 				v.Continues = v.Choice // Continue, or his message to one that comes back, resumes with what the row shows
@@ -503,7 +515,35 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		}(),
 		"worktree": build(inWorktree(replayed(t, "plain", open, 10), open)),
 		"prestart": build(nil),
-		"reading":  func() sessionPageFixture { reading = true; defer func() { reading = false }(); return build(nil) }(),
+		// What slk draws after his Enter on "prestart": the session a moment
+		// after it started with his own first message, with the options the
+		// row showed (session.mjs: his message on its way becomes this one
+		// where it stood).
+		"begun": func() sessionPageFixture {
+			tr := claudesession.NewTranscript(sessionKey(open), "/work/project", fixtureFirstWords, fixNow)
+			for _, e := range hostEvents(t, "plain", open)[:3] {
+				tr.Apply(e, fixNow)
+			}
+			tr.Apply(claudesession.Event{Key: sessionKey(open), Options: map[string]string{"chrome": "on"}}, fixNow)
+			tr.Chrome = "connected" // claude offers it: the row reads On, as before the start
+			return build(tr)
+		}(),
+		"reading": func() sessionPageFixture { reading = true; defer func() { reading = false }(); return build(nil) }(),
+		// Where no follow can start: nothing starts a session but his message.
+		"prestart-plain": func() sessionPageFixture { follows = false; defer func() { follows = true }(); return build(nil) }(),
+		"stopped-plain": func() sessionPageFixture {
+			follows = false
+			defer func() { follows = true }()
+			return build(replayed(t, "plain", open, -1))
+		}(),
+		// A stopped session where slk can run none now ([claude_code] is no
+		// longer set): nothing continues it and nothing starts one, so its
+		// box takes nothing.
+		"stopped-box-closed": func() sessionPageFixture {
+			follows, starts = false, false
+			defer func() { follows, starts = true, true }()
+			return build(replayed(t, "plain", open, -1))
+		}(),
 		// The reader ended the session while it worked: after a restart it
 		// shows the items slk kept, stopped, with Continue.
 		"ended": func() sessionPageFixture {
@@ -837,13 +877,20 @@ func onModel(tr *claudesession.Transcript, k pinned.Key, id string) *claudesessi
 func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 	all := sessionPageFixtures(t)
 	for name, want := range map[string][]string{
-		"working":       {`data-state="session-working"`, `class="sp-working"`, `data-action="stop-session"`},
-		"following":     {`data-state="following"`, "Worked for 12 s", `<b>Opus 5.6</b> <span class="sp-also" data-option="effort">High</span>` + opensHTML + `</button>`, `data-option="model" data-value="opus" aria-checked="true"`, `aria-label="Mode: Auto">`, `data-value="high" aria-checked="true"`, `<span class="sp-age">· started 25 min ago</span>`, `title="Where is set at start" aria-label="Where: In the folder"><span class="sp-on">Where</span> <b>In the folder</b></button></span>`, `<span class="sp-on">Chrome</span> <b>Off</b></button></span></span></div>`},
-		"long":          {`data-state="following"`},
-		"asks":          {`data-state="session-waits"`, `class="sp-ask" data-request="`, "<b>Bash</b> <code>make build</code>"},
-		"replaced":      {`data-state="session-waits"`, "<b>Bash</b> <code>make test</code>"},
-		"crashed":       {`data-state="stopped"`, "Claude Code exited with code 3.", "fake: something broke &lt;here&gt;"},
-		"ended":         {`data-state="stopped"`, `data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"`, `<span><b>Stopped by you.</b></span></p>`, `data-action="continue-session" data-key="c"`, `data-resumes="false"`},
+		"working":   {`data-state="session-working"`, `class="sp-working"`, `data-action="stop-session"`},
+		"following": {`data-state="following"`, "Worked for 12 s", `<b>Opus 5.6</b> <span class="sp-also" data-option="effort">High</span>` + opensHTML + `</button>`, `data-option="model" data-value="opus" aria-checked="true"`, `aria-label="Mode: Auto">`, `data-value="high" aria-checked="true"`, `<span class="sp-age">· started 25 min ago</span>`, `title="Where is set at start" aria-label="Where: In the folder"><span class="sp-on">Where</span> <b>In the folder</b></button></span>`, `<span class="sp-on">Chrome</span> <b>Off</b></button></span></span></div>`},
+		"long":      {`data-state="following"`},
+		"asks":      {`data-state="session-waits"`, `class="sp-ask" data-request="`, "<b>Bash</b> <code>make build</code>"},
+		"replaced":  {`data-state="session-waits"`, "<b>Bash</b> <code>make test</code>"},
+		// A crash is no stop of his: its card's line has the triangle, and
+		// the card is marked failed. A session he stopped has neither.
+		"crashed": {`data-state="stopped"`, "Claude Code exited with code 3.", "fake: something broke &lt;here&gt;", `<div class="sp-stopped sp-stopfailed"><p class="sp-why"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4 14.2 13H1.8z"/>`,
+			// The word of a start on its way, in no slot: the page shows it from his Enter.
+			`<div data-starting hidden><span class="st" data-tone="blue"><svg class="i spin" viewBox="0 0 16 16" aria-hidden="true">`, `Starting</span></div></div>`},
+		// His own first message is the session's first prompt, a moment
+		// after its start, with the row's options: nothing says "Starting".
+		"begun":         {`data-state="session-working"`, `<div class="sp-you"><p>Add a rain warning to the forecast card</p></div>`, `data-prompts="1"`, `<b>Opus 5.6</b>`, `aria-label="Mode: Auto"`, `Chrome</span> <b>On</b>`},
+		"ended":         {`data-state="stopped"`, `data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"`, `<span><b>Stopped by you.</b></span></p>`, `data-action="continue-session" data-key="c"`, `data-resumes="false"`, `data-message="resume"`, `data-placeholder="Write to continue this session"`, `Follow this thread</button><button type="button" class="sp-btn" data-action="start-session" data-start="message"`, `Start a new session</button><button type="button" class="sp-btn sp-main" data-action="continue-session" data-key="c"`},
 		"asleep":        {`Done. You asked: /follow-slack-thread <a href="https://kiosk.slack.com/archives/C12/p1796835120000100"`, "Worked for 12 s", `data-state="following"`, `data-running="false"`, `data-resumes="true"`, `data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/on"`, `title="Where is set at start" aria-label="Where: In the folder"><span class="sp-on">Where</span> <b>In the folder</b></button></span>`, `<span class="sp-on">Chrome</span> <b>On</b>` + opensHTML + `</button>`, `data-placeholder="Tell it what to do on this computer"`, `data-action="stop-session"`, `<div class="sp-card" data-slot="card"></div>`},
 		"asleep-bypass": {`data-resumes="true"`, `data-choice="opus/high/bypassPermissions/folder/on" data-continues="opus/high/bypassPermissions/folder/on"`, bypassMarkHTML, `<div class="sp-says" data-slot="says"><span class="sp-warn"><svg`, bypassWarningHTML + `</div><div class="sp-opts" data-slot="opts">`, `data-option="mode" data-value="bypassPermissions" aria-checked="true"`},
 		"halted":        {`data-state="halted"`, `data-resumes="true"`, `<div class="sp-halted" role="group" aria-label="The session halted"><p class="sp-why"><svg`, "<span><b>slk lost the session in the middle of a turn.</b></span></p>", `<p class="sp-cnote">slk did not continue it by itself, because continue_after_restart is off in config.toml.</p>`, `Continue<kbd>c</kbd></button></div></div></div>`, `<p class="sp-lost sp-lost-waits">`, "slk lost the session here. What it did after this is not shown."},
@@ -860,11 +907,11 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 		"asleep-work-not-known":      {`data-state="following"`, `data-resumes="true"`, `<span>slk lost the session here. slk does not know what it ran in the background: it missed lines of the session. So it waits for your message.</span></p></div><div class="sp-card" data-slot="card"></div>`},
 		"connecting":                 {`data-state="connecting"`, `data-running="false"`, `data-resumes="false"`, `data-connecting="true"`, `data-placeholder="Connecting to the claude host…"`, `<span class="st" data-tone="grey"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.6" stroke-dasharray="1.4 2.7"/></svg>Connecting</span>`},
 		"halted-host-stopped":        {`data-state="halted"`, `<p class="sp-cnote">slk did not continue it by itself, because you stopped the claude host.</p>`, `data-action="continue-session" data-key="c"`},
-		"resume-refused":             {`data-state="stopped"`, `<span><b>Claude Code no longer has this session, so it cannot continue.</b></span></p><p class="sp-cnote">Its file is gone, perhaps past its 30 days.</p>`, `data-action="start-session" data-key="session">Start a new session`, "Done. You asked: "},
+		"resume-refused":             {`data-state="stopped"`, `<span><b>Claude Code no longer has this session, so it cannot continue.</b></span></p><p class="sp-cnote">Its file is gone, perhaps past its 30 days.</p>`, `data-message="start"`, `</p><div class="sp-acts"><button type="button" class="sp-btn" data-action="start-session" data-start="follow"`, "Done. You asked: "},
 		"continued-bypass":           {`data-state="session-working"`, `<span class="sp-by">slk sent this by itself:</span>`, bypassMarkHTML, `<div class="sp-says" data-slot="says"><span class="sp-warn"><svg`, bypassWarningHTML + `</div><div class="sp-opts" data-slot="opts">`},
 		"continued-bypass-not-taken": {`data-state="session-working"`, `<span class="sp-by">slk sent this by itself:</span>`, `<p class="sp-info">slk continued it in Auto, the mode it ran in. Bypass permissions runs only in a start or a continue you press.</p>`, `aria-label="Mode: Auto">`},
 		"reconnecting":               {`data-state="session-working"`, `<span class="sp-host">· Reconnecting to the claude host…</span>`},
-		"stopped":                    {`data-state="stopped"`, "<span><b>Stopped by you.</b></span></p>", `<span class="sp-folder" title="/work/project">/work/project</span></span><span class="sp-places"><span class="sp-og">`, `<span class="sp-next">Next session</span>`, `<b>Opus 5.6</b> <span class="sp-also" data-option="effort">High</span>` + opensHTML + `</button>`},
+		"stopped":                    {`<div class="sp-stopped"><p class="sp-why">`, `data-says="/follow-slack-thread …" title="Start Claude Code on this Slack thread, with no message of yours: it gets first_message of [claude_code]">Follow this thread</button>`, `data-state="stopped"`, "<span><b>Stopped by you.</b></span></p>", `<span class="sp-folder" title="/work/project">/work/project</span></span><span class="sp-places"><span class="sp-og">`, `<span class="sp-next">Next session</span>`, `<b>Opus 5.6</b> <span class="sp-also" data-option="effort">High</span>` + opensHTML + `</button>`},
 		"steps-running": {`data-state="session-working"`, `>Read 3 files and searched 1 time</span>`, `<span class="sp-verb">Tasks 1/4</span> <span class="sp-det" title="· Fix the stale entry"><span class="sp-w">·</span> <span class="sp-w">Fix</span> <span class="sp-w">the</span> <span class="sp-w">stale</span> <span class="sp-w">entry</span></span>`,
 			`<span class="sp-verb">Edited</span> <span class="sp-det" title="/work/project/internal/cache/cache.go"><span class="sp-w">internal/cache/cache.go</span></span>`,
 			`<span class="sp-verb">Running</span> <span class="sp-det" title="go test ./internal/cache/">go test ./internal/cache/</span></p></div><div class="sp-card"`, `<details class="sp-turnfold" data-fold="t0" data-live="true" open><summary class="sp-turn" tabindex="-1"><span>Working for <span class="sp-took" data-since="`},
@@ -874,8 +921,11 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 			`<span class="sp-verb">Tasks 4/4</span><svg class="i sp-chev"`,
 			// His answer stands before the call it allowed.
 			`<span class="sp-verb">Allowed:</span> <span class="sp-det" title="run git push origin fix-cache">run git push origin fix-cache</span></p><details class="sp-call" data-fold="c14" data-opens="true"><summary class="sp-sum">`, `data-state="following"`, `</p></div><details class="sp-turnfold" data-fold="t0"><summary class="sp-turn"><span>Worked for 12 s</span><span class="sp-failed"><svg`, `</svg>1 failed</span><svg class="i sp-chev"`, `</pre></div></details></div></details><div class="sp-text"><p>Pushed. The fix is on`},
-		"prestart":             {`data-prestart="true"`, `<div class="sp-talk" data-slot="talk"></div>`, "<span><b>No session yet.</b></span></p>", `data-action="start-session" data-key="session">Start`, `<span class="sp-next">Next session</span>`},
-		"reading":              {`data-prestart="true"`, "Reading this thread"},
+		"prestart":             {`Starting</span></div></div>`, `data-says="/follow-slack-thread …"`, `data-prestart="true"`, `data-message="start"`, `data-placeholder="Tell it what to do on this computer"`, `<div class="sp-talk" data-slot="talk"></div><div class="sp-card" data-slot="card"><div class="sp-actions"><button type="button" class="sp-btn" data-action="start-session" data-start="follow"`, `<div class="sp-says" data-slot="says"></div>`},
+		"reading":              {`data-prestart="true"`, `data-message="start"`, `<div class="sp-talk" data-slot="talk"></div><div class="sp-card" data-slot="card"></div><div class="sp-foot"`},
+		"prestart-plain":       {`data-prestart="true"`, `data-message="start"`, `<div class="sp-talk" data-slot="talk"></div><div class="sp-card" data-slot="card"></div><div class="sp-says"`},
+		"stopped-plain":        {`data-state="stopped"`, `data-message="start"`, `data-placeholder="Write to start a new session"`, "<span><b>Stopped by you.</b></span></p></div></div>"},
+		"stopped-box-closed":   {`data-state="stopped"`, `data-message=""`, `data-placeholder="The session stopped"`, "<span><b>Stopped by you.</b></span></p></div></div>"},
 		"chrome-checking":      {`<span class="sp-on">Chrome</span> <b>Checking…</b></button>`, `data-fixed="true"`, `title="slk is asking the claude host whether this Mac has Claude in Chrome (b)"`},
 		"ended-chrome-differs": {`data-state="stopped"`, `data-choice="opus/high/auto/folder/on" data-continues="opus/high/auto/folder/off"`, `<p class="sp-cnote">Continue resumes it without Chrome, as it ran.</p>`, `<span class="sp-on">Chrome</span> <b>On</b>` + opensHTML + `</button>`, `data-action="continue-session" data-key="c"`},
 		"nochrome":             {`<span class="sp-on">Chrome</span> <b>Not available on this Mac</b></button>`, `data-fixed="true"`},
@@ -899,14 +949,14 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 		"fast-standard":        {`<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span>` + opensHTML + `</button>`, `<p class="sp-oset" data-option="fast"><span class="sp-oil"><span class="sp-ois"></span>Standard</span><span class="sp-fix">set at start</span></p>`},
 		"default-model":        {`data-choice="default/high/auto/folder/on"`, `<b>Fable 5.2</b>`, `data-option="model" data-value="default" aria-checked="true"`, `data-option="fast" data-value="off" aria-checked="true"`},
 		"fast-went-off":        {`<span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span>`, `title="Model and effort (m)"`},
-		"fast-went-off-bypass": {`<span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span>`, `<div class="sp-press"><span class="sp-warn">`, bypassMarkHTML},
+		"fast-went-off-bypass": {`<div class="sp-says" data-slot="says"><span class="sp-onote" role="status">Fast mode is off: Opus 5.6 has none.</span><span class="sp-warn">`, bypassMarkHTML},
 		// Bypass permissions: chosen before Start and running, each with its
 		// mark on the button and its warning once; stored, the row on the
 		// thread's own mode and the card saying what Continue resumes; the
 		// thread's next panel without any of it.
-		"bypass-picked":  {`data-prestart="true"`, `data-choice="fable/high/bypassPermissions/folder/on/fast"`, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, bypassMarkHTML, `<div class="sp-press"><span class="sp-warn">`, bypassWarningHTML + `<div class="sp-acts"><button type="button" class="sp-btn sp-main" data-action="start-session"`},
+		"bypass-picked":  {`data-prestart="true"`, `data-choice="fable/high/bypassPermissions/folder/on/fast"`, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, bypassMarkHTML, `<div class="sp-says" data-slot="says"><span class="sp-warn">`, bypassWarningHTML + `</div><div class="sp-opts" data-slot="opts">`},
 		"bypass-running": {`data-running="true"`, `<b>Fable 5.2</b> <span class="sp-also" data-option="effort">High</span> <span class="sp-also" data-option="fast">`, bypassMarkHTML, `<div class="sp-says" data-slot="says"><span class="sp-warn"><svg`, bypassWarningHTML + `</div><div class="sp-opts" data-slot="opts">`, `<span class="sp-on">Where</span> <b>In the folder</b></button></span>`, `<span class="sp-on">Chrome</span> <b>On</b></button></span></span></div>`},
-		"bypass-stored":  {`data-state="stopped"`, `data-action="continue-session"`, `data-choice="fable/high/auto/folder/on/fast" data-continues="fable/high/bypassPermissions/folder/on/fast"`, `aria-label="Mode: Auto">`, `<div class="sp-stopped"><p class="sp-warn sp-warnline"><svg`, `</svg><span><span>Continue resumes it in Bypass permissions:</span> <span>Claude Code acts without asking.</span></span></p><p class="sp-why">`, `</b></span></p><div class="sp-acts"><button type="button" class="sp-btn" data-action="start-session"`, `<span class="sp-on">Chrome</span> <b>On</b>` + opensHTML + `</button>`},
+		"bypass-stored":  {`data-state="stopped"`, `data-action="continue-session"`, `data-choice="fable/high/auto/folder/on/fast" data-continues="fable/high/bypassPermissions/folder/on/fast"`, `aria-label="Mode: Auto">`, `<div class="sp-stopped"><p class="sp-warn sp-warnline"><svg`, `</svg><span><span>Continued, it runs in Bypass permissions:</span> <span>Claude Code acts without asking.</span></span></p><p class="sp-why">`, `</b></span></p><div class="sp-acts"><button type="button" class="sp-btn" data-action="start-session"`, `<span class="sp-on">Chrome</span> <b>On</b>` + opensHTML + `</button>`},
 		"bypass-next":    {`data-prestart="true"`, `data-choice="fable/high/auto/folder/on/fast"`, `aria-label="Mode: Auto">`},
 		"bypass-default": {`data-prestart="true"`, `/bypassPermissions/`, `<b>Bypass permissions</b>`, `data-option="mode" data-value="bypassPermissions" aria-checked="false"`},
 	} {
@@ -914,6 +964,18 @@ func TestSessionPageFixtures_ShowTheirStates(t *testing.T) {
 			if !strings.Contains(all[name].session, w) {
 				t.Errorf("%s: no %s", name, w)
 			}
+		}
+	}
+	// A session that runs holds no word of a start on its way, and one he
+	// stopped himself is not marked failed.
+	for _, name := range []string{"begun", "working", "asks", "asleep"} {
+		if strings.Contains(all[name].session, "data-starting") {
+			t.Errorf("%s: the part holds the word Starting", name)
+		}
+	}
+	for _, name := range []string{"stopped", "ended", "stopped-plain", "bypass-stored"} {
+		if strings.Contains(all[name].session, "sp-stopfailed") {
+			t.Errorf("%s: its card is marked failed", name)
 		}
 	}
 	// The warning shows once where a session runs, starts or continues in

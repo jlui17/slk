@@ -28,12 +28,18 @@ const (
 	ActionContinueSession = "continue-session"
 )
 
-// SessionStart is a start-session's or continue-session's own field:
-// the options the panel's row showed when the reader pressed Start or
-// Continue (its part's data-choice), which slk runs with only if they
-// are still what the row shows.
+// SessionStart is a start-session's or continue-session's own fields.
+// Shown is the options the panel's row showed when the reader pressed
+// Start or Continue (its part's data-choice), which slk runs with only
+// if they are still what the row shows. Text is a start-session's alone:
+// the reader's first message, which the session starts with as its
+// first prompt. With no text, or a null one, the start is a follow, and
+// its first prompt is [claude_code]'s first_message with Slack's link to
+// the thread. A text that is there and empty is no follow: slk refuses
+// it, so an empty box never starts one.
 type SessionStart struct {
-	Shown string `json:"shown"`
+	Shown string  `json:"shown"`
+	Text  *string `json:"text"`
 }
 
 // SessionOption is a set-session-option's own fields: the option

@@ -5,8 +5,11 @@
 // taken at once (pending) and the panel's new state comes in a later
 // commit of slk's own, by no request. After each, his next key does what
 // that key does where the keyboard is, and the page says nothing about
-// slk having moved. Run on lib.mjs's stub and headless Chrome; every name
-// is invented.
+// slk having moved. A stop closes no box where slk can run a session
+// (docs/fork.md, "A session starts on his first message"): End session
+// clicked with his cursor in the panel's box leaves the cursor there, and
+// his next keys are letters in it. Run on lib.mjs's stub and headless
+// Chrome; every name is invented.
 //
 //   node tools/pagetest/session-stop-keys.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
@@ -97,6 +100,7 @@ const said = () => js(`(() => {
     toasts: [...document.querySelectorAll('.toast')].filter((t) => t.getClientRects().length).map((t) => t.textContent.trim()),
     keysInPanel: slk.session.active(),
     cursor: document.activeElement === document.body ? 'body' : document.activeElement.id || document.activeElement.className || document.activeElement.tagName,
+    box: document.getElementById('session-box')?.value ?? '',
     selected: slk.selected?.()?.id || '', at: slk.keyboardAt().slice(-120), talkTop: document.querySelector('#session .sp-scroll')?.scrollTop ?? -1,
     hints: [...document.querySelectorAll('#hints > *')].map((h) => h.textContent.replace(/\\s+/g, ' ').trim()).filter(Boolean).slice(0, 6),
   };
@@ -122,7 +126,8 @@ const inBox = async () => {
   await sleep(150);
 };
 const ways = [
-  { name: 'a click on End session, his cursor in the panel\'s box', sends: 'stop-session', before: inBox, press: () => page.click('#session [data-action="stop-session"]') },
+  // typesOn: the box stays with his cursor in it, so his next keys type.
+  { name: 'a click on End session, his cursor in the panel\'s box', sends: 'stop-session', before: inBox, typesOn: true, press: () => page.click('#session [data-action="stop-session"]') },
   { name: 'a click on the header\'s Claude Code chip, his cursor in the panel\'s box', sends: '', before: inBox, press: () => page.click('#head .ts-chip') },
   { name: 'a click on the panel\'s own hide button, his cursor in the panel\'s box', sends: '', before: inBox, press: () => page.click('#session .sp-head [data-action="panel"]') },
   { name: 'the thread unpinned by a click, his cursor in the panel\'s box', sends: 'unpin-thread', before: inBox, press: () => page.click('#head .ts-controls [data-action="unpin-thread"]') },
@@ -151,7 +156,8 @@ for (const w of ways) {
   // his next key below.
   if (w === ways[0]) await page.shot('end-session-after-his-click.png');
   const sent = s.posts.slice(from).map((p) => p.type);
-  // His next two keys: with his keyboard in the panel, h takes it to the
+  // His next two keys: with his cursor in the panel's box still, h and k
+  // are letters in it; with his keyboard in the panel, h takes it to the
   // thread and k moves the selection there; in the thread, the first
   // moves the selection (up from the last message, else down) and the
   // second moves it back.
@@ -164,11 +170,12 @@ for (const w of ways) {
   await page.key(after.keysInPanel || !atEnd ? 'k' : 'j');
   await sleep(200);
   const end = await said();
-  const acted = (after.keysInPanel ? !afterKey.keysInPanel : afterKey.selected !== after.selected) && !!end.selected && (end.selected !== afterKey.selected || !afterKey.selected);
+  const typed = after.cursor === 'session-box' && end.cursor === 'session-box' && end.box === `${after.box}hk`;
+  const acted = w.typesOn ? typed : !typed && (after.keysInPanel ? !afterKey.keysInPanel : afterKey.selected !== after.selected) && !!end.selected && (end.selected !== afterKey.selected || !afterKey.selected);
   const brief = (x) => `${x.held ? 'HELD ' : ''}${x.banner ? `"${x.banner}" ` : ''}${x.toasts.length ? `toasts ${JSON.stringify(x.toasts)} ` : ''}cursor ${x.cursor}, ${x.keysInPanel ? 'keys in the panel' : 'keys in the thread'}`;
   console.log(`INFO ${w.name}: 120 ms after the press ${rightAfter}`);
   console.log(`INFO ${w.name}: before: ${brief(before)} | after slk's answer: ${brief(after)} | after his next key: ${brief(afterKey)} | after the one after: ${brief(end)}`);
-  check(`${w.name}: ${w.sends ? `it sends ${w.sends}, ` : 'it sends nothing, '}slk's answer comes, and the page says nothing of slk moving and holds no key: his next two keys act`,
+  check(`${w.name}: ${w.sends ? `it sends ${w.sends}, ` : 'it sends nothing, '}slk's answer comes, and the page says nothing of slk moving and holds no key: his next two keys ${w.typesOn ? 'are letters in the box, where his cursor still is' : 'act'}`,
     JSON.stringify(sent) === JSON.stringify(w.sends ? [w.sends] : []) && !after.held && !after.banner && !afterKey.held && !afterKey.banner && !end.held && !end.banner
     && ![...after.toasts, ...afterKey.toasts, ...end.toasts].some((t) => /slk moved|The page moved|Keys held/.test(t)) && acted,
     { sent, before, after, afterKey, end });

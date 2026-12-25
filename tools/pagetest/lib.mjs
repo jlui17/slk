@@ -232,7 +232,8 @@ const index = fs.readFileSync(path.join(assets, 'index.html'), 'utf8')
 // or a function that says it as each comes) and settles each in its
 // outcomes part, as slk would.
 //
-// A prompt to the Claude Code session (send-to-session) settles done the
+// A prompt to the Claude Code session (send-to-session, and the first
+// message that starts one: a start-session with a text) settles done the
 // same way, in a commit of the outcomes alone handledMs after its 202
 // answer, unless the check's outcomes part names it by then: slk says how
 // each ended once the host answered, and the page waits for that word by
@@ -539,7 +540,7 @@ export async function stub({ part: served, action, other, parts = [], versions =
             return end(...a);
           };
         }
-        if (b.type === 'send-to-session' && !(typeof answersSends === 'function' ? answersSends() : answersSends)) {
+        if ((b.type === 'send-to-session' || (b.type === 'start-session' && typeof b.text === 'string')) && !(typeof answersSends === 'function' ? answersSends() : answersSends)) {
           const end = res.end.bind(res);
           res.end = (...a) => {
             if (res.statusCode === 202) {

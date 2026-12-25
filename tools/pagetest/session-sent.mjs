@@ -9,11 +9,12 @@
 // line, the bubble that much higher, and the new stretch's line comes
 // under the bubble, above the line that says what runs now. A
 // message slk refuses, cannot send, or says nothing of in time keeps its
-// place and its box: the ring gives way, where it stood, to a triangle
-// and "Not sent" in amber, whose title holds slk's reason; nothing comes
-// under the bubble and no line moves. His words are back in the box and
-// the line under the box says the reason, once; the bubble goes at his
-// next message.
+// place and its box: the ring goes, and under the bubble, in the
+// transcript's column, stand a triangle, "Not sent." in amber and slk's
+// reason, whole at every width; no line over the bubble moves, and those
+// under it go down by that line alone. His words are back in the box and
+// the key line's toast says the reason too; the bubble goes at his next
+// message.
 //
 // The states are the fake claude's "work in steps" turn (fixture/session/
 // stream-NN) and his next message as slk draws it (stream-sent,
@@ -96,18 +97,24 @@ const mine = () => js(`(() => {
   const ink = (v) => { const i = document.createElement('i'); i.style.color = 'var(' + v + ')'; document.body.append(i); const c = getComputedStyle(i).color; i.remove(); return c; };
   const tone = (e) => { const c = getComputedStyle(e).color; return c === ink('--pn-amber') ? 'amber' : c === ink('--blue') ? 'blue' : c === ink('--ink-muted') ? 'quiet' : c === ink('--ink-bold') ? 'bold' : c; };
   const first = talk.firstElementChild.getBoundingClientRect().top;
-  const b = you.getBoundingClientRect(), r = (n) => Math.round(n * 10) / 10;
+  // The bubble of one that was not sent is its words' box: .sp-you then
+  // holds the bubble and the line under it.
+  const bubble = you.matches('.sp-unsent') ? you.querySelector('p') : you;
+  const b = bubble.getBoundingClientRect(), r = (n) => Math.round(n * 10) / 10;
   const mark = you.querySelector('.sp-sendmark'), m = mark?.getBoundingClientRect();
   return {
-    text: (you.matches('.sp-pending') ? you.querySelector('p') : you).textContent, pending: you.classList.contains('sp-pending'), unsent: you.classList.contains('sp-unsent'), ink: tone(you), outline: getComputedStyle(you).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(you).boxShadow !== 'none',
+    text: (you.matches('.sp-pending') ? you.querySelector('p') : you).textContent, pending: you.classList.contains('sp-pending'), unsent: you.classList.contains('sp-unsent'), ink: tone(you), outline: getComputedStyle(bubble).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(bubble).boxShadow !== 'none',
     box: [r(b.left - box.left), r(b.top - first), r(b.width), r(b.height)], lines: Math.round(you.querySelector('p').getBoundingClientRect().height / 22),
     inside: b.left >= box.left && b.right <= box.right + 0.5, last: you === talk.lastElementChild,
-    // The mark at the bubble's left: the ring, or the triangle and "Not
-    // sent"; gap is from its right edge to the bubble, mid its middle
-    // above the bubble's foot, past how far it stands left of the
-    // column the transcript's lines start in.
+    // The mark: the ring at the bubble's left (gap is from its right
+    // edge to the bubble, mid its middle above the bubble's foot), or
+    // under the bubble the triangle, "Not sent." (said) and slk's reason:
+    // below says it starts under the bubble, ends how far its right edge
+    // is from the bubble's, past how far it stands left of the column
+    // the transcript's lines start in, cut whether any of it is hidden.
     mark: mark ? { label: mark.getAttribute('aria-label'), title: mark.title, says: mark.textContent, turns: !!mark.querySelector('svg.spin'), dotted: !!mark.querySelector('svg circle[stroke-dasharray]'), triangle: !!mark.querySelector('svg path[d^="M8 2.4"]'),
-      ink: tone(mark), outside: m.right <= b.left && m.left >= box.left, beside: m.top >= b.top && m.bottom <= b.bottom, gap: r(b.left - m.right), mid: r(b.bottom - (m.top + m.bottom) / 2), lines: Math.round(m.height / 16), past: r(Math.max(0, box.left + parseFloat(getComputedStyle(talk).paddingLeft) - m.left)) } : null,
+      ink: tone(mark), said: mark.querySelector('b') ? tone(mark.querySelector('b')) : '', outside: m.right <= b.left && m.left >= box.left, beside: m.top >= b.top && m.bottom <= b.bottom, below: m.top >= b.bottom, ends: r(Math.abs(b.right - m.right)),
+      cut: mark.scrollWidth > mark.clientWidth + 1 || m.right > box.right + 0.5, gap: r(b.left - m.right), mid: r(b.bottom - (m.top + m.bottom) / 2), lines: Math.round(m.height / 16), past: r(Math.max(0, box.left + parseFloat(getComputedStyle(talk).paddingLeft) - m.left)) } : null,
     under: you.nextElementSibling ? you.nextElementSibling.className : '',
     atEnd: talk.scrollTop + talk.clientHeight >= talk.scrollHeight - 4, wide: talk.scrollWidth > talk.clientWidth + 1,
   };
@@ -245,14 +252,18 @@ for (const w of [1440, 1100]) {
   let d = { mine: await mine(), box: await boxText(), toasts: await toasts(), lines: await lines() };
   await page.shot(`session-sent-${w}-refused.png`);
   if (w === 1440) measured.push(['before he sends', before], ['sent, slk has not said', sending.lines], ['slk refused it', d.lines]);
-  check(`${w} wide, slk refuses the message: the ring gives way, where it stood, to a triangle and "Not sent" in amber, on one line, outside the bubble and inside the transcript${w === 1440 ? ', in the lines\' column' : ', no more than 10 px left of the lines\' column'}; the bubble keeps its box, its outline and its quiet ink`,
-    d.mine?.unsent && d.mine.mark?.triangle && !d.mine.mark.dotted && d.mine.mark.says === 'Not sent' && d.mine.mark.ink === 'amber' && d.mine.mark.outside && d.mine.mark.beside && d.mine.mark.lines === 1
-    && d.mine.mark.gap === sending.mine.mark.gap && d.mine.mark.mid === sending.mine.mark.mid && d.mine.mark.past <= (w === 1440 ? 0 : 10) && d.mine.ink === 'quiet' && d.mine.outline && same(d.mine.box, sending.mine.box) && !d.mine.wide, { sending: sending.mine, refused: d.mine });
-  check(`${w} wide: nothing comes under the bubble and no line of the transcript moves or changes: the lines are the ones that stood while it was sending`,
-    d.lines.length === sending.lines.length && moved(sending.lines, d.lines).length === 0 && d.mine.under === sending.mine.under, { sending: sending.lines.slice(-3), refused: d.lines.slice(-3), under: d.mine.under });
-  check(`${w} wide: slk's reason is said once on the page, in the line under the box where his words came back, and the mark holds it in its title and its label`,
+  check(`${w} wide, slk refuses the message: the ring goes, and under the bubble, ending at its right edge and inside the lines' column, stand a triangle, "Not sent." in amber and slk's reason in the quiet ink, whole; the bubble keeps its box, its outline and its quiet ink`,
+    d.mine?.unsent && d.mine.mark?.triangle && !d.mine.mark.dotted && d.mine.mark.says === 'Not sent. ' + WHY && d.mine.mark.said === 'amber' && d.mine.mark.ink === 'quiet' && d.mine.mark.below && d.mine.mark.ends <= 0.5 && d.mine.mark.past === 0 && !d.mine.mark.cut
+    && d.mine.ink === 'quiet' && d.mine.outline && same(d.mine.box, sending.mine.box) && !d.mine.wide, { sending: sending.mine, refused: d.mine });
+  // The lines over the bubble stay; those under it go down by the
+  // height of the line that says why, and no line changes.
+  const at = d.lines.findIndex((l) => l.kind === 'sp-unsent'), grew = at < 0 ? 0 : Math.round((d.lines[at].height - sending.lines[at].height) * 10) / 10;
+  check(`${w} wide: no line of the transcript over the bubble moves, those under it go down by the height of the line that says why (${grew} px), and no line changes`,
+    d.lines.length === sending.lines.length && at >= 0 && grew >= 16 && grew <= 60 && d.lines.every((l, i) => l.words === sending.lines[i].words && Math.abs(l.top - sending.lines[i].top - (i > at ? grew : 0)) <= 0.5 && (i === at || l.height === sending.lines[i].height))
+    && d.mine.under === sending.mine.under, { grew, sending: sending.lines.slice(-3), refused: d.lines.slice(-3), under: d.mine.under });
+  check(`${w} wide: slk's reason is in the key line's toast once, where his words came back, and in the transcript under his message; the mark holds it in its title and its label`,
     d.box === TEXT && d.toasts.filter((t) => t === WHY).length === 1 && d.mine.mark.title === 'Not sent. ' + WHY && d.mine.mark.label === 'Not sent. ' + WHY
-    && (await js(`document.querySelector('#session .sp-scroll').textContent.includes(${JSON.stringify(WHY)})`)) === false, { box: d.box, toasts: d.toasts, mark: d.mine.mark });
+    && (await js(`document.querySelector('#session .sp-scroll').textContent.split(${JSON.stringify(WHY)}).length - 1`)) === 1, { box: d.box, toasts: d.toasts, mark: d.mine.mark });
   if (w !== 1440) continue;
   // The session's next lines come under it.
   const unsentAt = d.mine.box;
@@ -268,7 +279,7 @@ for (const w of [1440, 1100]) {
     d.mine?.text === 'Then run the linter' && d.mine.pending && !d.mine.unsent && d.mine.mark?.dotted && d.lines.filter((l) => l.kind === 'sp-pending' || l.kind === 'sp-unsent').length === 1 && d.box === '', { mine: d.mine, tail: d.lines.slice(-4), box: d.box });
   await settle(next, 'failed', 'The claude host did not answer.');
   d = { mine: await mine(), box: await boxText() };
-  check('a failure says so the same way, and gives the words back', d.mine?.unsent && d.mine.mark?.says === 'Not sent' && d.mine.mark.title === 'Not sent. The claude host did not answer.' && d.box === 'Then run the linter', d);
+  check('a failure says so the same way, and gives the words back', d.mine?.unsent && d.mine.mark?.says === 'Not sent. The claude host did not answer.' && d.mine.mark.title === 'Not sent. The claude host did not answer.' && d.box === 'Then run the linter', d);
 }
 fs.writeFileSync(path.join(shots, 'session-sent-lines.json'), JSON.stringify(measured.map(([moment, ls]) => ({ moment, lines: ls.map((l) => [l.top, l.height, l.kind, l.words]) }))));
 await sized(1440);
@@ -294,7 +305,7 @@ await until(async () => (await mine())?.unsent, 2500);
 d = { mine: await mine(), box: await boxText(), toasts: await toasts() };
 const LOST = 'slk did not say whether it took your message. Look at the session before you send it again.';
 check('slk never says how the request ended (it started again): the message waits with its ring, and when the wait is over it is not sent, says so, and the words are back in the box',
-  waiting.mine?.pending && waiting.mine.mark?.dotted && waiting.box === '' && d.mine?.unsent && d.mine.mark?.says === 'Not sent' && d.mine.mark.title === 'Not sent. ' + LOST && d.box === 'Tag it v2.4.2' && d.toasts.includes(LOST), { waiting, d });
+  waiting.mine?.pending && waiting.mine.mark?.dotted && waiting.box === '' && d.mine?.unsent && d.mine.mark?.says === 'Not sent. ' + LOST && d.mine.mark.title === 'Not sent. ' + LOST && d.box === 'Tag it v2.4.2' && d.toasts.includes(LOST), { waiting, d });
 
 // ---------- slk never says how it ended, and drew the message ----------
 // slk's draw with his message in it took the bubble's place: slk counted

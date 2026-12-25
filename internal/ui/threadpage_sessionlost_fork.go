@@ -388,8 +388,8 @@ func (a *App) resumeRefusal(k pinned.Key) string {
 	switch {
 	case !a.followHost():
 		return followNoHost
-	case !a.followConfigured():
-		return "Set [claude_code] in config.toml to follow threads."
+	case !a.sessionConfigured():
+		return sessionUnset
 	case f.starting[k] || f.running(k):
 		return "Claude Code already follows this thread, so nothing was continued."
 	case !f.canContinue(k):
@@ -458,7 +458,13 @@ func bypassNotTaken(mode string) string {
 	return "slk continued it in " + claudesession.LabelOf(claudesession.OptionMode, mode) + ", the mode it ran in. Bypass permissions runs only in a start or a continue you press."
 }
 
-// pageWakeSession is the reader's message to a session that comes back:
+// sessionStoppedAsSent refuses a message the page sent to a running
+// session that had stopped by the time slk got it: it would continue the
+// session, which he did not ask for.
+const sessionStoppedAsSent = "This thread's Claude Code session has stopped, so nothing was sent. Look, then send it again."
+
+// pageWakeSession is the reader's message to a session no process runs,
+// one that comes back or a stopped one slk can continue:
 // slk asks the host to run it again with the message as its prompt, only
 // if continueOptions are still what its panel showed as he sent it (the
 // page names the part's data-continues, as Continue does). The process starts here, at his
@@ -467,7 +473,7 @@ func (a *App) pageWakeSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	k := pinnedKeyOf(act.Target)
 	f := &a.follows
 	args := act.Args.(*gui.SessionPrompt)
-	text := strings.TrimSpace(args.Text)
+	text := trimPrompt(args.Text) // threadpage_session_fork.go
 	switch why := a.resumeRefusal(k); {
 	case why != "":
 		return nil, refused(why)
@@ -477,6 +483,11 @@ func (a *App) pageWakeSession(act gui.Action) (tea.Cmd, pageOutcome) {
 		return nil, refused("There is nothing to send.")
 	case len([]rune(text)) > maxPrompt:
 		return nil, refused("That prompt is too long to send.")
+	}
+	// A message that names no options was sent to a session that ran (the
+	// page names them only to one no process runs): it stopped as he sent.
+	if args.Shown == "" && !f.comesBack(k) {
+		return nil, refused(sessionStoppedAsSent)
 	}
 	if opts, _ := f.continueOptions(k); args.Shown != opts.String() {
 		return nil, refused("The session's options changed as you sent that, so nothing was sent. Look at them, then send it again.")

@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -15,11 +16,13 @@ import (
 	"github.com/gammons/slk/internal/slackurl"
 )
 
-// Claude Code sessions that follow pinned threads (docs/fork.md, "The
-// Claude Code session panel"): the page's start-session asks the claude
-// host on the Mac to run claude for the thread, with the command and
-// folder from [claude_code] and the first message from Slack's link;
-// send-to-session, answer-session, interrupt-session and stop-session
+// Claude Code sessions of pinned threads (docs/fork.md, "The Claude
+// Code session panel"): the page's start-session asks the claude host on
+// the Mac to run claude for the thread, with the command and folder from
+// [claude_code] and, as its first prompt, the reader's first message or,
+// for a follow, [claude_code]'s first message with Slack's link
+// (startSession); send-to-session, answer-session, interrupt-session and
+// stop-session
 // act on it. slk keeps each session's transcript and state from the
 // host's events (internal/claudesession), and the state is the pinned
 // thread's session, which the sidebar, the sentence and herdr's row
@@ -147,14 +150,33 @@ func keyOfSession(s string) (pinned.Key, bool) {
 // followHost says slk has a claude host to start sessions with.
 func (a *App) followHost() bool { return a.follows.host != nil }
 
-// followConfigured says start-session can start a session: slk has a
-// claude host and [claude_code] is set. When it has a host but no
-// config, the page's button says "Set [claude_code] in config.toml to
-// follow threads".
-func (a *App) followConfigured() bool {
+// sessionConfigured says slk can run a session: it has a claude host,
+// and [claude_code] has a command and a folder. It is all a session
+// started with the reader's own first message needs, and all the panel
+// before a session, the read of a thread's options and a continue need.
+func (a *App) sessionConfigured() bool {
 	c := a.follows.cfg
-	return a.followHost() && len(c.Argv) > 0 && strings.HasPrefix(c.Folder, "/") && strings.Contains(c.FirstMessage, "{link}")
+	return a.followHost() && len(c.Argv) > 0 && strings.HasPrefix(c.Folder, "/")
 }
+
+// followConfigured says slk can start a follow: it can run a session,
+// and [claude_code] has the first message a follow starts with, which
+// holds {link}. When slk has a host and cannot, the header's button
+// says "Set [claude_code] in config.toml to follow threads".
+func (a *App) followConfigured() bool {
+	return a.sessionConfigured() && strings.Contains(a.follows.cfg.FirstMessage, "{link}")
+}
+
+// canFollow says a follow can start on thread k: slk can start one, and
+// k has a Slack thread for it to follow.
+func (a *App) canFollow(k pinned.Key) bool { return a.followConfigured() && k.HasSlack() }
+
+// sessionUnset is the refusal where slk cannot run a session, and
+// followUnset the one where it can and cannot start a follow.
+const (
+	sessionUnset = "Set [claude_code] in config.toml to follow threads."
+	followUnset  = "Set first_message in [claude_code] of config.toml, with {link} in it, to follow threads."
+)
 
 // followSession is thread k's session as internal/pinned reads it: its
 // State is NoSession when slk started none for k.
@@ -213,18 +235,28 @@ func (f *follows) running(k pinned.Key) bool {
 // followNoHost is the refusal of a start with no claude host.
 const followNoHost = "slk has no claude host on this Mac, so no session was started: launch slk with tools/run-docker.sh, with claude installed."
 
-// pageStartSession is the page's "Follow with Claude Code": once the
-// thread passes the checks, slk asks Slack for its link, as `Y` does.
-// The session starts when the link comes back and still names the
-// thread (followLinked).
+// pageStartSession starts a session on the thread, once it passes the
+// checks. With the reader's first message (the action's text) the
+// session starts with it at once, and slk asks Slack nothing. With none
+// it is the panel's "Follow this thread": slk asks Slack for the
+// thread's link, as `Y` does, and the session starts when the link comes
+// back and still names the thread (followLinked). Either way what starts
+// is what the row showed (startRefusal).
 func (a *App) pageStartSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	k := pinnedKeyOf(act.Target)
 	f := &a.follows
+	text, typed := startText(act.Args)
 	switch {
 	case !a.followHost():
 		return nil, refused(followNoHost)
-	case !a.followConfigured():
-		return nil, refused("Set [claude_code] in config.toml to follow threads.")
+	case !a.sessionConfigured():
+		return nil, refused(sessionUnset)
+	case typed && text == "":
+		return nil, refused("There is nothing to send.")
+	case len([]rune(text)) > maxPrompt:
+		return nil, refused("That prompt is too long to send.")
+	case !typed && !a.followConfigured():
+		return nil, refused(followUnset)
 	case f.starting[k]:
 		return nil, refused("Claude Code is already starting on this thread, so nothing was started.")
 	case f.running(k):
@@ -240,17 +272,45 @@ func (a *App) pageStartSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	// the start is under way: from then on a stopped session beside it
 	// cannot be continued, and the row would show the thread's own.
 	svc, id, opts := a.messageSvc, act.ID, f.startOptions(k) // threadpage_sessionoptions_fork.go
+	delete(f.fastWentOff, k)                                 // threadpage_sessionfast_fork.go
+	if typed {
+		cmd, why := a.startSession(id, k, text, opts)
+		if why != "" {
+			return nil, refused(why)
+		}
+		return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: id}
+	}
 	if f.starting == nil {
 		f.starting = map[pinned.Key]bool{}
 	}
 	f.starting[k] = true
-	delete(f.fastWentOff, k) // threadpage_sessionfast_fork.go
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		link, err := svc.Permalink(ctx, ids.ChannelID(k.Channel), ids.MessageTS(k.Thread), "")
 		return followLinkMsg{id: id, key: k, link: link, err: err, opts: opts}
 	}, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: id}
+}
+
+// startText is the first message a start-session carries, trimmed, and
+// whether it carries one: a start with no text (or a null one) is a
+// follow. A text that is there and empty is one all the same: the page
+// sends the box's words as text, and an empty box starts nothing.
+func startText(args any) (text string, typed bool) {
+	s, ok := args.(*gui.SessionStart)
+	if !ok || s == nil || s.Text == nil {
+		return "", false
+	}
+	return trimPrompt(*s.Text), true
+}
+
+// trimPrompt is a prompt the page sent with the white space round it
+// gone, as the claude host reads white space (Python's str.strip): what
+// Go's TrimSpace takes, and the four separators U+001C to U+001F it
+// leaves. A prompt of only those the host refuses as empty, after slk
+// drew it as sent, so slk's "nothing to send" asks the same question.
+func trimPrompt(s string) string {
+	return strings.TrimFunc(s, func(r rune) bool { return unicode.IsSpace(r) || '\x1c' <= r && r <= '\x1f' })
 }
 
 // followLinkMsg is Slack's link to a thread a start-session asked for.
@@ -289,10 +349,9 @@ type ClaudeEventMsg struct{ Event claudesession.Event }
 // host's sessions run on; slk dials again (threadpage_sessionhost_fork.go).
 type ClaudeHostLostMsg struct{}
 
-// followLinked starts the session once Slack's link names the thread,
-// and the thread is still pinned with no session following it, with its
-// row still showing the options the reader pressed Start on. Only the
-// config and the link reach the host.
+// followLinked starts the follow once Slack's link names the thread:
+// its first prompt is [claude_code]'s first message with that link
+// (startSession). Only the config and the link reach the host.
 func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 	f := &a.follows
 	delete(f.starting, m.key)
@@ -302,48 +361,71 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 		why = "Slack gave no link for this thread (" + slackSaid(m.err) + "), so nothing was started."
 	case !linkNamesThread(m.link, m.key):
 		why = "Slack's link does not name this thread, so nothing was started."
-	case m.key.Team != a.activeTeamID:
-		why = "slk has switched to another workspace, so nothing was started."
-	case !a.followPinned(m.key):
-		why = "That thread is not pinned, so nothing was started."
-	case f.running(m.key):
-		why = "Claude Code already follows this thread, so nothing was started."
-	case m.opts != f.startOptions(m.key): // threadpage_sessionoptions_fork.go
-		// Bypass permissions among them: startRefusal passed these options
-		// at the press, and a choice withdrawn since changes the row.
-		why = startChanged
-	default:
-		why = optionsRefusal(m.opts)
 	}
-	worktree, bad := worktreeOf(m.key, m.opts) // threadpage_sessionoptions_fork.go
+	var cmd tea.Cmd
 	if why == "" {
-		why = bad
+		cmd, why = a.startSession(m.id, m.key, strings.ReplaceAll(f.cfg.FirstMessage, "{link}", m.link), m.opts)
 	}
 	if why != "" {
 		a.threadPage.settleOutcome(m.id, why)
 		return nil
 	}
+	return cmd
+}
+
+// startSession starts a session on thread k with first as its first
+// prompt, the one path by which slk asks the claude host to start one:
+// a follow's first prompt names Slack's link, the reader's own first
+// message is his words, and this takes either as it is and asks Slack
+// nothing. It starts only while k is still pinned in the active
+// workspace with no session, and its row still shows opts, the options
+// the reader pressed on, which go to the host as they are. It answers
+// the request to the host, whose answer settles the action id, or why
+// nothing was started.
+func (a *App) startSession(id string, k pinned.Key, first string, opts claudesession.Options) (tea.Cmd, string) {
+	f := &a.follows
+	why := ""
+	switch {
+	case k.Team != a.activeTeamID:
+		why = "slk has switched to another workspace, so nothing was started."
+	case !a.followPinned(k):
+		why = "That thread is not pinned, so nothing was started."
+	case f.running(k):
+		why = "Claude Code already follows this thread, so nothing was started."
+	case opts != f.startOptions(k): // threadpage_sessionoptions_fork.go
+		// Bypass permissions among them: startRefusal passed these options
+		// at the press, and a choice withdrawn since changes the row.
+		why = startChanged
+	default:
+		why = optionsRefusal(opts)
+	}
+	worktree, bad := worktreeOf(k, opts) // threadpage_sessionoptions_fork.go
+	if why == "" {
+		why = bad
+	}
+	if why != "" {
+		return nil, why
+	}
 	c := f.cfg
-	first := strings.ReplaceAll(c.FirstMessage, "{link}", m.link)
 	if f.byKey == nil {
 		f.byKey = map[pinned.Key]*claudesession.Transcript{}
 	}
 	// The transcript exists before the host answers: its first events
 	// may reach slk before its answer does. Its record is kept once the
 	// host says it started (threadpage_sessionrecord_fork.go).
-	f.byKey[m.key] = claudesession.NewTranscript(sessionKey(m.key), c.Folder, first, a.now())
+	f.byKey[k] = claudesession.NewTranscript(sessionKey(k), c.Folder, first, a.now())
 	// The row names the mode slk asks for until the host's first event
 	// does: the thread's choice no longer says it when it is Bypass
 	// permissions, and its warning shows from the press on.
-	f.byKey[m.key].Options.Mode = m.opts.Mode
+	f.byKey[k].Options.Mode = opts.Mode
 	sid := claudesession.NewSessionID()
-	delete(f.records, m.key)
-	delete(f.restored, m.key)
+	delete(f.records, k)
+	delete(f.restored, k)
 	// An End session pressed for the session before is not for this one
 	// (threadpage_sessionlost_fork.go).
-	delete(f.stopAsked, m.key)
-	setRecord(&f.launching, m.key, claudesession.Record{Team: m.key.Team, Channel: m.key.Channel, Thread: m.key.Thread,
-		SessionID: sid, Folder: c.Folder, Worktree: worktree, Options: m.opts, StartedAt: a.now()})
+	delete(f.stopAsked, k)
+	setRecord(&f.launching, k, claudesession.Record{Team: k.Team, Channel: k.Channel, Thread: k.Thread,
+		SessionID: sid, Folder: c.Folder, Worktree: worktree, Options: opts, StartedAt: a.now()})
 	if f.choice == nil {
 		f.choice = map[pinned.Key]claudesession.Options{}
 	}
@@ -352,16 +434,16 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 	// Nor does it take the start's Chrome, which on a thread that had a
 	// session is the default or his choice for this start alone
 	// (threadpage_sessionchrome_fork.go).
-	was := f.choiceOf(m.key)
-	f.choice[m.key] = withoutNextChrome(withoutBypass(m.opts, was), was)
-	f.bypassSpent(m.key)
+	was := f.choiceOf(k)
+	f.choice[k] = withoutNextChrome(withoutBypass(opts, was), was)
+	f.bypassSpent(k)
 	a.followChanged()
-	host, key, argv, opts := f.host, sessionKey(m.key), slices.Clone(c.Argv), m.opts
+	host, key, argv := f.host, sessionKey(k), slices.Clone(c.Argv)
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), sessionHostTimeout)
 		defer cancel()
-		return sessionReplyMsg{id: m.id, key: m.key, op: "start", err: host.Start(ctx, key, argv, c.Folder, first, opts, worktree, sid)}
-	}
+		return sessionReplyMsg{id: id, key: k, op: "start", err: host.Start(ctx, key, argv, c.Folder, first, opts, worktree, sid)}
+	}, ""
 }
 
 // followPinned says k is pinned in the active workspace.
@@ -415,14 +497,15 @@ func (a *App) sessionRequest(id string, k pinned.Key, op string, call func(ctx c
 
 // pageSendToSession sends the reader's prompt to the thread's session.
 // The prompt shows in the transcript at once; a prompt the host did not
-// take is followed by why. A session that comes back starts again with
-// it (pageWakeSession, threadpage_sessionlost_fork.go).
+// take is followed by why. A session no process runs starts again with
+// it (pageWakeSession, threadpage_sessionlost_fork.go): one that comes
+// back, and a stopped one slk can continue.
 func (a *App) pageSendToSession(act gui.Action) (tea.Cmd, pageOutcome) {
-	if t := a.follows.byKey[pinnedKeyOf(act.Target)]; t != nil && t.ComesBack() {
+	if k := pinnedKeyOf(act.Target); a.follows.comesBack(k) || a.follows.canContinue(k) {
 		return a.pageWakeSession(act)
 	}
 	t, k, why := a.sessionOf(act)
-	text := strings.TrimSpace(act.Args.(*gui.SessionPrompt).Text)
+	text := trimPrompt(act.Args.(*gui.SessionPrompt).Text)
 	switch {
 	case why != "":
 		return nil, refused(why)

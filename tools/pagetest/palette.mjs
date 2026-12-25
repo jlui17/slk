@@ -232,7 +232,7 @@ const typed = async (text) => {
 // five words at most, no colon and no semicolon, a straight apostrophe,
 // and ends with "…" only when it needs one more answer from the reader
 // before it acts: it opens a menu, a picker or a question.
-const VERBS = ['Allow', 'Choose', 'Close', 'Collapse', 'Continue', 'Copy', 'Delete', 'Deny', 'Download', 'Edit', 'End', 'Expand', 'Filter', 'Fold', 'Forward', 'Go', 'Group', 'Hide', 'Interrupt', 'Join', 'Jump', 'Leave', 'Load', 'Mark', 'Name', 'Narrow', 'Open', 'Order', 'Pin', 'React', 'Reload', 'Remove', 'Rename', 'Reply', 'Reset', 'Respond', 'Save', 'Search', 'Set', 'Settle', 'Show', 'Snooze', 'Star', 'Start', 'Switch', 'Trust', 'Try', 'Un-settle', 'Undo', 'Unfold', 'Unmark', 'Unpin', 'Unstar', 'View', 'Wake', 'Widen', 'Write'];
+const VERBS = ['Allow', 'Choose', 'Close', 'Collapse', 'Continue', 'Copy', 'Delete', 'Deny', 'Download', 'Edit', 'End', 'Expand', 'Filter', 'Fold', 'Follow', 'Forward', 'Go', 'Group', 'Hide', 'Interrupt', 'Join', 'Jump', 'Leave', 'Load', 'Mark', 'Name', 'Narrow', 'Open', 'Order', 'Pin', 'React', 'Reload', 'Remove', 'Rename', 'Reply', 'Reset', 'Respond', 'Save', 'Search', 'Set', 'Settle', 'Show', 'Snooze', 'Star', 'Start', 'Switch', 'Trust', 'Try', 'Un-settle', 'Undo', 'Unfold', 'Unmark', 'Unpin', 'Unstar', 'View', 'Wake', 'Widen', 'Write'];
 // MENUS is the rows that open a menu or a picker to choose from, or a
 // question, the only ones that end with "…" (the rows run at the end
 // are held to it by what they open: PICKS); "More" is the one word a label may start
@@ -557,8 +557,15 @@ await press('Escape');
 // Before a session starts the panel shows once the reader asked for it
 // (s), with the keys in it: they go back to the thread.
 await stand('thread', { name: 'prestart' });
+l = await typed('claude code');
+check('before a session starts, with its panel hidden, s is the row Show Claude Code under Thread: it names no session and no follow, since showing the panel starts neither',
+  JSON.stringify(l.rows.filter((r) => /Claude Code/.test(r.label)).map((r) => `${r.k} ${r.keys.join()}`)) === JSON.stringify(['Thread: Show Claude Code s']), l.rows.map((r) => r.k));
+await press('Escape');
+// s puts the cursor in the panel's box, where Ctrl+K does nothing (as in
+// every field): Esc takes it out, to the panel's keys.
 await press('s');
 await until(() => js('slk.session.active()'), 1500);
+await press('Escape');
 await page.asReader('(slk.session.leave(), slk.focusColumn(thread), true)');
 await looked('#session .sp-opt[data-option="where"]');
 l = await typed('choose');
@@ -570,6 +577,23 @@ const whereMenu = await until(() => js("slk.top()?.name === 'session-option'"), 
 check('Enter on Choose where it runs… moves the keyboard into the panel and opens that menu, as W does there', whereMenu && await js('slk.session.active()') && await js("document.querySelector('.sp-menu .sp-oi.at, .sp-menu .sp-oi[aria-checked=\"true\"]')?.dataset.option") === 'where',
   { top: await js("slk.top()?.name || ''"), at: await at(), option: await js("document.querySelector('.sp-menu .sp-oi[aria-checked=\"true\"]')?.dataset.option || ''") });
 await press('Escape');
+// The panel shows now, with the keyboard in it. s hides "Claude Code":
+// there is no session to name. The follow has no letter (Tab reaches
+// its button), and is a row all the same.
+l = await typed('hide');
+const hidesBefore = l.rows.filter((r) => /^Hide( Claude Code.*)?$/.test(r.label)).map((r) => r.k);
+await press('Escape');
+await looked('#session [data-start="follow"]');
+l = await typed('follow');
+check('before a session starts s is one row there, Hide Claude Code, and "Follow this thread" is a row with no key',
+  JSON.stringify(hidesBefore) === JSON.stringify(['Claude Code: Hide Claude Code']) && JSON.stringify(l.rows.map((r) => [r.k, ...r.keys])) === JSON.stringify([['Claude Code: Follow this thread']]), { hidesBefore, follow: l.rows });
+from = s.posts.length;
+await press('Enter');
+await until(() => s.posts.length > from);
+check('Enter on Follow this thread starts the follow as a click on its button does: slk gets one start-session for the open thread with no text of his, and the panel\'s head says Starting',
+  await isClosed() && s.posts.slice(from).length === 1 && s.posts[from]?.type === 'start-session' && `${s.posts[from]?.channel}/${s.posts[from]?.thread}` === OPEN && !('text' in s.posts[from])
+  && /Starting/.test(await js("document.querySelector('#session .sp-head')?.textContent || ''")),
+  { posts: s.posts.slice(from), toasts: await js("[...document.querySelectorAll('.toast')].map((t) => t.textContent)") });
 await stand('session');
 await openList();
 await press('Escape');
@@ -823,8 +847,8 @@ const joined = lines.filter((w) => {
   return words.slice(1).includes(words[0]) || /, or /.test(w);
 });
 check(`no line of All keys repeats its first word or has ", " before "or" (${lines.length} lines)`, lines.length > 100 && !joined.length, joined);
-check('a key with two things to do has one line, "A or B", with "…" on what asks first: e Settle or un-settle, w Snooze… or wake, f Pin or unpin, s Show or hide the Claude Code session, ↵ Open a thread or fold a shelf or group, T Group a thread… or open a group\'s menu…, d Delete draft…; in the picker j k Move or scroll the preview, ↵ Pin and open, f Pin or unpin and stay; in the panel s Hide the panel or start a session',
-  ['e Settle or un-settle', 'w Snooze… or wake', 'f Pin or unpin', 's Show or hide the Claude Code session', '↵ Open a thread or fold a shelf or group', "T Group a thread… or open a group's menu…", 'd Delete draft…', 'j k Move or scroll the preview', '↵ Pin and open', 'f Pin or unpin and stay', 's Hide the panel or start a session'].every((x) => sameWords.includes(x)),
+check('a key with two things to do has one line, "A or B", with "…" on what asks first: e Settle or un-settle, w Snooze… or wake, f Pin or unpin, s Show or hide the Claude Code session, ↵ Open a thread or fold a shelf or group, T Group a thread… or open a group\'s menu…, d Delete draft…; in the picker j k Move or scroll the preview, ↵ Pin and open, f Pin or unpin and stay; in the panel s only hides it (Hide the panel)',
+  ['e Settle or un-settle', 'w Snooze… or wake', 'f Pin or unpin', 's Show or hide the Claude Code session', '↵ Open a thread or fold a shelf or group', "T Group a thread… or open a group's menu…", 'd Delete draft…', 'j k Move or scroll the preview', '↵ Pin and open', 'f Pin or unpin and stay', 's Hide the panel'].every((x) => sameWords.includes(x)),
   sameWords.filter((x) => /^(e|w|f|s|↵|T|d|j k) /.test(x)));
 await shot('all-keys-1440');
 if (SHOT) {

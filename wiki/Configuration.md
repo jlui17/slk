@@ -301,12 +301,14 @@ open_command = "slk"   # default
 # `<browser_command> '<page url>'`, a host shell as for open_command.
 browser_command = "terminal-browser open"   # default
 
-# The page's Follow action on a pinned thread (s) starts a Claude Code
-# session in a panel beside the thread: slk's claude host on your machine
-# runs <command>'s words in <folder>, with no shell and in auto mode, and
-# sends <first_message> as the first prompt, with {link} replaced by
-# Slack's link to the thread. No key has a default: with any unset, the
-# button only says to set them.
+# The page's Claude Code button on a pinned thread (s) shows a panel beside
+# the thread, and your first message there starts a Claude Code session:
+# slk's claude host on your machine runs <command>'s words in <folder>, with
+# no shell and in auto mode, with your message as the first prompt. "Follow
+# this thread" in the panel starts one with <first_message> instead, with
+# {link} replaced by Slack's link to the thread. No key has a default: with
+# folder or command unset the button only says to set them, and with
+# first_message unset the panel has no "Follow this thread".
 [claude_code]
 folder = ""   # an absolute path on the host, e.g. "/Users/you/src/repo"
 command = ""   # e.g. "claude"

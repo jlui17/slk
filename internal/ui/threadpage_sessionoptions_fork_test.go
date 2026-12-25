@@ -369,7 +369,7 @@ func TestSessionPrestart_ChooseThenStart(t *testing.T) {
 	for _, r := range v.Options {
 		row[r.Option] = r.Value
 	}
-	if !v.Prestart || v.Loading || !v.OptionsNext || row["model"] != "Sonnet" || row["mode"] != "Plan" || row["where"] != "In the folder" || v.Folder != "/src/kiosk" {
+	if !v.Prestart || v.Loading || v.OptionsNext || row["model"] != "Sonnet" || row["mode"] != "Plan" || row["where"] != "In the folder" || v.Folder != "/src/kiosk" {
 		t.Errorf("after the read: %+v %v", v, row)
 	}
 	if got := setOption(t, app, pageURL, "o1", k, "where", "worktree"); got != "done " {

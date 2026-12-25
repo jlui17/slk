@@ -187,12 +187,12 @@ await size(1600);
 // ---------- slk's words are text ----------
 await show('crashed');
 let d = await drawn();
-check('crashed: the card says why and how to start again, and the stderr lines show as text, "<here>" and all',
-  d.card.startsWith('Claude Code exited with code 3.') && !d.card.includes('starts a new session.') && d.card.endsWith('Start a new session s') && d.stderr === 'fake: something broke <here>\nfake: second line' && !d.tags.includes('here'), d);
-check('crashed: the box takes nothing, and says why', d.disabled && d.placeholder === 'The session stopped', d);
+check('crashed: the card says why, its one button is the follow, and the stderr lines show as text, "<here>" and all',
+  d.card.startsWith('Claude Code exited with code 3.') && !d.card.includes('starts a new session.') && d.card.endsWith('second line Follow this thread') && d.stderr === 'fake: something broke <here>\nfake: second line' && !d.tags.includes('here'), d);
+check('crashed: the box takes his message, and says it starts a new session', !d.disabled && d.placeholder === 'Write to start a new session', d);
 await show('stopped');
 d = await drawn();
-check('stopped: the card reads "Stopped by you." and its button carries the key', d.card === 'Stopped by you. Start a new session s', d.card);
+check('stopped: the card reads "Stopped by you." and its one button is the follow, with no key', d.card === 'Stopped by you. Follow this thread', d.card);
 await show('asks');
 d = await drawn();
 check('asks: the card asks "May it run Bash make build?" with Deny n and Allow y', d.card.startsWith('Waits for you May it run Bash make build ? Deny n Allow y'), d.card);
@@ -377,24 +377,45 @@ await sleep(250);
 check('no start-session on a redraw, or a click or key the page made itself', !posted(from, 'start-session').length, posted(from));
 await page.key('l');
 d = await drawn();
-check('stopped: the key line names "s Start a new session", and no X or x', d.hints.includes('s Start a new session') && !d.hints.some((h) => /^x |^X /.test(h)), d.hints);
+check('stopped: the key line names "i Write" and "s Hide", no key that starts a session, and no X or x', d.hints.includes('i Write') && d.hints.includes('s Hide') && !d.hints.some((h) => /^x |^X |Start/.test(h)), d.hints);
 await page.key('s');
 await sleep(250);
-sent = sessionPosts(from);
-check('stopped: s in the panel starts a new session (start-session, the Target and the row it showed)', sent.length === 1 && sent[0].type === 'start-session' && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/on', sent);
-from = s.posts.length;
-await page.click('#session [data-action="start-session"]');
+d = await drawn();
+check('stopped: s in the panel hides it and starts nothing', !d.shows && !sessionPosts(from).length, { shows: d.shows, sent: sessionPosts(from) });
+// s on the thread shows it again, with the cursor in the box: no process
+// runs the session, and his message is what does something.
+await page.key('s');
+await sleep(250);
+d = await drawn();
+check('stopped: s on the thread shows the panel again with the cursor in its box', d.shows && d.cursor === 'session-box' && !sessionPosts(from).length, { shows: d.shows, cursor: d.cursor });
+await page.type('Add a rain warning');
+await until(() => js("[...document.querySelectorAll('#session .sp-opt')].every((o) => slk.keyStill(o, performance.now()))"));
+await page.key('Enter');
 await sleep(250);
 sent = sessionPosts(from);
-check('stopped: a click on "Start a new session" starts one', sent.length === 1 && sent[0].type === 'start-session' && targetAnd(sent[0], 'shown'), sent);
+check('stopped, and slk cannot continue it: his message starts a new session (start-session, the Target, the row it showed and his words as its text)',
+  sent.length === 1 && sent[0].type === 'start-session' && targetAnd(sent[0], 'shown', 'text') && sent[0].shown === 'opus/high/auto/folder/on' && sent[0].text === 'Add a rain warning', sent);
+// While that start is on its way the card is gone, the follow with it: a
+// second press would start a second session. slk draws the stopped
+// session again (the stub starts none), and the follow is back.
+const gone = await js('document.querySelectorAll(\'#session [data-action="start-session"][data-start="follow"]\').length');
+s.push('session');
+await until(() => js('(() => { const b = document.querySelector(\'#session [data-action="start-session"][data-start="follow"]\'); return !!b && slk.keyStill(b, performance.now()); })()'));
+check('stopped: while his start is on its way the card with "Follow this thread" is gone; it is back when slk draws the stopped session again', gone === 0, gone);
+from = s.posts.length;
+await page.click('#session [data-action="start-session"][data-start="follow"]');
+await sleep(250);
+sent = sessionPosts(from);
+check('stopped: a click on "Follow this thread" starts a follow: start-session with the row it showed and no text', sent.length === 1 && sent[0].type === 'start-session' && targetAnd(sent[0], 'shown'), sent);
+await page.key('Escape');
 
-// ---------- s means "start" only once its start has held still ----------
-// While the session runs, s hides the panel; once it stops, s in the
-// panel starts a new one. s pressed just as it stops (or crashes) meant
-// hide: it starts nothing, from the panel (and says the page moved) and
-// from the thread (where s shows or hides the panel, never starts). s
-// after the still time starts one: in the panel at once, from the
-// thread once s has shown the panel again and s in it held still.
+// ---------- Enter starts a session only once that has held still ----------
+// While the session runs, Enter in the box sends to it and s hides the
+// panel. Once it stops, Enter starts a new one with the box's words. An
+// Enter pressed just as it stops (or crashes) was meant for the session
+// that ran: it starts nothing, says the panel changed and keeps his
+// words; Enter after the still time starts one. s still hides the panel,
+// whenever it comes: no key of the panel starts a session.
 await js(`(() => { window.__keyAt = {}; window.addEventListener('keydown', (e) => { window.__keyAt[e.key] = e.timeStamp; }, true); return true; })()`);
 // toasts gives the toasts the page raised since the last call.
 await js("(() => { window.__toasts = []; const own = slk.toast; slk.toast = (...a) => { window.__toasts.push(a[0]); return own(...a); }; return true; })()");
@@ -420,39 +441,41 @@ const changeThenKey = async (name, drawnNow, k, at, still = '') => {
 // stillNow is the page's word that a key on the control sel finds would
 // act now: it and the options row have been still for the still time.
 const stillNow = (sel) => `(() => { const b = document.querySelector(${JSON.stringify(sel)}); return !!b && [b, ...document.querySelectorAll('#session .sp-opt')].every((o) => slk.keyStill(o, performance.now())); })()`;
-const stoppedNow = `document.querySelector('#session [data-action="start-session"]') && document.querySelector('#head .ts-chip')?.dataset.s === 'stopped'`;
-// sAfterStop runs one cell: the session runs, the keyboard in the panel
-// or in the thread, the session stops or crashes, s at ms after (still:
-// once the page says a key on its Start would act).
-const sAfterStop = async (how, where, at) => {
+const stoppedNow = `document.querySelector('#session .sp-stopped') && document.querySelector('#head .ts-chip')?.dataset.s === 'stopped'`;
+// afterStop runs one cell: the session runs, the keyboard in the panel
+// or the cursor in the box after his words, the session stops or
+// crashes, then s (panel) or Enter (box) at ms after (still: once the
+// page says a press on the box's button would act).
+const WORDS = 'and the lint';
+const afterStop = async (how, where, at) => {
+  await js("(() => { const f = document.getElementById('session-box'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
   await show('following');
   await inThread();
-  if (where === 'panel') await page.key('l');
+  await page.key('l');
+  if (where === 'box') {
+    await page.key('i');
+    await page.type(WORDS);
+  }
   await sleep(450);
   await toasts();
   const from = s.posts.length;
-  const after = await changeThenKey(how, stoppedNow, 's', at, at === 'still' ? stillNow('#session [data-action="start-session"]') : '');
+  const after = await changeThenKey(how, stoppedNow, where === 'box' ? 'Enter' : 's', at, at === 'still' ? stillNow('#session .sp-send') : '');
   await sleep(300);
-  // From the thread s hid the panel: s shows it again with the keys in
-  // it, and s on its Start, once still, starts.
-  if (where === 'thread' && at === 'still') {
-    await page.key('s');
-    await until(() => js("(() => { const b = document.querySelector('#session [data-action=\"start-session\"]'); return !!b && b.getClientRects().length > 0 && slk.keyStill(b, performance.now()); })()"));
-    await page.key('s');
-    await sleep(300);
-  }
-  return { after, starts: posted(from, 'start-session').length, toast: await toasts() };
+  return { after, sent: sessionPosts(from).map((p) => ({ type: p.type, text: p.text, shown: p.shown })), toast: await toasts(), shows: await js("!!document.getElementById('session').getClientRects().length"), box: await js("document.getElementById('session-box').value") };
 };
 for (const how of ['stopped', 'crashed']) {
-  for (const where of ['panel', 'thread']) {
-    for (const at of [20, 120, 250]) {
-      const r = await sAfterStop(how, where, at);
-      measured[`s-after-${how}-${where}-${at}`] = r.after;
-      check(`${how}, keyboard in the ${where}: s about ${at} ms after the session stopped starts nothing${where === 'panel' ? ' and says why' : ' (it hides the panel)'}`,
-        typeof r.after === 'number' && r.after < 400 && r.starts === 0 && (where === 'thread' || r.toast.includes('The session just stopped. Look, then press s again.')), r);
-    }
-    const r = await sAfterStop(how, where, 'still');
-    check(`${how}, keyboard in the ${where}: s after the still time starts one session`, typeof r.after === 'number' && r.starts === 1, r);
+  for (const at of [20, 120, 250]) {
+    const r = await afterStop(how, 'box', at);
+    measured[`enter-after-${how}-${at}`] = r.after;
+    check(`${how}, his words in the box: Enter about ${at} ms after the session stopped sends nothing, starts nothing, says why and keeps his words`,
+      typeof r.after === 'number' && r.after < 400 && !r.sent.length && r.toast.includes('The panel just changed. Look, then press Enter again.') && r.box === WORDS, r);
+  }
+  let r = await afterStop(how, 'box', 'still');
+  check(`${how}, his words in the box: Enter after the still time starts one session with them`,
+    typeof r.after === 'number' && JSON.stringify(r.sent) === JSON.stringify([{ type: 'start-session', text: WORDS, shown: 'opus/high/auto/folder/on' }]) && r.box === '', r);
+  for (const at of [20, 'still']) {
+    r = await afterStop(how, 'panel', at);
+    check(`${how}, keyboard in the panel: s ${at === 'still' ? 'after the still time' : `about ${at} ms after the session stopped`} hides the panel and starts nothing`, typeof r.after === 'number' && !r.sent.length && !r.shows, r);
   }
 }
 
@@ -480,8 +503,8 @@ await sleep(250);
 check('no continue-session on a click or key the page made itself', !posted(from, 'continue-session').length, posted(from));
 await page.key('l');
 d = await drawn();
-check('ended: the card says he stopped it, and its buttons continue it (c) or start a new one (s); the key line names "c Continue"; its box takes nothing',
-  d.card === 'Stopped by you. Start a new session s Continue c' && d.hints.includes('c Continue') && d.disabled, d);
+check('ended: the card says he stopped it, and its buttons follow the thread, start a new session or continue it (c); the key line names "c Continue"; its box takes his message, and says it continues the session',
+  d.card === 'Stopped by you. Follow this thread Start a new session Continue c' && d.hints.includes('c Continue') && !d.disabled && d.placeholder === 'Write to continue this session', d);
 await page.shot('session-ended.png');
 await page.key('c');
 await sleep(250);
@@ -492,6 +515,49 @@ await page.click('#session [data-action="continue-session"]');
 await sleep(250);
 sent = sessionPosts(from);
 check('ended: a click on Continue continues it', sent.length === 1 && sent[0].type === 'continue-session' && targetAnd(sent[0], 'shown'), sent);
+// His message continues it too, with his words: Enter in the box is
+// send-to-session, naming what the part says it resumes with. The
+// card's "Start a new session" is the other control that takes the same
+// words: it starts a new session with them, and the key line says which
+// of the two Enter is.
+{
+  const rowStill = () => until(() => js("[...document.querySelectorAll('#session .sp-opt')].every((o) => slk.keyStill(o, performance.now()))"));
+  const NEW = '#session [data-action="start-session"][data-start="message"]';
+  from = s.posts.length;
+  await page.key('i');
+  await page.type('Try the other way');
+  d = await drawn();
+  check('ended, his words in the box: the key line says Enter continues this session', d.hints.includes('↵ Continue this session'), d.hints);
+  await page.shot('session-ended-with-words.png');
+  await rowStill();
+  await page.key('Enter');
+  await sleep(250);
+  sent = sessionPosts(from);
+  check('ended: Enter in the box continues the session with his words (send-to-session, the Target, his words and what it resumes with)',
+    sent.length === 1 && sent[0].type === 'send-to-session' && targetAnd(sent[0], 'shown', 'text') && sent[0].text === 'Try the other way' && sent[0].shown === 'opus/high/auto/folder/on', sent);
+  from = s.posts.length;
+  await page.type('Start over on the bell');
+  await rowStill();
+  await until(() => js(`(() => { const b = document.querySelector('${NEW}'); return !!b && slk.keyStill(b, performance.now()); })()`));
+  await page.click(NEW);
+  await sleep(250);
+  sent = sessionPosts(from);
+  check('ended: a click on "Start a new session" starts one with the box\'s words (start-session, the Target, the row it showed and his words as its text), and the box is empty',
+    sent.length === 1 && sent[0].type === 'start-session' && targetAnd(sent[0], 'shown', 'text') && sent[0].text === 'Start over on the bell' && sent[0].shown === 'opus/high/auto/folder/on' && (await js("document.getElementById('session-box').value")) === '', sent);
+  await page.key('Escape');
+  await toasts();
+  // That start is on its way, and the card is gone with it; slk draws the
+  // stopped session again (the stub starts none), and the card is back.
+  s.push('session');
+  from = s.posts.length;
+  await until(() => js(`(() => { const b = document.querySelector('${NEW}'); return !!b && slk.keyStill(b, performance.now()); })()`));
+  await page.click(NEW);
+  await sleep(250);
+  d = await drawn();
+  check('ended: "Start a new session" with an empty box starts nothing, puts the cursor in the box and says to write its first message',
+    !sessionPosts(from).length && d.cursor === 'session-box' && (await toasts()).includes("Write the new session's first message in the box, then start it."), { sent: sessionPosts(from), cursor: d.cursor });
+  await page.key('Escape');
+}
 // The row drawn again with another mode: c just then continues nothing
 // and says the options changed; c once it held still names the new row.
 // (At 1700 the row is one line with either word, with 50 px to spare. At

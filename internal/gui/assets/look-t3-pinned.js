@@ -14,7 +14,7 @@ slk.pinned = {
     undo: 'u', // undo the move the notice's toast names (pinned.js)
     prevThread: '[', // the previous pinned thread
     nextThread: ']', // the next pinned thread
-    session: 's', // Follow with Claude Code, or show or hide its panel (session.js)
+    session: 's', // show or hide the Claude Code panel (session.js)
     group: 'T', // a thread's group menu, or a group's own menu (thread groups)
   },
 };

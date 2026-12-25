@@ -8,27 +8,62 @@ import (
 	"github.com/gammons/slk/internal/pinned"
 )
 
-// Before a thread's first session the panel says none runs; while slk
-// reads the thread's options it offers no Start; then the chips and Start.
+// Before a thread's first session the panel is an empty transcript and
+// the box, which his first message starts the session from: no word says
+// that none runs, and no button starts one with nothing typed but the
+// follow, where a follow can start. The options' row comes once slk has
+// read the thread's options.
 func TestRenderSessionPrestart(t *testing.T) {
-	v := SessionPanel{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.000100", Prestart: true, Loading: true, Folder: "/src/kiosk"}
-	got := renderSessionPanel(v)
-	for _, w := range []string{`data-prestart="true"`, `data-state=""`, ">No session yet</span>", "Reading this thread", "/src/kiosk"} {
+	v := SessionPanel{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.000100", Prestart: true, Loading: true, Folder: "/src/kiosk",
+		Message: SessionMessageStarts, CanFollow: true, Placeholder: "Tell it what to do on this computer"}
+	// The part holds the word of a start on its way in no slot, hidden,
+	// after the foot: the page shows it from his Enter (session.js).
+	// It is Working's word but for its text: blue, the arc that turns.
+	starting := `</div>` + sessionStartingHTML + `</div>`
+	if want := strings.Replace(sessionWordHTML(pinned.SessionWord(pinned.Session{State: pinned.StateWorking}, time.Time{})), "Working", "Starting", 1); sessionStartingHTML != `<div data-starting hidden>`+want+`</div>` || !strings.Contains(want, `<span class="st" data-tone="blue"><svg class="i spin"`) {
+		t.Errorf("the word of a start on its way is not Working's with the text Starting:\n%s", sessionStartingHTML)
+	}
+	slots := func(got string) string {
+		if !strings.HasSuffix(got, starting) {
+			t.Errorf("the part does not end with the hidden word Starting:\n%s", got)
+		}
+		return strings.TrimSuffix(got, starting)
+	}
+	got := slots(renderSessionPanel(v))
+	for _, w := range []string{`data-prestart="true"`, `data-state=""`, `data-message="start"`, `data-placeholder="Tell it what to do on this computer"`,
+		`<div class="sp-talk" data-slot="talk"></div><div class="sp-card" data-slot="card"></div>`, "/src/kiosk"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("loading: no %s in\n%s", w, got)
 		}
 	}
-	if strings.Contains(got, ActionStartSession) || strings.Contains(got, "sp-opts") {
-		t.Errorf("loading offers Start or the row:\n%s", got)
+	for _, no := range []string{"No session yet", "Reading this thread", ActionStartSession, "sp-opts", `class="st"`} {
+		if strings.Contains(got, no) {
+			t.Errorf("loading: %s in\n%s", no, got)
+		}
 	}
 	v.Loading = false
-	v.OptionsNext = true
 	v.Options = []SessionOptionRow{{Option: "where", Noun: "Where", Key: "W", Value: "In a new worktree", Choices: []SessionOptionChoice{{Name: "folder", Label: "In the folder"}, {Name: "worktree", Label: "In a new worktree", Chosen: true}}}}
-	got = renderSessionPanel(v)
-	for _, w := range []string{`<p class="sp-why"><span><b>No session yet.</b></span></p>`, `data-action="` + ActionStartSession + `" data-key="session">Start<kbd>s</kbd></button>`, `aria-label="Where: In a new worktree"><span class="sp-on">Where</span> <b>In a new worktree</b>` + sessionIcon("opens", "sp-opens") + `</button>`, `data-action="panel"`} {
+	v.FollowSays = "/follow-slack-thread …"
+	got = slots(renderSessionPanel(v))
+	follow := `<div class="sp-card" data-slot="card"><div class="sp-actions"><button type="button" class="sp-btn" data-action="` + ActionStartSession + `" data-start="follow" data-says="/follow-slack-thread …" title="Start Claude Code on this Slack thread, with no message of yours: it gets first_message of [claude_code]">Follow this thread</button></div></div>`
+	for _, w := range []string{follow, `aria-label="Where: In a new worktree"><span class="sp-on">Where</span> <b>In a new worktree</b>` + sessionIcon("opens", "sp-opens") + `</button>`, `data-option="where" data-value="worktree" aria-checked="true"`} {
 		if !strings.Contains(got, w) {
 			t.Errorf("read: no %s in\n%s", w, got)
 		}
+	}
+	for _, no := range []string{"No session yet", "<kbd>", "Next session", `class="st"`, "sp-stopped"} {
+		if strings.Contains(got, no) {
+			t.Errorf("read: %s in\n%s", no, got)
+		}
+	}
+	if n := strings.Count(got, ActionStartSession); n != 1 {
+		t.Errorf("read: %d controls start a session; want the follow alone:\n%s", n, got)
+	}
+	// Where no follow can start (no first_message, or a thread with no
+	// Slack thread) nothing starts a session with nothing typed.
+	v.CanFollow = false
+	if got = renderSessionPanel(v); strings.Contains(got, ActionStartSession) || !strings.Contains(got, `<div class="sp-card" data-slot="card"></div>`) {
+		t.Errorf("no follow can start, and the card is not empty:\n%s", got)
 	}
 }
 
@@ -234,8 +269,11 @@ func TestSessionOptionsHTML_BypassPermissions(t *testing.T) {
 		v    SessionPanel
 		want string
 	}{
-		"before Start": {SessionPanel{Prestart: true, OptionsNext: true}, `<div class="sp-press"><span class="sp-warn">` + tri + `Claude Code acts without asking.</span><div class="sp-acts">`},
-		"running":      {SessionPanel{Running: true}, `<div class="sp-says" data-slot="says"><span class="sp-warn">` + tri + `Claude Code acts without asking.</span></div><div class="sp-opts" data-slot="opts">`},
+		// Before a session the box is where he acts: the warning is in its row.
+		"before a session": {SessionPanel{Prestart: true, CanFollow: true, Message: SessionMessageStarts}, `<div class="sp-says" data-slot="says"><span class="sp-warn">` + tri + `Claude Code acts without asking.</span></div><div class="sp-opts" data-slot="opts">`},
+		// So it is beside a stopped session slk cannot continue, which his message starts a new one beside.
+		"stopped for good": {SessionPanel{OptionsNext: true, CanFollow: true, Message: SessionMessageStarts, Stopped: &SessionStopped{Why: "Claude Code exited."}}, `<div class="sp-says" data-slot="says"><span class="sp-next">Next session</span><span class="sp-warn">` + tri + `Claude Code acts without asking.</span></div><div class="sp-opts" data-slot="opts">`},
+		"running":          {SessionPanel{Running: true}, `<div class="sp-says" data-slot="says"><span class="sp-warn">` + tri + `Claude Code acts without asking.</span></div><div class="sp-opts" data-slot="opts">`},
 		"stopped": {SessionPanel{OptionsNext: true, Stopped: &SessionStopped{Why: "Stopped by you.", Continue: true}},
 			`<div class="sp-stopped"><p class="sp-warn sp-warnline">` + tri + `<span><span>Claude Code acts without asking.</span></span></p><p class="sp-why">`},
 	} {
@@ -257,8 +295,8 @@ func TestSessionOptionsHTML_BypassPermissions(t *testing.T) {
 		Options: []SessionOptionRow{mode}, Stopped: &SessionStopped{Why: "Stopped by you.", Continue: true, ContinueBypass: true}})
 	for _, w := range []string{
 		`data-choice="opus/default/auto/folder/off" data-continues="opus/default/bypassPermissions/folder/off"`,
-		`<div class="sp-stopped"><p class="sp-warn sp-warnline">` + tri + `<span><span>Continue resumes it in Bypass permissions:</span> <span>Claude Code acts without asking.</span></span></p><p class="sp-why">`,
-		`</b></span></p><div class="sp-acts"><button type="button" class="sp-btn" data-action="start-session"`,
+		`<div class="sp-stopped"><p class="sp-warn sp-warnline">` + tri + `<span><span>Continued, it runs in Bypass permissions:</span> <span>Claude Code acts without asking.</span></span></p><p class="sp-why">`,
+		`</b></span></p><div class="sp-acts"><button type="button" class="sp-btn" data-action="start-session" data-start="message"`,
 	} {
 		if !strings.Contains(got, w) {
 			t.Errorf("Continue alone in it: no %s in\n%s", w, got)

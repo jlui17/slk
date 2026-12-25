@@ -176,6 +176,9 @@ func TestLost_HisMessageNamesWhatTheRowShowed(t *testing.T) {
 	if got := followAct(t, app, pageURL, gui.ActionSendToSession, "s-empty", k, fmt.Sprintf(`"text":"  ","shown":%q`, app.follows.shownChoice(k).String())); got != "refused There is nothing to send." {
 		t.Errorf("empty: %q", got)
 	}
+	if got := followAct(t, app, pageURL, gui.ActionSendToSession, "s-stripped", k, fmt.Sprintf(`"text":"\u001d","shown":%q`, app.follows.shownChoice(k).String())); got != "refused There is nothing to send." {
+		t.Errorf("only a separator the host strips: %q", got)
+	}
 	if got := fakes.calls(); got != noHostCalls {
 		t.Errorf("the host was asked %s", got)
 	}
@@ -488,7 +491,7 @@ func TestLost_AHaltedSessionWaitsForContinueOrHisMessage(t *testing.T) {
 	id := store.recs[k].SessionID
 	welcome(app)
 	v := panelOf(app, k)
-	if v.Halted == nil || v.Halted.Asked != "May it run Bash: ls?" || v.Halted.Why != "" || !strings.HasPrefix(v.Word.Text, "Halted") || v.Placeholder != "Write what it should do, or press c to continue" {
+	if v.Halted == nil || v.Halted.Asked != "May it run Bash: ls?" || v.Halted.Why != "" || !strings.HasPrefix(v.Word.Text, "Halted") || v.Placeholder != "Write what it should do, or press Continue" {
 		t.Fatalf("halted %+v word %q placeholder %q", v.Halted, v.Word.Text, v.Placeholder)
 	}
 	if s := app.followSession(k); s.State != pinned.StateHalted || s.HaltSentence != "slk lost its session while it waited for your answer." {
@@ -922,8 +925,13 @@ func TestLost_EndSessionEndsOneThatComesBack(t *testing.T) {
 	if r := store.recs[k]; r.EndedBy != claudesession.EndedByReader {
 		t.Errorf("record %+v", r)
 	}
-	if got := sendTo(t, app, pageURL, "s1", k, "hello?"); got != "refused This thread's Claude Code session has stopped." {
+	// It stays ended until he continues it himself: with Continue, or with
+	// a message, which resumes it as its prompt.
+	if got := sendTo(t, app, pageURL, "s1", k, "hello?"); got != "done " {
 		t.Errorf("a message to the ended session: %q", got)
+	}
+	if calls := hostCalls(fakes); len(calls) != 1 || !strings.HasPrefix(calls[0], "resume "+sessionKey(k)+" ") || !strings.Contains(calls[0], `"hello?"`) {
+		t.Errorf("the host was asked %v; want the one resume with his message", calls)
 	}
 }
 
@@ -1177,7 +1185,8 @@ func TestLost_SlksOwnContinueNeverTakesAChoiceOfBypass(t *testing.T) {
 }
 
 // A session this slk shows lost that another slk ended is shown ended,
-// as the cache says: nothing here brings it back.
+// as the cache says: slk brings it back by nothing of its own, and his
+// message continues it, as it does any session he ended.
 func TestLost_EndedInAnotherSlkItShowsEnded(t *testing.T) {
 	app, _, store, k, pageURL := lostApp(t, pinned.StateFollowing, ranWith, true)
 	welcome(app)
@@ -1188,7 +1197,10 @@ func TestLost_EndedInAnotherSlkItShowsEnded(t *testing.T) {
 	if v := panelOf(app, k); v.Stopped == nil || v.ComesBack {
 		t.Fatalf("stopped %v comes back %t", v.Stopped, v.ComesBack)
 	}
-	if got := sendTo(t, app, pageURL, "s1", k, "hello?"); got != "refused This thread's Claude Code session has stopped." {
+	if v := panelOf(app, k); v.Message != gui.SessionMessageResumes {
+		t.Errorf("his message %q; want it to resume the ended session", v.Message)
+	}
+	if got := sendTo(t, app, pageURL, "s1", k, "hello?"); got != "done " {
 		t.Errorf("a message: %q", got)
 	}
 }

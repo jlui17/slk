@@ -76,6 +76,12 @@ func TestSessionConfig(t *testing.T) {
 			t.Errorf("%+v: argv %q defaults %+v; want %q %+v", c.cc, got.Argv, got.Defaults, c.argv, c.want)
 		}
 	}
+	// No first_message: slk runs a session the reader starts with his own
+	// first message, and the config says a follow has no prompt.
+	plain := config.ClaudeCode{Folder: "/src/kiosk", Command: "claude --model opus"}
+	if got := sessionConfig(plain); !reflect.DeepEqual(got.Argv, []string{"claude"}) || got.Folder != "/src/kiosk" || got.FirstMessage != "" || got.Defaults.Model != "opus" {
+		t.Errorf("no first_message: %+v; want the command, the folder, the model and no first message", got)
+	}
 	cc.Folder = "src/kiosk"
 	if got := sessionConfig(cc); !reflect.DeepEqual(got, ui.SessionConfig{}) {
 		t.Errorf("a relative folder: %+v; want none", got)

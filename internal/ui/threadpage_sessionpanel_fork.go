@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -82,14 +83,17 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 	if key.ts == "" {
 		return gui.SessionPanel{}
 	}
-	v := gui.SessionPanel{TeamID: key.team, ChannelID: key.ch, ThreadTS: key.ts}
-	t := a.followTranscript(pinned.Key{Team: key.team, Channel: key.ch, Thread: key.ts})
+	k := pinned.Key{Team: key.team, Channel: key.ch, Thread: key.ts}
+	v := gui.SessionPanel{TeamID: key.team, ChannelID: key.ch, ThreadTS: key.ts, CanFollow: a.canFollow(k)}
+	if v.CanFollow {
+		v.FollowSays = followSays(a.follows.cfg.FirstMessage)
+	}
+	t := a.followTranscript(k)
 	if t == nil {
 		return a.sessionPrestart(v) // threadpage_sessionoptions_fork.go
 	}
-	k := pinned.Key{Team: key.team, Channel: key.ch, Thread: key.ts}
 	v = sessionPanelOf(v, t, now)
-	canContinue := a.followConfigured() && a.follows.canContinue(k) // threadpage_sessionrecord_fork.go
+	canContinue := a.sessionConfigured() && a.follows.canContinue(k) // threadpage_sessionrecord_fork.go
 	if v.Stopped != nil {
 		v.Stopped.Continue = canContinue
 	}
@@ -100,8 +104,9 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 		v.Stopped = &gui.SessionStopped{Why: "Claude Code is not running, and slk cannot start it again here."}
 		v.Placeholder = sessionPlaceholder(pinned.StateStopped)
 	}
-	// What Continue, or his message to a session that comes back, resumes
-	// it with: the page names it back as he presses.
+	v = sessionMessageOf(v, canContinue, a.sessionConfigured() && a.followPinned(k))
+	// What Continue, or his message, resumes it with: the page names it
+	// back as he presses.
 	if canContinue {
 		with, notes := a.follows.continueOptions(k)
 		v.Continues = with.String()
@@ -118,6 +123,26 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 	return a.follows.bypassToChoose(k, v)                                                                              // threadpage_sessionbypass_fork.go
 }
 
+// sessionMessageOf says on v what his message does while no process
+// runs its session (docs/fork.md, "A session starts on his first
+// message"), and in the box: it resumes a session slk can continue
+// (canContinue), and starts a new one beside a stopped one slk cannot,
+// where slk can run a session on the thread (canStart). A session that
+// comes back keeps the box's words of a session that waits for him.
+func sessionMessageOf(v gui.SessionPanel, canContinue, canStart bool) gui.SessionPanel {
+	switch {
+	case v.Running || v.Connecting:
+	case canContinue:
+		v.Message = gui.SessionMessageResumes
+		if v.Stopped != nil {
+			v.Placeholder = "Write to continue this session"
+		}
+	case canStart:
+		v.Message, v.Placeholder = gui.SessionMessageStarts, "Write to start a new session"
+	}
+	return v
+}
+
 // sessionPanelOf fills v with the transcript t at now.
 func sessionPanelOf(v gui.SessionPanel, t *claudesession.Transcript, now time.Time) gui.SessionPanel {
 	s := t.Session()
@@ -125,6 +150,7 @@ func sessionPanelOf(v gui.SessionPanel, t *claudesession.Transcript, now time.Ti
 	v.Running = t.State != pinned.StateStopped
 	v.Folder = t.Folder
 	v.Started = pinned.SessionStarted(s, now)
+	v.Began = strconv.FormatInt(t.StartedAt.UnixMilli(), 10)
 	items := t.Items
 	if len(items) > sessionPanelItems {
 		v.Earlier = len(items) - sessionPanelItems
@@ -156,14 +182,15 @@ func sessionPanelOf(v gui.SessionPanel, t *claudesession.Transcript, now time.Ti
 	case t.Halted():
 		v.ComesBack = true
 		v.Halted = &gui.SessionHalted{Asked: t.LostQuestion, Why: t.HaltWhy, Work: t.Lost == claudesession.LostWork}
-		v.Placeholder = "Write what it should do, or press c to continue"
+		// No letter: s puts the cursor in this box, where c is a letter.
+		v.Placeholder = "Write what it should do, or press Continue"
 	case t.Asleep():
 		v.ComesBack = true
 		v.Placeholder = sessionPlaceholder(pinned.StateFollowing)
 	case t.Exit != nil && t.Exit.Gone:
-		v.Stopped = &gui.SessionStopped{Why: sessionGone, More: sessionGoneMore}
+		v.Stopped = &gui.SessionStopped{Why: sessionGone, More: sessionGoneMore, Failed: true}
 	default:
-		v.Stopped = &gui.SessionStopped{Why: stoppedWhy(t.Exit)}
+		v.Stopped = &gui.SessionStopped{Why: stoppedWhy(t.Exit), Failed: stoppedFailed(t.Exit)}
 		if t.Exit != nil {
 			v.Stopped.Stderr = t.Exit.Stderr
 		}
@@ -205,6 +232,29 @@ func stoppedWhy(e *claudesession.Exit) string {
 	return why
 }
 
+// followSays is what a follow's first message says before slk has the
+// thread's link (gui.SessionPanel.FollowSays): first, [claude_code]'s
+// first_message, with an ellipsis where the link comes.
+func followSays(first string) string { return strings.ReplaceAll(first, "{link}", "…") }
+
+// stoppedFailed says the session e ended needs the reader's look: it did
+// not end by his stop, nor by Claude Code's own exit with code 0. Of a
+// session slk restored it knows who ended it and slk's sentence for why.
+func stoppedFailed(e *claudesession.Exit) bool {
+	switch {
+	case e == nil || e.ByStop:
+		return false
+	case e.Words != "":
+		return !strings.HasPrefix(e.Words, exitedClean)
+	case e.Code != nil:
+		return *e.Code != 0
+	}
+	return true
+}
+
+// exitedClean is slk's sentence for a Claude Code that exited with code 0.
+const exitedClean = "Claude Code exited."
+
 // stoppedCause says why a session stopped: the reader stopped it, claude
 // could not start, exited or was killed, or slk's own reason, which
 // slk words as a sentence.
@@ -217,7 +267,7 @@ func stoppedCause(e *claudesession.Exit) string {
 	case e.ByStop:
 		return stoppedByReader // threadpage_sessionrecord_fork.go
 	case e.Code != nil && *e.Code == 0:
-		return "Claude Code exited."
+		return exitedClean
 	case e.Code != nil:
 		return fmt.Sprintf("Claude Code exited with code %d.", *e.Code)
 	case e.Signal != nil:
@@ -230,7 +280,9 @@ func stoppedCause(e *claudesession.Exit) string {
 	return "Claude Code is not running."
 }
 
-// sessionPlaceholder is the box's words in state s.
+// sessionPlaceholder is the box's words in state s. A stopped session's
+// are for the box that takes nothing; where his message continues it or
+// starts a new one the box says that (buildSessionPanel).
 func sessionPlaceholder(s pinned.SessionState) string {
 	switch s {
 	case pinned.StateWorking:

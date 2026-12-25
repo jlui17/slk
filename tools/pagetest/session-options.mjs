@@ -45,7 +45,7 @@ const [CH, TS] = OPEN.split('/');
 const TARGET = ['channel', 'id', 'message', 'place', 'team', 'thread', 'type'];
 
 // then is the part slk draws once it has read the thread's options.
-const state = { name: 'following', session: null, outcomes: [], refuseRead: '', then: 'prestart' };
+const state = { name: 'following', session: null, outcomes: [], refuseRead: '', refuseStart: '', then: 'prestart', started: [] };
 const parts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel-box'].map((n) => [n, () => read('merged', 'thread', `${n}.html`)])),
   head: () => quiet('head'),
@@ -75,6 +75,12 @@ const s = await stub({
         s.push('session');
       }
     }
+    // slk refuses a start, in words. One it takes is on its way until slk
+    // says so and draws again (took, below).
+    if (b.type === 'start-session' && state.refuseStart) {
+      state.outcomes.push([b.id, 'refused', state.refuseStart]);
+      s.push('outcomes');
+    } else if (b.type === 'start-session') state.started.push(b.id);
   },
 });
 
@@ -86,10 +92,17 @@ const until = async (fn, ms = 3000) => {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(40)) if (await fn()) return true;
   return false;
 };
+// took is slk saying it took each start the page sent: the page holds a
+// start as on its way (the panel says Starting) until slk says that and
+// draws again, as the draw of the session it started does.
+const took = () => {
+  for (const id of state.started.splice(0)) state.outcomes.push([id, 'done', '']);
+};
 const show = async (name, session = null) => {
   state.name = name;
   state.session = session;
-  s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
+  took();
+  s.push('outcomes', 'head', 'thread', 'box', 'pinned', 'thread-state', 'session');
   const ok = await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ${JSON.stringify(OPEN)} && !!document.querySelector('#session .sp-opts')`));
   await sleep(250);
   return ok;
@@ -500,18 +513,58 @@ await page.key('Escape');
 await afterMenu();
 
 // ---------- Before a thread's first session ----------
-// s (or Follow) on a pinned thread with no session shows the panel: it
-// says none runs, asks slk for the thread's options, then shows them in
-// the row with Start. s again on a Start that held still starts with
-// what the row shows; a fast second s, Enter, and a double Enter in a
-// menu start nothing; hiding the panel starts nothing.
+// s (or the header's button) on a pinned thread with no session shows the
+// panel as T3 Code shows a new thread: an empty transcript and the box,
+// with the cursor in it. Nothing says that no session runs, and no
+// control starts one with nothing typed but "Follow this thread", where
+// a follow can start. It asks slk for the thread's options and shows
+// them in the row. His first message starts the session: Enter sends
+// start-session with his words as its text and the row it showed, once
+// the row held still. An Enter as the row comes or changes, an Enter in
+// an empty box, and hiding the panel start nothing, and keep his words.
 const toThread = () => page.asReader('(slk.session.leave(), slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)');
-const startBtn = "document.querySelector('#session [data-action=\"start-session\"]')";
-const untilStartStill = () => until(() => js(`(() => { const b = ${startBtn}; return !!b && b.getClientRects().length > 0 && slk.keyStill(b, performance.now()); })()`));
+const BOX = "document.getElementById('session-box')";
+const followBtn = "document.querySelector('#session [data-action=\"start-session\"][data-start=\"follow\"]')";
+const rowDrawn = "!!document.querySelector('#session .sp-opt')";
+const untilRowStill = () => until(() => js("(() => { const o = [...document.querySelectorAll('#session .sp-opt')]; return o.length > 0 && o.every((e) => slk.keyStill(e, performance.now())); })()"));
+const untilFollowStill = () => until(() => js(`(() => { const b = ${followBtn}; return !!b && b.getClientRects().length > 0 && slk.keyStill(b, performance.now()); })()`));
 const panelShows = () => js("!!document.getElementById('session').getClientRects().length");
+const starts = (from) => posts(from).filter((p) => p.type === 'start-session');
+// box is the box as it stands: its words, whether the cursor is in it,
+// whether it takes any, and the words it shows while empty.
+const box = () => js(`(() => { const f = ${BOX}; return { value: f.value, cursor: document.activeElement === f, disabled: f.disabled, says: f.title }; })()`);
+// outOfBox takes the cursor out of the box, to the panel's keys (s puts
+// it in the box before a session); prestartShows says the panel shows a
+// thread before its first session: its head has no state word.
+const outOfBox = async () => { if ((await box()).cursor) await page.key('Escape'); };
+const prestartShows = () => js("!!document.getElementById('session').getClientRects().length && !document.querySelector('#session .sp-head .st')");
+// typeKeys types text into what has the cursor, a key for each letter.
+const typeKeys = async (text) => { for (const c of text) await page.key(c); };
+// begin is his first message from the box, sent once the row held
+// still: it starts the session with what the row shows.
+const begin = async (text = 'Add a rain warning') => {
+  await page.asReader(`(slk.cursor(${BOX}), true)`);
+  await page.type(text);
+  await untilRowStill();
+  await page.key('Enter');
+  await sleep(250);
+};
+// beginNew is the card's "Start a new session" pressed with words in
+// the box, once the button and the row held still: it starts a session
+// with them beside one his message would continue.
+const NEW = '#session [data-action="start-session"][data-start="message"]';
+const beginNew = async (text) => {
+  await page.asReader(`(slk.cursor(${BOX}), true)`);
+  await page.type(text);
+  await untilRowStill();
+  await until(() => js(`(() => { const b = document.querySelector('${NEW}'); return !!b && slk.keyStill(b, performance.now()); })()`));
+  await page.click(NEW);
+  await sleep(250);
+};
 // fresh draws the thread with no session again, its options not read,
-// the panel hidden and the keys in the thread.
+// the panel hidden, the box empty and the keys in the thread.
 const fresh = async () => {
+  await js(`(() => { const f = ${BOX}; f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   if (await panelShows()) {
     await page.asReader(`(slk.session.toggle(${JSON.stringify(OPEN)}), true)`);
   }
@@ -519,45 +572,123 @@ const fresh = async () => {
   await until(async () => !(await panelShows()));
   await toThread();
 };
+// A hidden panel is not drawn, so it keeps the row and the follow of the
+// state it last showed: a row or a follow has come when it is on screen.
+const onScreen = (el) => `(() => { const e = ${el}; return !!e && e.getClientRects().length > 0; })()`;
 for (const w of [1440]) await page.size(w, 900);
 await fresh();
 let pre = { shows: await panelShows(), sent: posts(s.posts.length) };
 check('a pinned thread with no session: no panel until he asks, and nothing is sent', !pre.shows, pre);
 from = s.posts.length;
 await page.key('s');
-await until(() => js(`!!${startBtn}`));
-pre = await js(`(() => { const p = document.getElementById('session'); const t = (sel) => p.querySelector(sel)?.textContent.replace(/\\s+/g, ' ').trim() || ''; return { head: t('.sp-head'), talk: t('.sp-scroll'), card: t('.sp-cardslot'), keys: slk.session.active(), box: document.getElementById('session-box').disabled }; })()`);
+const atOnce = await box();
+await until(() => js(rowDrawn));
+pre = await js(`(() => { const p = document.getElementById('session'); const t = (sel) => p.querySelector(sel)?.textContent.replace(/\\s+/g, ' ').trim() || '';
+  const send = p.querySelector('.sp-send');
+  return { head: t('.sp-head'), talk: t('.sp-scroll'), card: t('.sp-cardslot'), keys: slk.session.active(), send: { starts: send.dataset.action === 'start-session', off: send.disabled || send.getAttribute('aria-disabled') === 'true' },
+    starts: [...p.querySelectorAll('[data-action="start-session"]:not(.sp-send)')].filter((b) => b.getClientRects().length).map((b) => b.textContent.trim() + ' ' + (b.dataset.start || '')) }; })()`);
 r = await row();
 sent = posts(from);
-check('s on it shows the panel with the keys in it: "No session yet", an empty transcript, the card that says "No session yet." and no more, the row of the thread\'s options and Start; it asks slk for the options (the Target only) and starts nothing',
-  pre.head.includes('No session yet') && pre.talk === '' && pre.card.replace(/\s+/g, '') === 'Nosessionyet.Starts' && pre.keys && pre.box
-  && JSON.stringify(r) === JSON.stringify(['Next session', 'Opus 5.6 High', 'Auto', 'Where In the folder', 'Chrome On'])
-  && sent.length === 1 && sent[0].type === 'read-session-options' && targetAnd(sent[0]), { pre, r, sent });
-const preCard = await js(`(() => { const c = document.querySelector('#session .sp-stopped'), w = c.querySelector('.sp-why').getBoundingClientRect(), b = c.querySelector('.sp-btn').getBoundingClientRect(), r = c.getBoundingClientRect(), mid = (x) => (x.top + x.bottom) / 2;
-  return { level: Math.abs(mid(w) - mid(b)) <= 2, left: w.right <= b.left, pad: [Math.round(Math.min(w.top, b.top) - r.top), Math.round(r.bottom - Math.max(w.bottom, b.bottom))] }; })()`);
-check('1440x900: the card before a start is one row, "No session yet." at the left of Start and level with it, with the same space above the row as under it', preCard.level && preCard.left && Math.abs(preCard.pad[0] - preCard.pad[1]) <= 1, preCard);
+let b0 = await box();
+check('s on it shows the panel as a new thread, with the cursor in the box at once: the s itself is not typed, the box says "Tell it what to do on this computer", the head names Claude Code and no state of a session, the transcript is empty, and nothing says "No session yet" or "Next session"',
+  atOnce.cursor && !atOnce.disabled && atOnce.value === '' && b0.cursor && b0.value === '' && b0.says === 'Tell it what to do on this computer' && pre.head === 'Claude Code' && pre.talk === '' && pre.keys
+  && JSON.stringify(r) === JSON.stringify(['Opus 5.6 High', 'Auto', 'Where In the folder', 'Chrome On']), { atOnce, b0, pre, r });
+check('the one control that starts a session with nothing typed is "Follow this thread", over the box (the box\'s Send starts one with his words, and takes no press while the box is empty); s asked slk for the options (the Target only) and started nothing',
+  pre.card === 'Follow this thread' && JSON.stringify(pre.starts) === JSON.stringify(['Follow this thread follow']) && pre.send.starts && pre.send.off && sent.length === 1 && sent[0].type === 'read-session-options' && targetAnd(sent[0]), { pre, sent });
 await page.shot('session-prestart-1440.png');
 
+// His words about the panel, built to: s, then his letters, then Enter.
+// The start shows as taken in Enter's own frame (taken is read with no
+// wait after the key): the panel's head says Starting where Working will
+// stand, with Working's turning arc in its blue, and so does the thread
+// header's control, as the chip it is for a session; "Follow this thread"
+// is gone, which would start a second session; and the box no longer
+// asks for a first message: it says that it is starting and what Enter
+// does then, its Send takes no press, and the key line names no Enter.
+// words is what e shows, as the reader reads it.
+const WORDS = `const words = (e) => { if (!e) return ''; const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT), out = []; for (let n = w.nextNode(); n; n = w.nextNode()) { const pe = n.parentElement; if (n.textContent.trim() && pe.getClientRects().length && getComputedStyle(pe).visibility !== 'hidden') out.push(n.textContent.trim()); } return out.join(' '); };`;
+const startShown = () => js(`(() => { ${WORDS} const p = document.getElementById('session'), st = p.querySelector('.sp-head .st'), f = ${BOX}, send = p.querySelector('.sp-send');
+  const word = (w) => (w ? { says: words(w), tone: w.dataset.tone, turns: !!w.querySelector('svg.spin'), left: Math.round(w.getBoundingClientRect().left * 10) / 10 } : null);
+  const ctl = [...document.querySelectorAll('#head .ts-session > *')].filter((e) => e.getClientRects().length);
+  const you = p.querySelector('.sp-scroll .sp-you'), talk = p.querySelector('.sp-scroll').getBoundingClientRect(), box = (e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map((n) => Math.round(n * 10) / 10); };
+  return { head: words(p.querySelector('.sp-head')), word: word(st), header: ctl.map((e) => (e.classList.contains('ts-chip') ? 'chip: ' : 'button: ') + words(e)), headerWord: word(ctl[0]?.querySelector('.st')),
+    follow: [...p.querySelectorAll('[data-start="follow"]')].filter((b) => b.getClientRects().length && getComputedStyle(b).visibility !== 'hidden').length, card: Math.round(p.querySelector('.sp-cardslot').getBoundingClientRect().height),
+    says: f.title, send: { off: send.disabled || send.getAttribute('aria-disabled') === 'true', title: send.title }, keys: words(document.getElementById('keyline')),
+    you: you ? { says: you.querySelector('p').textContent, mark: you.querySelector('.sp-sendmark')?.getAttribute('aria-label') || '', at: box(you), whole: you.getBoundingClientRect().top >= talk.top && you.getBoundingClientRect().bottom <= talk.bottom, gap: Math.round(you.getBoundingClientRect().top - talk.top) } : null }; })()`);
+const STARTING = 'It is starting. Wait, then press Enter.';
+const startingWord = (w) => !!w && w.says === 'Starting' && w.tone === 'blue' && w.turns;
+// FIRST is his first message: the words the fixture "begun" has as the
+// session's first.
+const FIRST = 'Add a rain warning to the forecast card';
+if (!fx('begun', 'session').includes(`<div class="sp-you"><p>${FIRST}</p></div>`)) throw new Error('the begun fixture no longer starts with the words this check types');
 await fresh();
 from = s.posts.length;
-const panelCame = page.whenTrue("document.getElementById('session').getClientRects().length > 0");
 await page.key('s');
-await page.key('s', { unseen: true, at: after(await panelCame, 20) });
-await sleep(300);
-const early = posts(from).filter((p) => p.type === 'start-session');
-const said = await toasts();
-await untilStartStill();
-await page.key('s');
+await typeKeys(FIRST);
+await untilRowStill();
+const typedIn = await startShown();
+await page.key('Enter');
+const taken = await startShown();
+await until(() => starts(from).length > 0);
+await sleep(200);
+sent = posts(from);
+b0 = await box();
+let bubble = await js("[...document.querySelectorAll('#session .sp-scroll .sp-you.sp-pending')].map((y) => y.querySelector('p').textContent + ' / ' + y.querySelector('.sp-sendmark').getAttribute('aria-label'))");
+check('s, then his letters, then Enter, and no other key: one start-session with those words as its text and the row it showed; the box is empty with the cursor still in it, and his words stand in the transcript at once, marked Sending',
+  JSON.stringify(sent.map((p) => p.type)) === JSON.stringify(['read-session-options', 'start-session']) && targetAnd(sent[1], 'shown', 'text') && sent[1].text === FIRST && sent[1].shown === 'opus/high/auto/folder/on'
+  && b0.value === '' && b0.cursor && JSON.stringify(bubble) === JSON.stringify([`${FIRST} / Sending`]), { sent, b0, bubble });
+check('with his letters in the box the head names Claude Code alone, the thread header has its "Claude Code" button, and the key line names Enter; in Enter\'s own frame the head says "Claude Code Starting" (blue, the arc turning) and the header\'s control is the chip "Starting"',
+  typedIn.head === 'Claude Code' && JSON.stringify(typedIn.header) === JSON.stringify(['button: Claude Code s']) && /Send/.test(typedIn.keys)
+  && taken.head === 'Claude Code Starting' && startingWord(taken.word) && JSON.stringify(taken.header) === JSON.stringify(['chip: Starting s']) && startingWord(taken.headerWord), { typedIn, taken });
+check('in that frame "Follow this thread" is gone with its row, the box says "It is starting. Wait, then press Enter.", its Send takes no press and says why, and the key line names no Enter',
+  typedIn.card > 0 && taken.follow === 0 && taken.card === 0 && taken.says === STARTING && taken.send.off && /is starting/.test(taken.send.title) && !/Send|Queue/.test(taken.keys) && /New line/.test(taken.keys), { typedIn, taken });
+await page.shot('session-first-message-sent.png');
+// A second Enter while it starts: there is no session yet to take it.
+await typeKeys('and the wind');
+await page.key('Enter');
 await sleep(250);
-sent = posts(from).filter((p) => p.type === 'start-session');
-check('s s pressed fast starts nothing and says why; s on the Start once it held still starts one session, naming the row it showed',
-  !early.length && /still reading this thread|The panel just opened/.test(said) && sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/on', { early, said, sent });
+b0 = await box();
+const second = { sent: starts(from).length, said: await toastSaid(), box: b0.value };
+check('a second message while it starts is not sent: Enter says "Claude Code is starting. Wait for it, then press Enter again." and his words stay in the box',
+  second.sent === 1 && second.said === 'Claude Code is starting. Wait for it, then press Enter again.' && second.box === 'and the wind', second);
+await js(`(() => { const f = ${BOX}; f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+// slk draws the session that started ("begun": his words are its first
+// message, a moment after its start): his message stands where the
+// page's own bubble stood, and Working where Starting stood.
+const before1 = await startShown();
+await show('begun');
+const began = await startShown();
+bubble = await js("document.querySelectorAll('#session .sp-scroll .sp-you.sp-pending').length");
+const sameBox = (a, b) => a.every((n, i) => Math.abs(n - b[i]) <= 0.5);
+check('when slk draws the session that started, the page\'s own bubble of his first message is gone and slk\'s stands in its place: the same words in the same box, with nothing moved',
+  bubble === 0 && before1.you?.mark === 'Sending' && began.you?.mark === '' && before1.you.says === FIRST && began.you.says === FIRST && sameBox(before1.you.at, began.you.at), { bubble, before: before1.you, began: began.you });
+check('Working stands where Starting stood, in the panel\'s head and in the header\'s chip, and the box says its message waits for its turn',
+  began.head.startsWith('Claude Code Working') && !!before1.word && began.word?.left === before1.word.left && JSON.stringify(began.header) === JSON.stringify(['chip: Working s']) && began.says === 'It is working. Your message waits for its turn.', { before: before1, began });
 
-// slk draws the row again changed (another slk chose fable): s just
-// then starts nothing; s once the new row held still starts it.
+// Enter as the row comes: nothing starts, and his words stay.
+await fresh();
+from = s.posts.length;
+const rowCame = page.whenTrue(onScreen("document.querySelector('#session .sp-opt')"));
+await page.key('s');
+await page.type('hi', { unseen: true });
+await page.key('Enter', { unseen: true, at: after(await rowCame, 20) });
+await sleep(300);
+const early = starts(from);
+const said = await toasts();
+b0 = await box();
+await untilRowStill();
+await page.key('Enter');
+await sleep(250);
+sent = starts(from);
+check('Enter pressed as the row of options comes starts nothing, says why and keeps his words in the box; Enter once the row held still starts one session with them',
+  !early.length && /still reading this thread|The options just changed|The panel just changed/.test(said) && b0.value === 'hi' && sent.length === 1 && sent[0].text === 'hi' && sent[0].shown === 'opus/high/auto/folder/on', { early, said, b0, sent });
+
+// slk draws the row again changed (another slk chose fable): Enter just
+// then starts nothing; Enter once the new row held still starts it.
 await fresh();
 await page.key('s');
-await untilStartStill();
+await page.type('ship it');
+await untilRowStill();
 from = s.posts.length;
 const changed = fx('prestart', 'session').replace('data-choice="opus/high/auto/folder/on"', 'data-choice="fable/high/auto/folder/on"')
   .replace('aria-label="Model: Opus 5.6, High"', 'aria-label="Model: Fable, High"').replace('<b>Opus 5.6</b>', '<b>Fable</b>');
@@ -567,48 +698,176 @@ state.session = changed;
 s.push('session');
 const rowAt = await rowChanged;
 const rowRedrawn = rowAt != null;
-await page.key('s', { unseen: true, at: rowAt });
+await page.key('Enter', { unseen: true, at: rowAt });
 await sleep(200);
-const rowEarly = posts(from).filter((p) => p.type === 'start-session');
-await until(() => js("[...document.querySelectorAll('#session .sp-opt')].every((o) => slk.keyStill(o, performance.now()))"));
-await page.key('s');
+const rowEarly = starts(from);
+const rowSaid = await toastSaid();
+await untilRowStill();
+await page.key('Enter');
 await sleep(250);
-sent = posts(from).filter((p) => p.type === 'start-session');
-check('the row drawn again changed: s just then starts nothing and says so in the sentence slk refuses such a start with; s once it held still starts with the new row',
-  rowRedrawn && !rowEarly.length && (await toastSaid()) === START_CHANGED && sent.length === 1 && sent[0].shown === 'fable/high/auto/folder/on', { rowRedrawn, rowEarly, sent });
+sent = starts(from);
+check('the row drawn again changed: Enter just then starts nothing and says to look at the options; Enter once it held still starts with the new row',
+  rowRedrawn && !rowEarly.length && rowSaid === 'The options just changed. Look at them, then press Enter again.' && sent.length === 1 && sent[0].shown === 'fable/high/auto/folder/on' && sent[0].text === 'ship it', { rowRedrawn, rowEarly, rowSaid, sent });
 state.session = null;
 
+// An empty box starts nothing, from the box or from the panel's keys.
 await fresh();
 await page.key('s');
-await untilStartStill();
+await untilRowStill();
+from = s.posts.length;
+await page.key('Enter');
+await page.key('Escape');
+const out = await box();
+await page.key('Enter');
+await sleep(250);
+b0 = await box();
+check('Enter in the empty box starts nothing; Esc takes the cursor out to the panel\'s keys, where Enter puts it back in the box and starts nothing',
+  !starts(from).length && !out.cursor && b0.cursor && (await js('slk.session.active()')), { sent: posts(from), out, b0 });
+
+// The follow starts a session with no message of his, so it shows only
+// over an empty box: with any text in the box it is not shown and takes
+// no press, and nothing moves, its place kept. The key line names the
+// way to it while it shows: Shift+Tab from the box, Tab from the panel's
+// keys, and Enter once the keyboard is on it.
+const followIs = () => js(`(() => { ${WORDS} const b = ${followBtn}, f = ${BOX}; return { shown: !!b && b.getClientRects().length > 0 && getComputedStyle(b).visibility !== 'hidden', box: Math.round(f.getBoundingClientRect().top * 10) / 10,
+  title: b?.title || '', on: document.activeElement === b, keys: words(document.getElementById('keyline')) }; })()`);
+const followEmpty = await followIs();
+await page.key('x');
+const followOver = await followIs();
+from = s.posts.length;
+await js(`(${followBtn}.click(), true)`);
+await sleep(200);
+const followPressed = starts(from).length;
+await page.key('Backspace');
+const followBack = await followIs();
+check('"Follow this thread" shows over an empty box and says in its title that it starts Claude Code on this Slack thread with no message of his; with a letter in the box it is not shown, the box has not moved, and it takes no press; it shows again when the box is empty',
+  followEmpty.shown && followEmpty.title === 'Start Claude Code on this Slack thread, with no message of yours: it gets first_message of [claude_code]' && !followOver.shown && followOver.box === followEmpty.box && !followPressed && followBack.shown && followBack.box === followEmpty.box, { followEmpty, followOver, followPressed, followBack });
+await page.key('Escape');
+const fromKeys = await followIs();
+await page.key('Tab');
+const onIt = await followIs();
+check('the key line names the way to it while it shows: "Shift+Tab To Follow this thread" in the box (not with a letter in it), "Tab To Follow this thread" from the panel\'s keys, where Tab puts the keyboard on it and the line then says "↵ Follow this thread"',
+  /Shift\+Tab To Follow this thread/.test(followEmpty.keys) && !/Follow this thread/.test(followOver.keys) && /Tab To Follow this thread/.test(fromKeys.keys) && !/Shift\+Tab/.test(fromKeys.keys) && !fromKeys.on && onIt.on && /↵ Follow this thread/.test(onIt.keys), { followEmpty: followEmpty.keys, followOver: followOver.keys, fromKeys, onIt });
+await page.shot('session-follow-keyboard.png');
+// The follow: a start with no text, by its button alone. Its press shows
+// at once: the button gives way to the follow's own message as one on its
+// way (slk's words for it, with an ellipsis where the thread's link
+// comes), and the panel says Starting.
+await untilFollowStill();
+from = s.posts.length;
+await page.click('#session [data-action="start-session"][data-start="follow"]');
+const followed = await startShown();
+await sleep(250);
+sent = starts(from);
+check('a click on "Follow this thread", once it held still, starts one session with the row it showed and no text: a follow', sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/on', sent);
+check('the press shows at once: the button is gone, the follow\'s own message "/follow-slack-thread …" stands in the transcript marked Sending, and the head and the header\'s chip say Starting',
+  followed.follow === 0 && followed.card === 0 && followed.you?.says === '/follow-slack-thread …' && followed.you.mark === 'Sending' && followed.head === 'Claude Code Starting' && startingWord(followed.word) && JSON.stringify(followed.header) === JSON.stringify(['chip: Starting s']), followed);
+// The button the click was on is gone by then: that is no click outside
+// the panel, and his keys stay in it (i is the panel's box, not Slack's).
+check('after the press his keys are still in the panel: the key line is the panel\'s, not the thread\'s', await js('slk.session.active()'), await js("document.getElementById('keyline').textContent.replace(/\\s+/g, ' ').trim()"));
+await page.shot('session-follow-pressed.png');
+// slk refuses the follow: its message goes, and the button comes back.
+await fresh();
+await page.key('s');
+await untilFollowStill();
+await untilRowStill();
+state.refuseStart = 'That thread is not pinned, so nothing was started.';
+await page.click('#session [data-action="start-session"][data-start="follow"]');
+await until(() => js("[...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('not pinned'))"));
+state.refuseStart = '';
+await sleep(200);
+const unfollowed = await startShown();
+check('a follow slk refuses says why in a toast; its message is gone from the transcript, the head names Claude Code alone again, and "Follow this thread" is back',
+  unfollowed.you === null && unfollowed.head === 'Claude Code' && unfollowed.follow === 1 && JSON.stringify(unfollowed.header) === JSON.stringify(['button: Claude Code s']), unfollowed);
+await fresh();
+from = s.posts.length;
+const followCame = page.whenTrue(onScreen(followBtn));
+await page.key('s');
+const followAt = await followCame;
+page.refusedPress('a click as the follow\'s button comes', { at: after(followAt, 20) });
+await page.click('#session [data-action="start-session"][data-start="follow"]');
+await sleep(250);
+check('a click on it as it comes starts nothing', !starts(from).length, posts(from));
+// It has no letter: Shift+Tab from the box reaches it, and Enter presses it.
+await untilFollowStill();
+await untilRowStill();
+await page.asReader(`(slk.cursor(${BOX}), true)`);
+await page.key('Tab', { shift: true });
+const onFollow = await js(`document.activeElement === ${followBtn}`);
 from = s.posts.length;
 await page.key('Enter');
 await sleep(250);
-check('Enter in the panel before a session starts nothing', !posts(from).some((p) => p.type === 'start-session'), posts(from));
-await page.click('#session [data-action="start-session"]');
-await sleep(250);
-sent = posts(from).filter((p) => p.type === 'start-session');
-check('a click on Start, once it held still, starts one session', sent.length === 1 && targetAnd(sent[0], 'shown'), sent);
-
+sent = starts(from);
+check('Shift+Tab from the box puts the cursor on "Follow this thread", and Enter there starts the follow', onFollow && sent.length === 1 && targetAnd(sent[0], 'shown'), { onFollow, sent });
+// He backs out with Esc from the button: the keys go to the thread, and
+// the cursor leaves the button with them, so Enter there starts nothing.
 await fresh();
 await page.key('s');
-await untilStartStill();
-// The pointer on Start: the button looks as it does at rest, as the
-// page's other main buttons do. It was dimmed to 92%, which the contrast
-// measure read as 4.19:1 in the dark theme. The toast of the step
-// before goes first, and the pointer goes to Start only then, from the
-// window's corner; the row is asked after the picture, of what it
-// shows. Some runs' pictures showed the thread's message at half the
-// pointer's place as the one under it, with its buttons. What made the
-// checks' Chrome do so is not known: three replays of these steps, with
-// a toast going under a resting pointer too, did not bring it back.
-await toastGone();
-const onStart = await js(`(() => { const r = ${startBtn}.getBoundingClientRect(); return [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; })()`);
-await page.mouse(2, 2);
-await page.mouse(onStart[0], onStart[1]);
-await page.shot('session-prestart-start-hover.png');
-const hovered = await js(`(() => { const b = ${startBtn}; return { hover: b.matches(':hover'), opacity: getComputedStyle(b).opacity, message: !!document.querySelector('.msg:hover'), bars: [...document.querySelectorAll('.msg > .acts')].filter((a) => a.getClientRects().length).length }; })()`);
-check('with the pointer on Start the button is not dimmed, and no message of the thread is under the pointer or shows its buttons', hovered.hover && hovered.opacity === '1' && !hovered.message && hovered.bars === 0, hovered);
+await untilFollowStill();
+await untilRowStill();
+await page.key('Tab', { shift: true });
+const wasOn = await js(`document.activeElement === ${followBtn}`);
+await page.key('Escape');
+const backedOut = await js(`({ on: document.activeElement === ${followBtn}, keys: slk.session.active() })`);
+from = s.posts.length;
+await page.key('Enter');
+await sleep(250);
+check('Esc with the cursor on "Follow this thread" gives the keys to the thread and takes the cursor off the button: Enter then starts nothing', wasOn && !backedOut.on && !backedOut.keys && !starts(from).length, { wasOn, backedOut, sent: posts(from) });
+
+// Where no follow can start (no first_message in [claude_code], or a
+// thread with no Slack thread) nothing in the panel starts a session
+// with nothing typed.
+state.then = 'prestart-plain';
+await fresh();
+await page.key('s');
+await until(() => js(rowDrawn));
+state.then = 'prestart';
+const plain = await js(`(() => { const p = document.getElementById('session'); return { starts: [...p.querySelectorAll('[data-action="start-session"]')].filter((b) => b.getClientRects().length && !b.closest('.sp-boxrow')).length, card: p.querySelector('.sp-cardslot').getBoundingClientRect().height }; })()`);
+from = s.posts.length;
+await begin('Fix the bell');
+sent = starts(from);
+check('where no follow can start: no button starts a session and the card takes no room; his first message starts one, with his words as its text',
+  plain.starts === 0 && plain.card === 0 && sent.length === 1 && targetAnd(sent[0], 'shown', 'text') && sent[0].text === 'Fix the bell', { plain, sent });
+await page.shot('session-prestart-plain-1440.png');
+
+// slk refuses the start: the reason shows, his words come back into the
+// box, and his bubble says it was not sent.
+await fresh();
+await page.key('s');
+state.refuseStart = 'That thread is not pinned, so nothing was started.';
+from = s.posts.length;
+await begin('Add a rain warning');
+await until(() => js("[...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('not pinned'))"));
+state.refuseStart = '';
+b0 = await box();
+bubble = await js("[...document.querySelectorAll('#session .sp-scroll .sp-you')].map((y) => y.querySelector('p').textContent + ' / ' + (y.querySelector('.sp-sendmark')?.getAttribute('aria-label') || ''))");
+check('a start slk refuses says why in a toast, gives his words back to the box, and marks his bubble Not sent',
+  starts(from).length === 1 && b0.value === 'Add a rain warning' && bubble.length === 1 && bubble[0].startsWith('Add a rain warning / Not sent. That thread is not pinned'), { b0, bubble, toasts: await toasts() });
+const refusedStart = await startShown();
+await page.shot('session-start-refused.png');
+await js(`(() => { const f = ${BOX}; f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+const emptied = await startShown();
+check('as his words come back the head names Claude Code alone again, the header has its "Claude Code" button, the box asks for his message and its Send takes a press; "Follow this thread" has its place back, not shown over his words and shown once the box is empty',
+  refusedStart.head === 'Claude Code' && JSON.stringify(refusedStart.header) === JSON.stringify(['button: Claude Code s']) && refusedStart.says === 'Tell it what to do on this computer' && !refusedStart.send.off
+  && refusedStart.card > 0 && refusedStart.follow === 0 && emptied.follow === 1 && emptied.card === refusedStart.card, { refusedStart, emptied });
+
+// Hiding the panel starts nothing and keeps his words: s is a letter in
+// the box, so Esc first.
+await fresh();
+await page.key('s');
+await typeKeys('draft');
+await untilRowStill();
+from = s.posts.length;
+await page.key('Escape');
+await page.key('s');
+await sleep(250);
+const hid = { shows: await panelShows(), sent: posts(from) };
+await page.key('s');
+await until(() => panelShows());
+b0 = await box();
+check('with words in the box, Esc then s hides the panel and starts nothing; s shows it again with his words and the cursor in the box',
+  !hid.shows && !hid.sent.length && b0.value === 'draft' && b0.cursor, { hid, b0 });
+await page.key('Escape');
 from = s.posts.length;
 await page.key('W');
 await page.shot('session-prestart-where-menu.png');
@@ -618,21 +877,108 @@ const whereChosen = menuChooses();
 await page.key('Enter');
 const chosenAt = await whereChosen;
 await page.key('Enter', { unseen: true, at: after(chosenAt, 20) });
-await page.key('s', { unseen: true, at: after(chosenAt, 40) });
 await sleep(300);
 sent = posts(from);
-check('before a start, W chooses where it runs; a second Enter or an s typed right after the choice starts nothing',
-  sent.length === 1 && sent[0].type === 'set-session-option' && sent[0].option === 'where' && sent[0].value === 'worktree', sent);
+b0 = await box();
+check('before a session, W chooses where it runs; a second Enter typed right after the choice starts nothing and does not send his words',
+  sent.length === 1 && sent[0].type === 'set-session-option' && sent[0].option === 'where' && sent[0].value === 'worktree' && b0.value === 'draft', { sent, b0 });
 await page.click('#session .sp-head [data-action="panel"]');
 await sleep(250);
-check('hiding the panel before a start starts nothing', !(await panelShows()) && !posts(from).some((p) => p.type === 'start-session'), posts(from));
+check('hiding the panel before a session starts nothing', !(await panelShows()) && !starts(from).length, posts(from));
 
+// slk refuses to read the options: nothing reads them again by itself, so
+// Enter asks again and says what happened, where it said "slk is still
+// reading this thread's options" for good.
 state.refuseRead = 'Set [claude_code] in config.toml to follow threads.';
 await fresh();
 await page.key('s');
 const refusedRead = await until(() => js("[...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('Set [claude_code] in config.toml'))"));
-state.refuseRead = '';
-check('slk refusing to read the options says its reason in a toast, and nothing starts', refusedRead && !posts(from).some((p) => p.type === 'start-session'), await toasts());
+state.refuseRead = ''; // slk would read them now, were it asked
+from = s.posts.length;
+await page.type('hello');
+await sleep(250);
+const askedAlone = posts(from).filter((p) => p.type === 'read-session-options').length;
+await page.key('Enter');
+await sleep(100);
+b0 = await box();
+const unread = { askedAlone, starts: starts(from).length, reads: posts(from).filter((p) => p.type === 'read-session-options').length, said: await toastSaid() };
+check('slk refusing to read the options says its reason in a toast; Enter then starts nothing and keeps his words, asks slk for the options again, and says that slk could not read them and is asking again',
+  refusedRead && !unread.askedAlone && !unread.starts && b0.value === 'hello' && unread.reads === 1 && unread.said.includes("slk could not read this thread's options: Set [claude_code] in config.toml to follow threads. It is asking again. Look, then press Enter again.") && !/still reading/.test(unread.said), { unread, b0 });
+// slk reads them this time: Enter, once the row held still, starts the
+// session.
+await until(() => js(rowDrawn));
+await untilRowStill();
+await page.key('Enter');
+await sleep(250);
+sent = starts(from);
+check('once slk reads the options, Enter starts the session with his words and the row it shows', sent.length === 1 && sent[0].text === 'hello' && sent[0].shown === 'opus/high/auto/folder/on', { sent, reads: posts(from).filter((p) => p.type === 'read-session-options').length });
+
+// ---------- Enter presses the card's button the cursor is on ----------
+// As a button anywhere: Shift+Tab from the box reaches Allow and Continue
+// as it reaches the follow, and Enter presses the one the cursor is on.
+// The press is the browser's click on the button, so the button's own
+// rule holds: one that just came takes no press inside the still time.
+// Each still-time row is his own s, Shift+Tab and Enter, typed as fast as
+// the panel shows: the card comes when slk has read the thread's options.
+const cursorOn = () => js(`(() => { const a = document.activeElement; return a && a.closest('#session .sp-cardslot') ? [a.dataset.action, a.dataset.allow || '', a.dataset.request || ''].join(' ').trim() : ''; })()`);
+const askOf = (st) => fx(st, 'session').match(/class="sp-ask" data-request="([^"]*)"/)[1];
+const allowBtn = "document.querySelector('#session .sp-cardslot [data-action=\"answer-session\"][data-allow=\"true\"]')";
+const contCard = "document.querySelector('#session .sp-cardslot [data-action=\"continue-session\"]')";
+// asItComes shows the panel on the state name with his s, and sends
+// Shift+Tab and Enter 10 and 20 ms after the card's button el comes.
+const asItComes = async (name, el) => {
+  state.then = name;
+  await fresh();
+  const came = page.whenTrue(onScreen(el));
+  await page.key('s');
+  const at = await came;
+  state.then = 'prestart';
+  await page.key('Tab', { shift: true, unseen: true, at: after(at, 10) });
+  const on = await cursorOn();
+  await page.key('Enter', { unseen: true, at: after(at, 20) });
+  await sleep(300);
+  return { came: at != null, on };
+};
+from = s.posts.length;
+const earlyAllow = await asItComes('asks', allowBtn);
+earlyAllow.sent = posts(from).filter((p) => p.type === 'answer-session');
+earlyAllow.said = await toastSaid();
+check('Enter on the Allow of a question that just came, the cursor on it, allows nothing and says the question just changed',
+  earlyAllow.came && earlyAllow.on === `answer-session true ${askOf('asks')}` && !earlyAllow.sent.length && earlyAllow.said === 'The question just changed. Read it, then answer again.', earlyAllow);
+// The card held still: Enter on Allow allows it.
+await until(() => js(`slk.keyStill(${allowBtn}, performance.now())`));
+await page.asReader(`(slk.cursor(${BOX}), true)`);
+await page.key('Tab', { shift: true });
+const onAllow = await cursorOn();
+from = s.posts.length;
+await page.key('Enter');
+await sleep(250);
+sent = posts(from);
+check('with a question open, Shift+Tab from the box puts the cursor on Allow, and Enter there allows that question: one answer-session, naming its request',
+  onAllow === `answer-session true ${askOf('asks')}` && sent.length === 1 && sent[0].type === 'answer-session' && sent[0].allow === true && sent[0].request === askOf('asks'), { onAllow, sent });
+// Continue, on the card of a session that stopped.
+from = s.posts.length;
+const earlyCont = await asItComes('ended', contCard);
+earlyCont.sent = posts(from).filter((p) => p.type === 'continue-session');
+earlyCont.said = await toastSaid();
+check('Enter on the Continue of a stopped session\'s card that just came continues nothing, and says to look first',
+  earlyCont.came && earlyCont.on === 'continue-session' && !earlyCont.sent.length && earlyCont.said === 'The session just stopped. Look, then click again.', earlyCont);
+await untilRowStill();
+await until(() => js(`slk.keyStill(${contCard}, performance.now())`));
+await page.asReader(`(slk.cursor(${BOX}), true)`);
+await page.key('Tab', { shift: true });
+const onContinue = await cursorOn();
+from = s.posts.length;
+await page.key('Enter');
+await sleep(250);
+sent = posts(from);
+check('beside a stopped session, Shift+Tab from the box puts the cursor on Continue, and Enter there continues it: one continue-session with the options its row showed',
+  onContinue === 'continue-session' && sent.length === 1 && sent[0].type === 'continue-session' && sent[0].shown === 'opus/high/auto/folder/on', { onContinue, sent });
+// The cursor is on Continue still: the next state slk draws takes that
+// button from under it. The page says nothing of it and holds no key.
+await show('following');
+const afterContinue = await js("document.body.innerText.match(/Keys held|slk moved|on its own|Go on/g) || []");
+check('after Enter on Continue, slk\'s draw of the session takes the button from under the cursor, and the page says nothing of slk moving', !afterContinue.length, afterContinue);
 
 // ---------- Bypass permissions ----------
 // The mode's menu offers it last while no session runs, in words, with
@@ -648,14 +994,15 @@ check('slk refusing to read the options says its reason in a toast, and nothing 
 // The bypass-* parts are the steps an App played (internal/ui's
 // playBypassSteps).
 const WARNS = 'Claude Code acts without asking.';
-const CONTINUES = 'Continue resumes it in Bypass permissions: Claude Code acts without asking.';
+const CONTINUES = 'Continued, it runs in Bypass permissions: Claude Code acts without asking.';
 // warning is the panel's warning as the reader sees it, null with none:
 // its words, its shape, its colour (the panel's amber), that it is the
 // only one and inside the panel, and where it is: in the card with Start
 // (card; beside: left of the button or on the line above it), in a
 // stopped session's card (line; above: over the buttons, its words at
 // the left edge of the card's first line's words and its triangle under
-// that line's shape, each sentence on one line), or in the box's foot row
+// that line's shape, each sentence on one line and none past the line's
+// right edge, where the card would cut it), or in the box's foot row
 // (row; left: left of the row's controls, or on a line over them). seen says it is on screen, in the
 // window with nothing over it; press says the same of the card's Start
 // or Continue, null with none. triangles counts the warning triangles in
@@ -673,7 +1020,7 @@ const warning = () => js(`(() => { const all = [...document.querySelectorAll('#s
     where: w.classList.contains('sp-warnline') ? 'line' : w.closest('.sp-cardslot') ? 'card' : w.closest('.sp-says') ? 'row' : '',
     beside: !!btn && !!first && w.nextElementSibling === btn.parentElement && (r.right <= first.left + 0.5 || r.bottom <= first.top + 0.5),
     above: btns.length > 0 && btns.every((b) => r.bottom <= b.top + 0.5) && Math.abs(L(w.querySelector(':scope > span')) - L(why?.querySelector('span'))) < 1 && Math.abs(L(w.querySelector('svg')) - L(why?.querySelector('svg'))) < 1,
-    whole: sentences.length > 0 && sentences.every((x) => x.getClientRects().length === 1), sentences: sentences.map((x) => x.textContent),
+    whole: sentences.length > 0 && sentences.every((x) => x.getClientRects().length === 1 && x.getBoundingClientRect().right <= r.right + 0.5), sentences: sentences.map((x) => x.textContent),
     left: r.right <= ctls.left + 0.5 || r.bottom <= ctls.top + 0.5,
     inside: r.left >= p.left && r.right <= p.right + 0.5, lines: Math.round(r.height / 18), seen: on(w), press: btn ? on(btn) : null,
     triangles: [...document.querySelectorAll('#session .sp-warn svg, #session .sp-mark svg')].filter((t) => t.getClientRects().length).length }; })()`);
@@ -686,12 +1033,14 @@ const mark = () => js(`(() => { const m = [...document.querySelectorAll('#sessio
   return { amber: getComputedStyle(m).color === amber, shape: (m.querySelector('svg')?.getBoundingClientRect().width || 0) > 0, before: m.getBoundingClientRect().right <= m.parentElement.querySelector('b').getBoundingClientRect().left + 0.5 }; })()`);
 const marked = (k) => !!k && k.amber && k.shape && k.before;
 // before shows the panel of the thread before a session, drawn as part
-// name once slk has read its options.
+// name once slk has read its options, with the keys in the panel (s puts
+// the cursor in the box; Esc takes it out).
 const before = async (name) => {
   state.then = name;
   await fresh();
   await page.key('s');
-  await until(() => js(`!!${startBtn}`));
+  await until(() => js(rowDrawn));
+  await outOfBox();
   state.then = 'prestart';
 };
 const contBtn = "document.querySelector('#session [data-action=\"continue-session\"]')";
@@ -710,30 +1059,34 @@ const oneEdge = (e) => e.lines.every(([, x]) => Math.abs(x - e.text) <= 1) && Ma
 const inView = () => js(`(() => { const kl = document.getElementById('keyline').getBoundingClientRect().top; const ok = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= kl + 0.5; };
   const q = (sel) => document.querySelector('#session ' + sel);
   return { box: ok(document.getElementById('session-box')), row: [...document.querySelectorAll('#session .sp-says > *, #session .sp-does, #session .sp-opt')].filter((e) => e.getClientRects().length).every(ok), foot: ok(q('.sp-foot')),
-    press: ok(q('.sp-cardslot .sp-acts')), warn: ok(q('.sp-warn')), says: ok(q('.sp-cardslot .sp-why')), ask: ok(q('.sp-ask')),
+    press: ok(q('.sp-cardslot :is(.sp-acts, .sp-actions)')), warn: ok(q('.sp-warn')), says: ok(q('.sp-cardslot .sp-why')), ask: ok(q('.sp-ask')),
     talk: (() => { const t = q('.sp-scroll'); return getComputedStyle(t).visibility === 'hidden' ? 'not shown' : Math.round(t.clientHeight); })(),
-    // A card in a window too short for it (null: the card is whole) is
-    // one row: its first line's words (why) left of its buttons and level
-    // with them (beside), cut with an ellipsis where they do not fit
-    // (cut), claude's stderr not shown; and it is as far from the card's
-    // top edge as from its bottom one (pad: [above, below], px).
-    short: (() => { const c = q('.sp-stopped.sp-short') || q('.sp-stopped.sp-prestart'); if (!c) return null; const cr = c.getBoundingClientRect(), s = getComputedStyle(c);
+    // A card in a window too short for it (null: the card is whole): its
+    // first line's words (why) start at the card's left (left), stand
+    // left of its buttons and level with them (beside) or on a line of
+    // their own over them (over), and are cut with an ellipsis where the
+    // card is narrower than they are (cut); whether claude's stderr shows
+    // (stderr); and the card's parts are as far from its top edge as from
+    // its bottom one (pad: [above, below], px).
+    short: (() => { const c = q('.sp-stopped.sp-short'); if (!c) return null; const cr = c.getBoundingClientRect(), s = getComputedStyle(c);
       const shown = [...c.querySelectorAll('.sp-why, .sp-cnote, .sp-warn, .sp-btn')].filter((x) => x.getClientRects().length).map((x) => x.getBoundingClientRect());
       const why = c.querySelector('.sp-why'), words = why.querySelector('span'), wr = why.getBoundingClientRect(), b = c.querySelector('.sp-btn').getBoundingClientRect(), mid = (r) => (r.top + r.bottom) / 2;
-      return { why: words.textContent, beside: wr.right <= b.left + 0.5 && Math.abs(mid(wr) - mid(b)) <= 2 && Math.abs(wr.left - cr.left - parseFloat(s.borderLeftWidth) - parseFloat(s.paddingLeft)) < 1, cut: words.scrollWidth > words.clientWidth,
+      return { why: words.textContent, left: Math.abs(wr.left - cr.left - parseFloat(s.borderLeftWidth) - parseFloat(s.paddingLeft)) < 1, beside: wr.right <= b.left + 0.5 && Math.abs(mid(wr) - mid(b)) <= 2, over: wr.bottom <= b.top + 0.5, cut: words.scrollWidth > words.clientWidth,
         stderr: !!c.querySelector('.sp-stderr')?.getClientRects().length, pad: [Math.round(Math.min(...shown.map((r) => r.top)) - cr.top), Math.round(cr.bottom - Math.max(...shown.map((r) => r.bottom)))] }; })() }; })()`);
-// A stopped session's short card stands for its box too (box false): the
-// box would say "The session stopped" under a card that says why.
-const allInView = (v, box = true) => v.box === box && v.row && v.foot && v.press !== false && v.warn !== false && v.ask !== false && v.says !== false;
+// The box stays under a stopped session's short card: his message
+// continues the session, or starts a new one.
+const allInView = (v) => v.box === true && v.row && v.foot && v.press !== false && v.warn !== false && v.ask !== false && v.says !== false;
 // cardOrder is the parts of a stopped session's card as the reader meets
 // them, down and then across.
 const cardOrder = () => js(`(() => { const c = document.querySelector('#session .sp-stopped'), mid = (r) => (r.top + r.bottom) / 2;
   const parts = [['warning', c.querySelector('.sp-warn')], ['why', c.querySelector('.sp-why')], ['buttons', c.querySelector('.sp-acts')]].filter(([, e]) => e?.getClientRects().length).map(([n, e]) => [n, e.getBoundingClientRect()]);
   return parts.sort(([, a], [, b]) => (Math.abs(mid(a) - mid(b)) < 8 ? a.left - b.left : a.top - b.top)).map(([n]) => n).join(', '); })()`);
 const storedOrder = {};
-// oneRow says a short card keeps its first line beside its buttons, with
-// these words, and even padding above and below.
-const oneRow = (v, why) => !!v.short && v.short.why === why && v.short.beside && !v.short.stderr && Math.abs(v.short.pad[0] - v.short.pad[1]) <= 1;
+// shortCard says a short card shows its first line whole, with these
+// words, from the card's left: beside its buttons, or on a line of its
+// own over them where the two do not fit one line; and has even padding
+// above and below.
+const shortCard = (v, why) => !!v.short && v.short.why === why && v.short.left && !v.short.cut && (v.short.beside || v.short.over) && Math.abs(v.short.pad[0] - v.short.pad[1]) <= 1;
 
 for (const st of ['following', 'options', 'asks', 'stopped']) {
   await show(st);
@@ -771,14 +1124,12 @@ await before('bypass-picked');
 r = await row();
 warn = await warning();
 let mk = await mark();
-check('Bypass permissions chosen before Start: the row says so with the amber triangle before the value, and its warning shows in the card beside Start, amber with the warning triangle and the words',
-  r.includes('Bypass permissions') && marked(mk) && warned(warn, 'card'), { r, mk, warn });
-await untilStartStill();
+check('Bypass permissions chosen before a session: the row says so with the amber triangle before the value, and its warning shows in the box\'s own row, where he acts, amber with the warning triangle and the words',
+  r.includes('Bypass permissions') && marked(mk) && warned(warn, 'row'), { r, mk, warn });
 from = s.posts.length;
-await page.key('s');
-await sleep(250);
-sent = posts(from).filter((p) => p.type === 'start-session');
-check('s then starts one session, and the row it names holds bypassPermissions', sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'fable/high/bypassPermissions/folder/on/fast', sent);
+await begin();
+sent = starts(from);
+check('his first message then starts one session, and the row it names holds bypassPermissions', sent.length === 1 && targetAnd(sent[0], 'shown', 'text') && sent[0].shown === 'fable/high/bypassPermissions/folder/on/fast', sent);
 
 await show('bypass-running');
 await intoPanel();
@@ -801,7 +1152,7 @@ r = await row();
 warn = await warning();
 const offers = await js(`!!${contBtn}`);
 mk = await mark();
-check('a stored session that ran with it: Continue is offered; the row shows Next session and the mode a new session starts with (Mode Auto, no triangle), Chrome On as it ran; the card says on a line of its own above the buttons, at the card\'s text edge, that Continue resumes it in Bypass permissions',
+check('a stored session that ran with it: Continue is offered; the row shows Next session and the mode a new session starts with (Mode Auto, no triangle), Chrome On as it ran; the card says on a line of its own above the buttons, at the card\'s text edge, that continued it runs in Bypass permissions',
   offers && r[0] === 'Next session' && r.includes('Auto') && r.includes('Chrome On') && mk === null && warned(warn, 'line', CONTINUES), { offers, r, mk, warn });
 await until(() => js(`(() => { const b = ${contBtn}; return !!b && slk.keyStill(b, performance.now()); })()`));
 from = s.posts.length;
@@ -809,11 +1160,20 @@ await page.key('c');
 await sleep(250);
 sent = posts(from).filter((p) => p.type === 'continue-session');
 check('c continues it, naming what the card said Continue resumes with: the row\'s options, in bypassPermissions', sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'fable/high/bypassPermissions/folder/on/fast', sent);
+// His message continues it, as the card's line says: in the mode it ran
+// in. "Start a new session" starts one with the same words, in the
+// thread's own mode.
 from = s.posts.length;
-await page.key('s');
-await sleep(250);
-sent = posts(from).filter((p) => p.type === 'start-session');
-check('s on that card starts a new session with the row it shows, in the thread\'s own mode: no step in between, no bypassPermissions', sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'fable/high/auto/folder/on/fast', sent);
+await begin('Try the other way');
+sent = posts(from);
+check('his message to that session continues it, naming what the card said it resumes with: send-to-session with his words, in bypassPermissions',
+  sent.length === 1 && sent[0].type === 'send-to-session' && targetAnd(sent[0], 'shown', 'text') && sent[0].text === 'Try the other way' && sent[0].shown === 'fable/high/bypassPermissions/folder/on/fast', sent);
+from = s.posts.length;
+await beginNew('Start over');
+sent = posts(from);
+check('"Start a new session" on that card starts one with the box\'s words and the row it shows, in the thread\'s own mode: no bypassPermissions',
+  sent.length === 1 && sent[0].type === 'start-session' && targetAnd(sent[0], 'shown', 'text') && sent[0].text === 'Start over' && sent[0].shown === 'fable/high/auto/folder/on/fast', sent);
+check('after that press, which empties the card, his keys are still in the panel', await js('slk.session.active()'), await js("document.getElementById('keyline').textContent.replace(/\\s+/g, ' ').trim()"));
 
 // No row asks for a choice that sends nothing. On the stopped card's
 // row Bypass permissions is not the chosen mode, so choosing it is sent
@@ -848,7 +1208,7 @@ await afterMenu();
 await sleep(250);
 sent = posts(from);
 check('a thread whose config names Bypass permissions as the default: the row says it with its warning, the Mode menu marks no mode as chosen, and Bypass permissions chosen there is sent',
-  r.includes('Bypass permissions') && warned(warn, 'card') && JSON.stringify(m.items) === JSON.stringify(['default<', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']) && atBypass === 'bypassPermissions'
+  r.includes('Bypass permissions') && warned(warn, 'row') && JSON.stringify(m.items) === JSON.stringify(['default<', 'acceptEdits', 'plan', 'auto', 'bypassPermissions']) && atBypass === 'bypassPermissions'
   && sent.length === 1 && sent[0].type === 'set-session-option' && sent[0].option === 'mode' && sent[0].value === 'bypassPermissions', { r, warn, m, atBypass, sent });
 
 // The same thread once that session's record is gone: slk reads the
@@ -856,11 +1216,9 @@ check('a thread whose config names Bypass permissions as the default: the row sa
 await before('bypass-next');
 r = await row();
 warn = await warning();
-await untilStartStill();
 from = s.posts.length;
-await page.key('s');
-await sleep(250);
-sent = posts(from).filter((p) => p.type === 'start-session');
+await begin();
+sent = starts(from);
 check('the thread\'s next panel after a session that ran with it starts on Auto, with no warning, and its start names no bypassPermissions',
   r.includes('Auto') && warn === null && sent.length === 1 && sent[0].shown === 'fable/high/auto/folder/on/fast' && !JSON.stringify(sent).includes('bypass'), { r, warn, sent });
 
@@ -905,7 +1263,7 @@ for (const w of [760, 1200, 1440, 1600]) {
   await before('bypass-picked');
   warn = await warning();
   e = await edges();
-  check(`${w}: chosen before Start, the warning is inside the panel, beside Start, and the one left edge holds`, warned(warn, 'card') && marked(await mark()) && oneEdge(e), { warn, e });
+  check(`${w}: chosen before a session, the warning is inside the panel, at the left of the box's foot row, and the one left edge holds`, warned(warn, 'row') && marked(await mark()) && oneEdge(e), { warn, e });
   await page.shot(`session-bypass-picked-${w}.png`);
   await page.key('m');
   await until(async () => (await menu()).open);
@@ -916,8 +1274,8 @@ for (const w of [760, 1200, 1440, 1600]) {
   warn = await warning();
   e = await edges();
   const noted = await js("document.querySelector('#session .sp-says .sp-onote')?.textContent || ''");
-  check(`${w}: the row's line "Fast mode is off" with Bypass permissions chosen: the line over "Next session" at the one left edge, the warning beside Start`,
-    noted === 'Fast mode is off: Opus 5.6 has none.' && JSON.stringify(e.lines.map(([what]) => what)) === JSON.stringify(['sp-onote', 'sp-next']) && oneEdge(e) && warned(warn, 'card'), { noted, e, warn });
+  check(`${w}: the row's line "Fast mode is off" with Bypass permissions chosen: the line over the warning, both at the one left edge`,
+    noted === 'Fast mode is off: Opus 5.6 has none.' && JSON.stringify(e.lines.map(([what]) => what)) === JSON.stringify(['sp-onote', 'sp-warn']) && oneEdge(e) && warned(warn, 'row'), { noted, e, warn });
   await page.shot(`session-fast-off-bypass-${w}.png`);
   await page.key('m');
   await until(async () => (await menu()).open);
@@ -961,27 +1319,28 @@ for (const st of ['asks', 'working', 'following', 'reconnecting']) {
 }
 // A short window under 1100 px: the panel is under the thread. The box,
 // the whole row, the foot, and the card's buttons with its warning stay
-// on screen above the key line: the card becomes one row, its first
-// line (why it stopped, or "No session yet.") at the left of its
-// buttons, without claude's stderr, then the panel takes the height it
-// needs from the thread. An ask's card stays whole.
+// on screen above the key line: a stopped session's card becomes one
+// row, its first line (why it stopped) at the left of its buttons,
+// without claude's stderr, then the panel takes the height it needs from
+// the thread. An ask's card stays whole.
 for (const [w, h] of [[960, 520], [760, 600]]) {
   await page.size(w, h);
   await before('bypass-picked');
   warn = await warning();
   let v = await inView();
-  check(`${w}x${h}: chosen before Start, the box, the row, the foot, Start and the warning beside it are all on screen, with "No session yet." at the left of their row and the same space above the row as under it`, warned(warn, 'card') && allInView(v) && oneRow(v, 'No session yet.'), { warn, v });
+  check(`${w}x${h}: chosen before a session, the box, the row with the warning at its left, the foot and "Follow this thread" over the box are all on screen`, warned(warn, 'row') && allInView(v) && v.press === true, { warn, v });
   await page.shot(`session-bypass-picked-${w}x${h}.png`);
   await before('fast-went-off-bypass');
   warn = await warning();
   v = await inView();
-  check(`${w}x${h}: with the row's line "Fast mode is off" too, all of it is on screen`, warned(warn, 'card') && allInView(v) && oneRow(v, 'No session yet.'), { warn, v });
+  check(`${w}x${h}: with the row's line "Fast mode is off" too, all of it is on screen`, warned(warn, 'row') && allInView(v) && v.press === true, { warn, v });
   await page.shot(`session-fast-off-bypass-${w}x${h}.png`);
   await show('bypass-stored');
   warn = await warning();
   v = await inView();
   storedOrder[`${w}x${h}`] = await cardOrder();
-  check(`${w}x${h}: a stored session that ran with it, the row, the foot, both buttons and the warning's line over them are all on screen, with "Stopped by you." at the left of the buttons' row, and no box under the card to say "The session stopped" again`, warned(warn, 'line', CONTINUES) && allInView(v, false) && oneRow(v, 'Stopped by you.'), { warn, v });
+  check(`${w}x${h}: a stored session that ran with it, the box, the row, the foot, the card's buttons and the warning's line over them are all on screen, with "Stopped by you." whole: at the left of the buttons' row where it fits there (960), on a line of its own over them where it does not (760), and without claude's lines`,
+    warned(warn, 'line', CONTINUES) && allInView(v) && shortCard(v, 'Stopped by you.') && !v.short.stderr && v.short.beside === (w === 960), { warn, v });
   await page.shot(`session-bypass-stored-${w}x${h}.png`);
   await show('bypass-running');
   warn = await warning();
@@ -990,22 +1349,118 @@ for (const [w, h] of [[960, 520], [760, 600]]) {
   await page.shot(`session-bypass-running-${w}x${h}.png`);
   await show('crashed');
   v = await inView();
-  check(`${w}x${h}: a session that crashed (its card has claude's stderr), the row, the foot and Start a new session are all on screen, with "Claude Code exited with code 3." at the left of the button's row, and no box under the card to say "The session stopped" again`, allInView(v, false) && v.press === true && oneRow(v, 'Claude Code exited with code 3.'), v);
+  check(`${w}x${h}: a session that crashed, the box, the row, the foot and "Follow this thread" are all on screen, and so are claude's lines, which say why: "Claude Code exited with code 3." whole, claude's lines under it, then the button`, allInView(v) && v.press === true && shortCard(v, 'Claude Code exited with code 3.') && v.short.stderr && v.short.over, v);
   await page.shot(`session-crashed-${w}x${h}.png`);
   await show('asks');
   v = await inView();
   check(`${w}x${h}: a session that asks, the whole ask, the box, the row and the foot are all on screen`, allInView(v) && v.ask === true, v);
   await page.shot(`session-asks-${w}x${h}.png`);
 }
+// 760 wide, before a session: the header's button reads "Claude Code"
+// whole, the thread's channel giving way first (the open row in the
+// sidebar names it). After his Enter in a window 700 high, his message is
+// whole in the transcript, with room over it.
+await page.size(760, 700);
+await fresh();
+const narrowHead = await js(`(() => { ${WORDS} const b = document.querySelector('#head .ts-follow'), nm = b.querySelector('.nm'), tw = document.querySelector('#head .ts-title .tw');
+  return { button: words(b), cut: nm.scrollWidth > nm.clientWidth, channel: !!tw?.getClientRects().length }; })()`);
+check('760: the thread header\'s button reads "Claude Code" whole, and the header does not show the channel', narrowHead.button === 'Claude Code s' && !narrowHead.cut && !narrowHead.channel, narrowHead);
+await page.key('s');
+await begin(FIRST);
+const narrowSent = await startShown();
+check('760x700: after his Enter his message is whole in the transcript, under the head, with room over it', !!narrowSent.you && narrowSent.you.whole && narrowSent.you.gap >= 8 && narrowSent.head === 'Claude Code Starting', narrowSent);
+await page.shot('session-first-message-sent-760x700.png');
+// A first message of three lines there, and one slk refuses (the follow
+// is back over the box, so the transcript is lower still): the bubble is
+// whole with the room over it. The transcript rested at its end, which
+// cut the bubble's top for the empty room under it.
+await fresh();
+await page.key('s');
+await begin('Add a rain warning to the forecast card, above the hourly row, in the same amber as the wind advisory, and keep it off the lock screen widget until the copy is signed off');
+const longSent = await startShown();
+check('760x700: a first message of three lines is whole after his Enter too, with the same room over it', !!longSent.you && longSent.you.whole && longSent.you.gap === narrowSent.you?.gap && longSent.you.at[3] > 1.8 * narrowSent.you.at[3], { long: longSent.you, short: narrowSent.you });
+await page.shot('session-first-message-long-760x700.png');
+state.refuseStart = 'That thread is not pinned, so nothing was started.';
+await fresh();
+await page.key('s');
+await begin(FIRST);
+await until(() => js("!!document.querySelector('#session .sp-scroll .sp-unsent')"));
+state.refuseStart = '';
+const unsentAt = await startShown();
+check('760x700: a first message slk refuses stands whole as not sent, with the same room over it', !!unsentAt.you && unsentAt.you.mark.startsWith('Not sent') && unsentAt.you.whole && unsentAt.you.gap === narrowSent.you?.gap, { unsent: unsentAt.you, short: narrowSent.you });
+// Why it was not sent stands in the transcript, under the bubble, whole:
+// the key line's toast is cut at this width ("That thread is…").
+const whyAt = await js(`(() => { const t = document.querySelector('#session .sp-scroll'), m = t.querySelector('.sp-unsent .sp-notsent'), b = t.querySelector('.sp-unsent p').getBoundingClientRect(), r = m.getBoundingClientRect(), v = t.getBoundingClientRect();
+  return { says: m.textContent, under: r.top >= b.bottom, inView: r.left >= v.left && r.right <= v.right + 0.5 && r.top >= v.top && r.bottom <= v.bottom + 0.5, cut: m.scrollWidth > m.clientWidth + 1, triangle: !!m.querySelector('svg path[d^="M8 2.4"]') }; })()`);
+check('760x700: under that bubble the transcript says why, whole, after the triangle: "Not sent. That thread is not pinned, so nothing was started."',
+  whyAt.says === 'Not sent. That thread is not pinned, so nothing was started.' && whyAt.under && whyAt.inView && !whyAt.cut && whyAt.triangle, whyAt);
+// The box he writes in keeps its place from Enter's frame to slk's draw
+// of the session that started: the line under it is one height in both.
+// The session's age took a second line for the place's two words at 1440
+// (the box went up 22 px): it shows whole where the folder's line has
+// room for it, and is left out where it has none. The place's words
+// stand where their chips' words stood.
+const boxAt = () => js(`(() => { const at = (e) => { const b = e.getBoundingClientRect(); return [b.top, b.height].map((n) => Math.round(n * 10) / 10); };
+  const foot = document.querySelector('#session .sp-foot'), age = foot.querySelector('.sp-age'), places = [...foot.querySelectorAll('.sp-opt b')].map((b) => Math.round(b.getBoundingClientRect().right * 10) / 10);
+  let shows = null;
+  if (age) { const g = document.createRange(); g.selectNodeContents(age); const t = g.getBoundingClientRect(), a = age.getBoundingClientRect();
+    shows = t.top >= a.bottom - 0.5 ? 'left out' : t.left >= a.left - 0.5 && t.right <= a.right + 0.5 && t.top >= a.top - 0.5 && t.bottom <= a.bottom + 0.5 ? 'whole' : 'cut'; }
+  return { box: at(${BOX}), foot: at(foot), places, age: shows }; })()`);
+const boxMoves = {};
+for (const [w, h] of [[1440, 900], [1100, 800], [760, 700]]) {
+  await page.size(w, h);
+  await fresh();
+  await page.key('s');
+  await begin(FIRST);
+  const enters = await boxAt();
+  await show('begun');
+  boxMoves[`${w}x${h}`] = { enters, runs: await boxAt() };
+}
+check('1440, 1100 and 760: the box is where it stood in Enter\'s frame when slk draws the session that started (its top, its height, the height of the line under it), the words for where it runs and Chrome end where their chips\' words ended, and the session\'s age is whole or left out, never cut: whole at 760',
+  Object.values(boxMoves).every(({ enters, runs }) => sameBox(enters.box, runs.box) && sameBox(enters.foot, runs.foot) && enters.places.length === 2 && Math.abs(enters.places[1] - runs.places[1]) <= 0.5 && Math.abs(enters.places[0] - runs.places[0]) <= 3 && runs.age !== 'cut' && runs.age !== null)
+  && boxMoves['760x700'].runs.age === 'whole', boxMoves);
+// 1100 wide has the narrowest panel: the box's sentence while it starts
+// is whole there (a longer one was cut before "once it runs").
+await page.size(1100, 800);
+await fresh();
+await page.key('s');
+await begin(FIRST);
+const says1100 = await js(`(() => { const f = ${BOX}; return { shown: f.placeholder, whole: f.title }; })()`);
+check('1100: while it starts the box shows its sentence whole', says1100.shown === STARTING && says1100.whole === STARTING, says1100);
+await fresh();
 check('a stored session that ran in Bypass permissions says its card in one order at every size: the warning, why it stopped, the buttons', Object.keys(storedOrder).length === 6 && Object.values(storedOrder).every((o) => o === 'warning, why, buttons'), storedOrder);
 await page.size(1440, 900);
 // The same card in a tall window is whole: why in its first line, then
-// claude's stderr, then the button. The head's word is "Stopped".
+// claude's stderr, then the follow, the one button of a session slk
+// cannot continue (his message starts a new one). The head's word is
+// "Stopped".
 await show('crashed');
 const tall = await js(`(() => { const c = document.querySelector('#session .sp-stopped'), t = (sel) => c.querySelector(sel)?.textContent.trim() ?? null;
   return { short: c.classList.contains('sp-short'), why: t('.sp-why'), stderr: c.querySelector('.sp-stderr')?.getClientRects().length ? t('.sp-stderr') : null, button: t('.sp-btn'), head: document.querySelector('#session .sp-head .st').textContent.trim() }; })()`);
-check('1440x900: a crashed session\'s card is whole: "Claude Code exited with code 3." and nothing after it in its first line, claude\'s stderr, then Start a new session', !tall.short && tall.why === 'Claude Code exited with code 3.' && tall.stderr === 'fake: something broke <here>\nfake: second line' && tall.button === 'Start a new sessions' && tall.head === 'Stopped', tall);
+check('1440x900: a crashed session\'s card is whole: "Claude Code exited with code 3." and nothing after it in its first line, claude\'s stderr, then Follow this thread', !tall.short && tall.why === 'Claude Code exited with code 3.' && tall.stderr === 'fake: something broke <here>\nfake: second line' && tall.button === 'Follow this thread' && tall.head === 'Stopped', tall);
 await page.shot('session-crashed-1440.png');
+// A crash is no stop of his: its card's line has the amber triangle of
+// what needs him, where a session he stopped has the grey square. A card
+// that is its line alone has as much room under the line as over it.
+const cardLine = () => js(`(() => { const c = document.querySelector('#session .sp-stopped'), why = c.querySelector('.sp-why'), i = why.querySelector('svg.i'), probe = document.createElement('span');
+  probe.style.color = 'var(--pn-amber)'; c.append(probe); const amber = getComputedStyle(probe).color; probe.remove();
+  const cr = c.getBoundingClientRect(), wr = why.getBoundingClientRect();
+  const kids = [...c.children].map((k) => k.getBoundingClientRect());
+  return { triangle: i.innerHTML.includes('M8 2.4 14.2 13H1.8z'), amber: getComputedStyle(i).color === amber, parts: c.children.length, room: [Math.round(wr.top - cr.top), Math.round(cr.bottom - wr.bottom)],
+    ink: getComputedStyle(why.querySelector('b') || why).color, lineHigh: Math.round(wr.height), under: kids.every((k, n) => !n || k.top >= kids[n - 1].bottom - 0.5), wide: kids.slice(0, 2).every((k) => k.width > cr.width * 0.8) }; })()`);
+const crashedLine = await cardLine();
+await show('stopped');
+const stoppedLine = await cardLine();
+check('a session that crashed has the amber triangle on its card\'s line; one he stopped has the grey square', crashedLine.triangle && crashedLine.amber && !stoppedLine.triangle && !stoppedLine.amber, { crashedLine, stoppedLine });
+// The triangle is all that differs: the card is laid out as a stopped
+// one (a class that also styles a failure's words in a line made it a row
+// of three columns, its words amber and wrapped).
+check('the crashed card is laid out as a stopped card: its line is one line in the stopped line\'s ink, claude\'s lines under it across the card, the button under those',
+  crashedLine.parts === 3 && crashedLine.under && crashedLine.wide && crashedLine.ink === stoppedLine.ink && crashedLine.lineHigh === stoppedLine.lineHigh, { crashedLine, stoppedLine });
+await show('stopped-plain');
+const plainLine = await cardLine();
+check('a stopped card that is its line alone ("Stopped by you.", no button) has as much room under the line as over it', plainLine.parts === 1 && Math.abs(plainLine.room[0] - plainLine.room[1]) <= 1, plainLine);
+await page.shot('session-stopped-plain-1440.png');
 
 // ---------- A hint on the key line is whole or gone at every width ----------
 // Each state's keys, in the panel: the session's own acts first. A line
@@ -1017,20 +1472,23 @@ const line = () => js("[...document.querySelectorAll('#hints > *')].map((h) => (
 const oOf = () => js(`(() => { const t = document.querySelector('#session .sp-scroll'); if (!t?.getClientRects().length) return ''; const v = t.getBoundingClientRect();
   const d = [...t.querySelectorAll('details[data-fold]:not(.sp-turnfold[data-live]) > summary')].filter((r) => { const b = r.getBoundingClientRect(); return r.checkVisibility() && b.top >= v.top && b.bottom <= v.bottom; }).at(-1)?.parentElement;
   return !d ? '' : d.open ? 'Fold' : 'Open'; })()`);
-const START = ['m p W b', 'Model, mode, where, Chrome'], RUNS = [['X', 'End session'], ['m p', 'Model, mode'], ['s', 'Hide']], LAST = [['j k', 'Scroll'], ['Esc', 'Back to the thread']];
+// Where the thread can be followed and no session runs, Tab's hint
+// stands after i: the follow sits over the box.
+const FOLLOW = ['Tab', 'To Follow this thread'];
+const START = ['m p W b', 'Model, mode, where, Chrome'], HIDE = ['s', 'Hide'], RUNS = [['X', 'End session'], ['m p', 'Model, mode'], HIDE], LAST = [['j k', 'Scroll'], ['Esc', 'Back to the thread']];
 const LINES = {
-  'before a start': [['s', 'Start'], START, ...LAST],
+  'before a start': [['i', 'Write'], FOLLOW, START, HIDE, ...LAST],
   following: [['i', 'Write'], ...RUNS, ...LAST],
   working: [['i', 'Write'], ['x', 'Interrupt'], ...RUNS, ...LAST],
   asks: [['y', 'Allow'], ['n', 'Deny'], ['i', 'Write'], ...RUNS, ...LAST],
-  'bypass-stored': [['c', 'Continue'], ['s', 'Start a new session'], START, ...LAST],
-  stopped: [['s', 'Start a new session'], START, ...LAST],
+  'bypass-stored': [['i', 'Write'], FOLLOW, ['c', 'Continue'], START, HIDE, ...LAST],
+  stopped: [['i', 'Write'], FOLLOW, START, HIDE, ...LAST],
 };
 // escRight is the "Esc Sidebar" hint at the line's right, before All
 // keys: whether it shows.
 const escRight = () => js("!!document.querySelector('#keyline .ts-esc')?.getClientRects().length");
 const got = {}, twoEsc = [];
-for (const [w, h] of [[1440, 900], [1200, 900], [960, 520], [760, 900]]) {
+for (const [w, h] of [[1600, 900], [1440, 900], [1200, 900], [960, 520], [760, 900]]) {
   await page.size(w, h);
   for (const st of Object.keys(LINES)) {
     if (st === 'before a start') await before('prestart');
@@ -1047,13 +1505,30 @@ for (const [w, h] of [[1440, 900], [1200, 900], [960, 520], [760, 900]]) {
 for (const [st, keys] of Object.entries(LINES)) {
   // The state's full line where o has a fold: o before Scroll.
   const fullOf = (o) => (o ? [...keys.slice(0, -LAST.length), ['o', o], ...LAST] : keys);
-  const wide = got[st]['1440x900'].line.map((x) => [x.keys, x.word]);
+  const wide = got[st]['1600x900'].line.map((x) => [x.keys, x.word]);
   // At each width the line is the first hints of the full line, each with its keys and its words.
   const whole = Object.values(got[st]).every(({ line: l, o }) => l.length > 0 && JSON.stringify(l.map((x) => [x.keys, x.word])) === JSON.stringify(fullOf(o).slice(0, l.length)));
   const shown = Object.fromEntries(Object.entries(got[st]).map(([size, { line: l, o }]) => [size, { o, line: l.map((x) => `${x.keys} ${x.word}`.trim()) }]));
-  check(`${st}: the key line names ${keys.map(([k]) => k).join(', ')} with every word at 1440, and o before Scroll where a fold is in view; at 1200, 960x520 and 760 a line too narrow drops hints whole from its end, never a hint's words alone`,
-    JSON.stringify(wide) === JSON.stringify(fullOf(got[st]['1440x900'].o)) && whole, { wide, shown });
+  // 1600 has room for every hint beside "Ctrl+K Actions" at the line's
+  // right; at 1440 the longest line (a stopped session with Continue
+  // and the follow) has none for Esc, its last.
+  check(`${st}: the key line names ${keys.map(([k]) => k).join(', ')} with every word at 1600, and o before Scroll where a fold is in view; at 1440, 1200, 960x520 and 760 a line too narrow drops hints whole from its end, never a hint's words alone`,
+    JSON.stringify(wide) === JSON.stringify(fullOf(got[st]['1600x900'].o)) && whole, { wide, shown });
 }
+// In the box before a session the way out is the line's last to go: Esc
+// stands before Shift+Tab, the follow's hint, so the line at 760 keeps
+// "Esc Stop writing" and drops the follow's.
+const boxLine = {};
+for (const w of [1600, 760]) {
+  await page.size(w, 900);
+  await before('prestart');
+  await page.key('i');
+  await until(() => js(`document.activeElement === ${BOX}`));
+  await sleep(150);
+  boxLine[w] = (await line()).map((x) => `${x.keys} ${x.word}`);
+}
+check('in the box before a session the key line names Send, New line, then "Esc Stop writing", then "Shift+Tab To Follow this thread", its last: at 760, with no room for both, Esc stays and the follow\'s hint goes',
+  JSON.stringify(boxLine[1600].slice(-2)) === JSON.stringify(['Esc Stop writing', 'Shift+Tab To Follow this thread']) && boxLine[760].at(-1) === 'Esc Stop writing' && boxLine[760].length === boxLine[1600].length - 1, boxLine);
 check('at 1440 the key line names "o Open" where the transcript shows a fold (following, stopped) and no o where it holds none (working, asks, before a start)',
   ['following', 'stopped'].every((st) => got[st]['1440x900'].o === 'Open') && ['working', 'asks', 'before a start'].every((st) => got[st]['1440x900'].o === ''),
   Object.fromEntries(Object.entries(got).map(([st, g]) => [st, g['1440x900'].o])));
@@ -1111,12 +1586,13 @@ await show('unnamed');
 await page.endHold();
 await toThread();
 await page.key('s');
-await until(() => js(`!!${startBtn}`));
+await until(() => js(rowDrawn));
+await outOfBox();
 r = await row();
 await page.key('m');
 named = await names();
 check('with no list from Claude Code the button and the menu read as the plain names, no version guessed',
-  /^Opus( \w+)?$/.test(r[1]) && JSON.stringify(named) === JSON.stringify(['Default', 'Opus', 'Sonnet', 'Haiku', 'Fable']), { r, named });
+  /^Opus( \w+)?$/.test(r[0]) && JSON.stringify(named) === JSON.stringify(['Default', 'Opus', 'Sonnet', 'Haiku', 'Fable']), { r, named });
 await page.shot('session-options-model-unnamed-menu.png');
 await page.key('Escape');
 await afterMenu();
@@ -1138,7 +1614,8 @@ await page.size(1440, 900);
 
 // ---------- The controls at three widths ----------
 // The model's chip (with its effort) and the mode's are on one line with
-// Send, at the box's right end (a stopped session's box has no Send);
+// Send, at the box's right end (a stopped session's box has Send too:
+// his message starts a session there);
 // where it runs and Chrome are under the box, together, on the folder's
 // line where there is room and on the line under it where there is not.
 for (const st of ['stopped', 'following']) {
@@ -1149,8 +1626,8 @@ for (const st of ['stopped', 'following']) {
       const p = document.getElementById('session').getBoundingClientRect(), box = document.querySelector('#session .sp-boxrow').getBoundingClientRect(), row = R('.sp-ctls .sp-opt, .sp-ctls .sp-send'), foot = R('.sp-foot .sp-in, .sp-foot .sp-opt');
       return { row: row.map(mid), order: row.every((r, i) => !i || r.left >= row[i - 1].right - 0.5), end: Math.round(box.right - row.at(-1).right), foot: foot.map(mid), under: foot.every((r) => r.top >= box.bottom),
         inside: [...row, ...foot].every((r) => r.left >= p.left && r.right <= p.right + 0.5), effort: !!document.querySelector('#session .sp-opt .sp-also[data-option="effort"]')?.getClientRects().length }; })()`);
-    check(`${st} ${w}: the model's chip with its effort${st === 'stopped' ? ' and the mode\'s' : ', the mode\'s and Send'} on one line at the box's right end; under the box the folder, then where it runs and Chrome together on its line or on the next, nothing outside the panel`,
-      lay.row.length === (st === 'stopped' ? 2 : 3) && new Set(lay.row).size === 1 && lay.order && lay.end <= 14 && lay.effort && lay.foot.length === 3 && lay.foot[1] === lay.foot[2] && lay.foot[0] <= lay.foot[1] && lay.under && lay.inside, lay);
+    check(`${st} ${w}: the model's chip with its effort, the mode's and Send on one line at the box's right end; under the box the folder, then where it runs and Chrome together on its line or on the next, nothing outside the panel`,
+      lay.row.length === 3 && new Set(lay.row).size === 1 && lay.order && lay.end <= 14 && lay.effort && lay.foot.length === 3 && lay.foot[1] === lay.foot[2] && lay.foot[0] <= lay.foot[1] && lay.under && lay.inside, lay);
     await page.shot(`session-options-row-${st}-${w}.png`);
   }
 }
@@ -1176,7 +1653,8 @@ await show('nochrome');
 await page.endHold();
 await toThread();
 await page.key('s');
-await until(() => js(`!!${startBtn}`));
+await until(() => js(rowDrawn));
+await outOfBox();
 r = await row();
 from = s.posts.length;
 await page.key('b');
@@ -1213,10 +1691,9 @@ await sleep(250);
 sent = posts(from).filter((p) => p.type === 'continue-session');
 check('c continues it without Chrome, as the card said', sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/off', sent);
 from = s.posts.length;
-await page.key('s');
-await sleep(250);
+await beginNew('Start over');
 sent = posts(from).filter((p) => p.type === 'start-session');
-check('s on that card starts a new session with Chrome, as the row said', sent.length === 1 && targetAnd(sent[0], 'shown') && sent[0].shown === 'opus/high/auto/folder/on', sent);
+check('"Start a new session" on that card starts one with Chrome, as the row said', sent.length === 1 && targetAnd(sent[0], 'shown', 'text') && sent[0].shown === 'opus/high/auto/folder/on', sent);
 await show('following');
 await intoPanel();
 from = s.posts.length;
@@ -1290,7 +1767,8 @@ const prestartOf = async (name, session = null) => {
   await page.endHold();
   await toThread();
   if (!(await panelShows())) await page.key('s');
-  await until(() => js(`!!${startBtn}`));
+  await until(() => js(rowDrawn));
+  await outOfBox();
 };
 // lists is the model's picker as it lies: each list's label, the first
 // two side by side (beside), and the speed in a foot row under both, as
@@ -1312,7 +1790,7 @@ m = await menu();
 let ls = await lists();
 let spd = await speed();
 check('a model Claude Code lists with fast mode (Fable 5.2): the chip names no speed while it is Standard, and the picker\'s foot row under Model and Effort is the speed: the word Speed, then Standard (chosen, with the check before it) and Fast (with a bolt) as one switch, then what Fast costs',
-  r[1] === 'Fable 5.2 High' && !(await fastBtn()) && JSON.stringify(ls.labels) === JSON.stringify(['Model', 'Effort', 'Speed']) && ls.beside && ls.foot
+  r[0] === 'Fable 5.2 High' && !(await fastBtn()) && JSON.stringify(ls.labels) === JSON.stringify(['Model', 'Effort', 'Speed']) && ls.beside && ls.foot
   && JSON.stringify(m.items.slice(9)) === JSON.stringify(['fast:off*', 'fast:on']) && JSON.stringify(spd.says) === JSON.stringify(['Speed', '✓Standard', 'Fast', 'Faster answers, at a higher price.']) && spd.one && spd.bolt && spd.end.every((d) => d === 'none'), { r, ls, m, spd });
 await page.shot('session-options-fast-menu.png');
 await page.key('ArrowRight');
@@ -1332,7 +1810,7 @@ check('→ → takes the keyboard to the speed; j then Enter on Fast sends set-s
 await prestartOf('fast-on');
 r = await row();
 let fb = await fastBtn();
-check('with Fast chosen the chip says it after the model and the effort, in a word with a bolt: Fable 5.2 High Fast', r[1] === 'Fable 5.2 High Fast' && fb?.text === 'Fast' && fb.bolt, { r, fb });
+check('with Fast chosen the chip says it after the model and the effort, in a word with a bolt: Fable 5.2 High Fast', r[0] === 'Fable 5.2 High Fast' && fb?.text === 'Fast' && fb.bolt, { r, fb });
 await page.shot('session-options-fast-on.png');
 await page.key('m');
 m = await menu();
@@ -1342,12 +1820,10 @@ check('its picker shows Fast chosen in the speed\'s row: the check is before Fas
 await page.shot('session-options-fast-on-menu.png');
 await page.key('Escape');
 await afterMenu();
-await untilStartStill();
 from = s.posts.length;
-await page.key('s');
-await sleep(250);
-sent = posts(from).filter((x) => x.type === 'start-session');
-check('Start with Fast chosen names it in what the row showed (…/fast), which slk starts with only if it is still the thread\'s', sent.length === 1 && sent[0].shown === 'fable/high/auto/folder/on/fast' && targetAnd(sent[0], 'shown'), sent);
+await begin();
+sent = starts(from);
+check('his first message with Fast chosen names it in what the row showed (…/fast), which slk starts with only if it is still the thread\'s', sent.length === 1 && sent[0].shown === 'fable/high/auto/folder/on/fast' && targetAnd(sent[0], 'shown', 'text'), sent);
 
 // A model Claude Code lists without fast mode offers none; the row says
 // so when choosing it turned fast mode off.
@@ -1359,7 +1835,7 @@ ls = await lists();
 m = await menu();
 spd = await speed();
 check('a model without fast mode (Opus 5.6): the box\'s foot row says "Fast mode is off: Opus 5.6 has none." after the model that turned it off, the chip names no speed, and the picker keeps the speed\'s row with its switch drawn off (dim, no item of the menu, Standard chosen with the check) beside "This model has no fast mode.", as tall as the row of a model that has one',
-  note === 'Fast mode is off: Opus 5.6 has none.' && r[1] === 'Opus 5.6 High' && JSON.stringify(ls.labels) === JSON.stringify(['Model', 'Effort', 'Speed']) && ls.foot && JSON.stringify(spd.says) === JSON.stringify(['Speed', '✓Standard', 'Fast', 'This model has no fast mode.']) && spd.one && JSON.stringify(spd.off) === JSON.stringify(['no item true dim default', 'no item true dim default']) && !spd.cutLine && spd.height === fastRowHeight && !m.items.some((i) => i.startsWith('fast:')), { note, r, ls, spd, fastRowHeight });
+  note === 'Fast mode is off: Opus 5.6 has none.' && r[0] === 'Opus 5.6 High' && JSON.stringify(ls.labels) === JSON.stringify(['Model', 'Effort', 'Speed']) && ls.foot && JSON.stringify(spd.says) === JSON.stringify(['Speed', '✓Standard', 'Fast', 'This model has no fast mode.']) && spd.one && JSON.stringify(spd.off) === JSON.stringify(['no item true dim default', 'no item true dim default']) && !spd.cutLine && spd.height === fastRowHeight && !m.items.some((i) => i.startsWith('fast:')), { note, r, ls, spd, fastRowHeight });
 await page.shot('session-options-fast-went-off.png');
 await page.key('Escape');
 await afterMenu();
@@ -1443,7 +1919,7 @@ for (const w of [1440, 1200, 760]) {
     if (runs) {
       // The panel of a thread with no session yet is put away first: a
       // session's own panel then shows as it starts.
-      if (await js(`!!${startBtn}`)) await page.asReader(`(slk.session.toggle(${JSON.stringify(OPEN)}), true)`);
+      if (await prestartShows()) await page.asReader(`(slk.session.toggle(${JSON.stringify(OPEN)}), true)`);
       await show(state_);
       await page.endHold();
       await intoPanel();

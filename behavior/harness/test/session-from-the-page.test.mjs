@@ -1,7 +1,9 @@
 // A world with a claude host comes up with a session a reader can start
-// from the page by its key: the pinned thread's own view offers Follow
-// with Claude Code, s shows the panel, s on a Start that has been still
-// starts the session, and what runs is the repo's stand-in.
+// from the page: the pinned thread's own view offers Claude Code, s shows
+// the panel, which starts nothing, a press on a Follow this thread that
+// has been still starts the session, and what runs is the repo's stand-in.
+// His own words in the panel's box and Enter start one too, with exactly
+// those words and no call to Slack.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { chromeForThisFile } from '../page.mjs';
@@ -9,7 +11,9 @@ import { world } from '../world.mjs';
 
 const chrome = chromeForThisFile();
 
-test('in a world with a claude host, s on a pinned thread starts a session of the stand-in, and the page shows what it says', async (t) => {
+// pinnedThread is a world with a claude host, its page on a pinned
+// thread's own view, where the session's control is.
+async function pinnedThread(t) {
   const w = await world(t, { claude: true });
   const app = await w.gui();
   const page = await chrome.open(w, app);
@@ -39,14 +43,28 @@ test('in a world with a claude host, s on a pinned thread starts a session of th
   await page.until((s) => /^#general$/m.test(s), '#general');
   await act(() => page.press('2 replies'), async () => (await page.text()).includes('I will bring the mounting kit.'), 'the thread');
   await act(() => page.key('f'), async () => (await labels()).includes('Unpin'), 'the thread pinned');
-  await act(() => page.press('Who is on site to sign for the delivery?'), async () => (await labels()).includes('Follow with Claude Code'), 'the pinned thread\'s own view, with Follow with Claude Code');
+  await act(() => page.press('Who is on site to sign for the delivery?'), async () => (await labels()).includes('Claude Code'), 'the pinned thread\'s own view, with its Claude Code button');
+  return { w, page, act };
+}
 
-  // s shows the panel; s again, on a Start that has been still, starts.
-  await act(() => page.key('s'), async () => (await labels()).includes('Start\ns'), 'the panel with its Start');
+test('in a world with a claude host, s on a pinned thread shows the panel, its Follow this thread starts a session of the stand-in, and the page shows what it says', async (t) => {
+  const { w, page, act } = await pinnedThread(t);
+
+  // s shows the panel and starts nothing; a press on Follow this thread,
+  // once it has been still, starts. The button is found by its words (its
+  // label is its title, which says what a follow sends).
+  const follow = async () => (await page.buttons()).find((b) => b.text === 'Follow this thread')?.label;
+  await act(() => page.key('s'), async () => Boolean(await follow()), 'the panel with Follow this thread');
   const client = w.claude.client();
   const welcome = await client.ask({ op: 'hello', since: {} });
   assert.deepEqual(welcome.sessions, [], 'the host runs no session before the key');
-  await act(() => page.key('s'), async () => client.events.some((e) => e.started) || !(await page.text()).includes('No session yet'), 'a session started', 8000);
+  // The button goes when the session starts, so a press that finds it
+  // gone is a press that was not needed.
+  const pressFollow = async () => {
+    const label = await follow();
+    if (label) await page.press(label).catch(() => {});
+  };
+  await act(pressFollow, async () => client.events.some((e) => e.started) || !(await follow()), 'a session started', 8000);
 
   // In the host: the session's folder is the world's, its prompt is the
   // thread's link in Slack, and the stand-in ends its turn.
@@ -60,4 +78,33 @@ test('in a world with a claude host, s on a pinned thread starts a session of th
   // In the page: the panel shows what the stand-in said.
   const text = await page.until((s) => s.includes('Done. You asked:'), 'the stand-in\'s answer in the panel');
   assert.match(text, /Reading the thread first\./);
+});
+
+test('in a world with a claude host, s on a pinned thread, then his words and Enter, start a session of the stand-in with exactly those words', async (t) => {
+  const { w, page, act } = await pinnedThread(t);
+  const words = 'Say which files changed today';
+  // s shows the panel with the cursor in its box, so what is typed next
+  // is his message. The panel has come when its Follow this thread has.
+  const shown = async () => (await page.buttons()).some((b) => b.text === 'Follow this thread');
+  await act(() => page.key('s'), shown, 'the panel');
+  const client = w.claude.client();
+  const welcome = await client.ask({ op: 'hello', since: {} });
+  assert.deepEqual(welcome.sessions, [], 'the host runs no session before his message');
+  await page.type(words);
+  // Enter starts nothing until the row of options has come and held
+  // still, and keeps his words in the box then: it is pressed until the
+  // host starts a session. An Enter in the box he emptied starts none.
+  await act(() => page.key('Enter'), async () => client.events.some((e) => e.started), 'a session started', 8000);
+
+  // In the host: one session, in the world's folder, whose prompt is his
+  // words and nothing else; slk asked Slack for no link.
+  await client.until(() => client.events.some((e) => e.line?.type === 'result'), 'the stand-in\'s turn ending');
+  assert.equal(client.events.filter((e) => e.started).length, 1, 'one session started');
+  assert.equal(client.events.find((e) => e.started).started.folder, w.claude.folder);
+  assert.equal(client.events.find((e) => e.prompt).prompt.text, words);
+  client.close();
+  assert.equal(w.slack.sent('chat.getPermalink').length, 0, 'slk asked Slack for no link');
+
+  // In the page: his words stand in the panel, and the stand-in's answer to them.
+  await page.until((s) => s.includes(`Done. You asked: ${words}`), 'the stand-in\'s answer to his words in the panel');
 });

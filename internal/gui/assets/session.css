@@ -86,12 +86,20 @@
    dotted ring at its left (the ring of Connecting: slk has not said
    yet), grey and still, outside its box, so the bubble slk draws takes
    its place with nothing moved. The outline is drawn inside the box,
-   which keeps its size. One that was not sent stays an outline, and
-   where the ring stood are a triangle and "Not sent" in amber, on one
-   line: nothing comes under the bubble, and no line moves. */
+   which keeps its size. One that was not sent stays an outline, with
+   no ring: under it, at the bubble's right edge, are a triangle and
+   "Not sent." in amber, then slk's reason in the quiet ink, on as many
+   lines as the transcript's column gives it, each ending at that edge
+   (the triangle is in the line, before its first word). The bubble's
+   box is then its words' (p), the same box at the same place, and
+   .sp-you holds the bubble and the line under it. */
 [data-look="t3"] #session .sp-you.sp-pending { position: relative; background: none; box-shadow: inset 0 0 0 1px var(--line); color: var(--ink-muted); }
 [data-look="t3"] #session .sp-sendmark { position: absolute; right: calc(100% + 8px); bottom: 11px; display: flex; color: var(--ink-muted); }
-[data-look="t3"] #session .sp-sendmark.sp-notsent { bottom: 9.5px; align-items: center; gap: 4px; font: 600 12px/16px var(--label-face); color: var(--pn-amber); white-space: nowrap; }
+[data-look="t3"] #session .sp-you.sp-unsent { display: flex; flex-direction: column; align-items: flex-end; width: auto; max-width: none; padding: 0; border-radius: 0; box-shadow: none; }
+[data-look="t3"] #session .sp-unsent p { max-width: 80%; padding: 8px 13px; border-radius: 14px; box-shadow: inset 0 0 0 1px var(--line); }
+[data-look="t3"] #session .sp-sendmark.sp-notsent { position: static; display: block; margin-top: 5px; font: 400 12px/16px var(--label-face); text-align: right; text-wrap: balance; }
+[data-look="t3"] #session .sp-notsent svg.i { display: inline-block; vertical-align: -2.5px; margin-right: 5px; color: var(--pn-amber); }
+[data-look="t3"] #session .sp-notsent b { font-weight: 600; color: var(--pn-amber); }
 [data-look="t3"] #session .sp-text { margin: 8px auto 10px; color: var(--ink); overflow-wrap: anywhere; }
 [data-look="t3"] #session .sp-you p + p, [data-look="t3"] #session .sp-text p + p { margin-top: 8px; }
 [data-look="t3"] #session code { font: 400 12.5px/18px var(--code-face); padding: 0 3px; border-radius: 4px; background: var(--inline-code, var(--sunk)); overflow-wrap: anywhere; }
@@ -201,9 +209,24 @@
 [data-look="t3"] #session .sp-why { display: flex; align-items: baseline; gap: 7px; margin-top: 0; font: 400 13.5px/20px var(--label-face); color: var(--ink); }
 [data-look="t3"] #session .sp-why svg.i { position: relative; top: 1px; color: var(--ink-muted); }
 [data-look="t3"] #session .sp-why b { color: var(--ink-bold); font-weight: 600; }
+/* A card that is its first line alone has as much room under the line as
+   over it: the card's own padding is 2px less at its bottom, for a row of
+   buttons. */
+[data-look="t3"] #session .sp-why:last-child { margin-bottom: 2px; }
+/* A session that failed: the amber triangle of what needs him, where one
+   that only stopped has the grey square. The card's own class: .sp-failed
+   is a failure's words in a line, amber and in a row. */
+[data-look="t3"] #session .sp-stopfailed .sp-why svg.i { color: var(--pn-amber); }
 [data-look="t3"] #session .sp-cnote { margin: 4px 0 0 21px; font: 400 13px/20px var(--label-face); color: var(--ink); }
 [data-look="t3"] #session .sp-stderr { max-height: 7.5em; overflow: hidden; color: var(--ink-muted); }
-[data-look="t3"] #session .sp-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+[data-look="t3"] #session .sp-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 8px; margin-top: 10px; }
+/* The actions over the box before a session (the follow): a row of the
+   card's quiet buttons with no card round them, from the box's left
+   edge, as T3 Code has a thread's own actions as buttons of the thread. */
+[data-look="t3"] #session .sp-actions { display: flex; flex-wrap: wrap; gap: 6px 8px; margin-bottom: 8px; }
+/* The follow over a box that holds his words: not shown, its place kept
+   (session.js, fitFollow). */
+[data-look="t3"] #session .sp-btn.sp-away { visibility: hidden; }
 [data-look="t3"] #session .sp-btn {
   display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px 0 11px;
   border: 1px solid var(--line-strong); border-radius: 8px; background: var(--card); cursor: pointer;
@@ -213,6 +236,7 @@
 [data-look="t3"] #session .sp-btn:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 [data-look="t3"] #session .sp-btn.sp-main { border-color: var(--primary); background: var(--primary); color: var(--on-primary); }
 [data-look="t3"] #session .sp-btn.sp-main:hover { background: var(--primary); }
+[data-look="t3"] #session .sp-btn:not(:has(> kbd)) { padding-right: 11px; } /* no key cap at its end */
 [data-look="t3"] #session .sp-btn > kbd { min-width: 16px; height: 16px; font-size: 10px; }
 [data-look="t3"] #session .sp-btn.sp-main > kbd { background: none; border-color: color-mix(in srgb, var(--on-primary) 55%, transparent); color: var(--on-primary); }
 
@@ -286,14 +310,22 @@
    their own where the panel is too narrow for both: the folder is cut
    only where it is longer than a line of its own. The two lines are as
    far apart as a menu opens over its chip (session.js, menuGap), so a
-   menu over the chips covers the folder's line whole. */
+   menu over the chips covers the folder's line whole. The strip is one
+   height before a session and while it runs, so the box over it does
+   not move when the session starts: the age (.sp-age) asks for no
+   room, takes what the folder's line has left and shows whole or not
+   at all (its words go to a second line of its own box, which shows
+   one), and the two words that stand for the chips while a session
+   runs keep the room of the chips' chevrons (.sp-opt[data-fixed],
+   below). */
 [data-look="t3"] #session .sp-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; min-width: 0; margin: 5px 0 0; padding: 0 1px 0 13px; font: 400 12px/16px var(--label-face); color: var(--ink-muted); }
 [data-look="t3"] #session .sp-foot .sp-opt { height: 22px; font-size: 12px; }
 [data-look="t3"] #session .sp-in { flex: 1 1 auto; display: flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 [data-look="t3"] #session .sp-places { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 10px; min-width: 0; max-width: 100%; }
 [data-look="t3"] #session .sp-foot svg.i { width: 12px; height: 12px; }
 [data-look="t3"] #session .sp-folder { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 11.5px/16px var(--code-face); }
-[data-look="t3"] #session .sp-age { flex: none; white-space: nowrap; }
+[data-look="t3"] #session .sp-age { order: 1; flex: 1 1 0; width: 0; min-width: 0; height: 16px; display: flex; flex-wrap: wrap; align-content: flex-start; overflow: hidden; white-space: nowrap; }
+[data-look="t3"] #session .sp-age::before { content: ""; width: 0; height: 16px; }
 [data-look="t3"] #session .sp-host { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- The session's controls: model, effort, speed, mode ----------
@@ -342,9 +374,12 @@
 /* A line the row says (fast mode went off). */
 [data-look="t3"] #session .sp-onote { font: 400 12px/17px var(--label-face); color: var(--ink-muted); }
 /* What is set when a session starts opens nothing while one runs: plain
-   words, with no ground under the pointer or a press. */
+   words, with no ground under the pointer or a press. Under the box
+   they keep the room of the chevron they do not draw, so the words
+   stand where the chips' words stood. */
 [data-look="t3"] #session .sp-opt[data-fixed], [data-look="t3"] #session .sp-opt[data-fixed]:hover, [data-look="t3"] #session .sp-opt[data-fixed]:active { cursor: default; background: none; border-color: transparent; }
 [data-look="t3"] #session .sp-opt[data-fixed] b { font-weight: 400; color: inherit; }
+[data-look="t3"] #session .sp-foot .sp-opt[data-fixed] { padding-right: 21px; }
 /* Before the claude host answered the chips only say what the session
    ran with: no option opens, so none looks pressable. */
 [data-look="t3"] #session.sp-connecting .sp-opt { cursor: default; }
@@ -368,29 +403,31 @@
 [data-look="t3"] #session .sp-warnline svg.i { position: relative; top: 2px; }
 [data-look="t3"] #session .sp-warnline > span > span { white-space: nowrap; }
 /* A window too short for the whole card (session.js, fit): the card is
-   one row, its first line (why it stopped, cut with an ellipsis) at the
-   left of its buttons, under the warning's line; claude's stderr goes,
-   and a note has a line of its own between the two. Its parts keep the
-   order they have in a tall window: fewer rows, never another order. The
-   first line has a line of its own only in a card too narrow for it
-   beside the buttons. The field under a stopped session's short card
-   goes too, and its card's edge with it: it would say "The session
-   stopped" under a card that says why. Its foot row stays, the next
-   session's chips.
-   The card before a first start (.sp-prestart) is that one row at every
-   height: "No session yet." beside Start, with no empty band between. A
-   transcript left with less than a line's height shows nothing, not a
-   line cut through its middle. */
-[data-look="t3"] #session .sp-short, [data-look="t3"] #session .sp-prestart { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 10px; }
-[data-look="t3"] #session .sp-short > .sp-stderr { display: none; }
-[data-look="t3"] #session .sp-short > .sp-why, [data-look="t3"] #session .sp-prestart > .sp-why { flex: 1 1 0; min-width: 6em; margin: 0; }
-[data-look="t3"] #session .sp-short > .sp-why > span, [data-look="t3"] #session .sp-prestart > .sp-why > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+   one row, its first line (why it stopped) at the left of its buttons,
+   under the warning's line; claude's stderr goes, and a note has a line
+   of its own between the two. Its parts keep the order they have in a
+   tall window: fewer rows, never another order. The first line is whole
+   wherever the card is wide enough for it: where it does not fit beside
+   the buttons it has a line of its own over them, and is cut with an
+   ellipsis only in a card narrower than its words. A session that failed
+   (.sp-stopfailed) keeps claude's lines, which say why, between the two.
+   Where the box takes nothing (slk can run no
+   session here), the field under a stopped session's short card goes
+   too, and its card's edge with it: it would say "The session stopped"
+   under a card that says why. Its foot row stays, the next session's
+   chips. A box that takes his message stays: it is how the session
+   continues, or a new one starts. A transcript left with less than a
+   line's height shows nothing, not a line cut through its middle. */
+[data-look="t3"] #session .sp-short { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding-top: 10px; }
+[data-look="t3"] #session .sp-short:not(.sp-stopfailed) > .sp-stderr { display: none; }
+[data-look="t3"] #session .sp-short > .sp-stderr { flex: 1 1 100%; margin: 0; }
+[data-look="t3"] #session .sp-short > .sp-why { flex: 1 1 auto; min-width: 0; margin: 0; }
+[data-look="t3"] #session .sp-short > .sp-why > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-look="t3"] #session .sp-short > .sp-cnote { flex: 1 1 100%; margin-top: 0; }
 [data-look="t3"] #session .sp-short > .sp-warnline { flex: 1 1 100%; margin: 0; }
-[data-look="t3"] #session .sp-short > .sp-acts, [data-look="t3"] #session .sp-short > .sp-press, [data-look="t3"] #session .sp-prestart > .sp-acts, [data-look="t3"] #session .sp-prestart > .sp-press { flex: none; max-width: 100%; margin-left: auto; row-gap: 6px; }
-[data-look="t3"] #session .sp-short .sp-acts, [data-look="t3"] #session .sp-short .sp-press > .sp-warn, [data-look="t3"] #session .sp-prestart .sp-acts, [data-look="t3"] #session .sp-prestart .sp-press > .sp-warn { margin-top: 0; }
-[data-look="t3"] #session .sp-cardslot:has(> .sp-short:not(.sp-prestart)) + .sp-boxrow > :not(.sp-boxfoot) { display: none; } /* the field, in its rich view's wrap or not */
-[data-look="t3"] #session .sp-cardslot:has(> .sp-short:not(.sp-prestart)) + .sp-boxrow { padding: 0 0 0 12px; border-color: transparent; background: none; }
+[data-look="t3"] #session .sp-short > .sp-acts { flex: none; max-width: 100%; margin-left: auto; margin-top: 0; }
+[data-look="t3"] #session .sp-cardslot:has(> .sp-short) + .sp-boxrow:has(.sp-field:disabled) > :not(.sp-boxfoot) { display: none; } /* the field, in its rich view's wrap or not */
+[data-look="t3"] #session .sp-cardslot:has(> .sp-short) + .sp-boxrow:has(.sp-field:disabled) { padding: 0 0 0 12px; border-color: transparent; background: none; }
 [data-look="t3"] #session.sp-tight .sp-scroll { visibility: hidden; }
 [data-look="t3"] #session .sp-optmenu { display: none; }
 /* A chip's menu: a popover over the page, 6 px over its chip, placed by

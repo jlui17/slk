@@ -30,12 +30,12 @@ func TestRenderThreadStateFollowControl(t *testing.T) {
 		has    []string
 	}{
 		{"none", followState(FollowNone, pinned.Word{}, pinned.SessionLine{}), "", nil},
-		{"start", followState(FollowStart, pinned.Word{}, pinned.SessionLine{}), "panel", []string{`aria-label="Follow with Claude Code"`, `Follow<span class="long"> with Claude Code</span>`}},
+		{"start", followState(FollowStart, pinned.Word{}, pinned.SessionLine{}), "panel", []string{`aria-label="Claude Code"`, `Claude<span class="long"> Code</span>`}},
 		{"unset", followState(FollowUnset, pinned.Word{}, pinned.SessionLine{}), "", []string{`aria-disabled="true"`, "Set [claude_code] in config.toml to follow threads"}},
 		{"following", followState(FollowChip, word(pinned.StateFollowing), pinned.SessionLine{}), "panel", []string{`data-s="following"`, `<span class="lbl">Claude Code</span>`, ">Following</span>"}},
 		{"working", followState(FollowChip, word(pinned.StateWorking), pinned.SessionLine{}), "panel", []string{`data-s="session-working"`, ">Working</span>", `class="i spin"`}},
 		{"asks", followState(FollowChip, word(pinned.StateAsks), pinned.SessionLine{}), "panel", []string{`data-s="session-waits"`, ">Waits for you</span>"}},
-		{"stopped", followState(FollowChip, word(pinned.StateStopped), pinned.SessionLine{}), "panel", []string{`data-s="stopped"`, ">Stopped</span>", `aria-label="Follow with Claude Code"`}},
+		{"stopped", followState(FollowChip, word(pinned.StateStopped), pinned.SessionLine{}), "panel", []string{`data-s="stopped"`, ">Stopped</span>", `aria-label="Claude Code session"`}},
 	}
 	for _, c := range cases {
 		got := renderThreadState(c.v)
@@ -60,6 +60,18 @@ func TestRenderThreadStateFollowControl(t *testing.T) {
 			if !strings.Contains(slot, h) {
 				t.Errorf("%s: the control has no %s: %s", c.name, h, slot)
 			}
+		}
+		// Where a start can be sent (no session, a stopped one) the slot
+		// holds, after its control and hidden, the chip the page shows
+		// while a start is on its way: Working's chip with the word
+		// Starting.
+		starting := `<button type="button" class="ts-chip" data-action="panel" data-key="session" data-s="session-working" data-starting hidden `
+		wantStarting := c.name == "start" || c.name == "stopped"
+		if n := strings.Count(slot, "data-starting"); (n == 1) != wantStarting || (n == 0) == wantStarting {
+			t.Errorf("%s: the slot holds %d chips of a start on its way, want one: %v: %s", c.name, n, wantStarting, slot)
+		}
+		if at := strings.Index(slot, starting); wantStarting && (at <= 0 || !strings.Contains(slot[at:], ">Starting</span>") || !strings.Contains(slot[at:], `class="i spin"`)) {
+			t.Errorf("%s: the chip of a start on its way is not Working's, hidden, after the control, with the word Starting: %s", c.name, slot)
 		}
 	}
 }

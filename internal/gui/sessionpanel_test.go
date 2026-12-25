@@ -23,7 +23,7 @@ func TestRenderSessionPanel_NoSession(t *testing.T) {
 		t.Errorf("no thread draws %q", got)
 	}
 	got := renderSessionPanel(SessionPanel{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.000100"})
-	if want := `<div class="sp" data-team="T1" data-thread="C1/1.000100" data-state="" data-ask="" data-running="false" data-resumes="false" data-connecting="false" data-placeholder="" data-prestart="false" data-choice="" data-continues="" data-prompts="0"></div>`; got != want {
+	if want := `<div class="sp" data-team="T1" data-thread="C1/1.000100" data-state="" data-ask="" data-running="false" data-resumes="false" data-connecting="false" data-placeholder="" data-prestart="false" data-choice="" data-continues="" data-prompts="0" data-message="" data-began=""></div>`; got != want {
 		t.Errorf("no session draws\n%s\nwant\n%s", got, want)
 	}
 }
@@ -92,21 +92,61 @@ func TestRenderSessionPanel_AskCard(t *testing.T) {
 	}
 }
 
-// A stopped session says why, shows claude's last stderr lines, and
-// offers a new session.
+// A stopped session says why and shows claude's last stderr lines. One
+// slk cannot continue has no button: his message in the box starts a
+// new session. Where a follow can start, the card has the follow.
 func TestRenderSessionPanel_Stopped(t *testing.T) {
 	v := sessionPanelOf(pinned.StateStopped)
+	v.Message, v.Began = SessionMessageStarts, "1700000000000"
 	v.Stopped = &SessionStopped{Why: "Claude Code exited with code 3.", Stderr: []string{"fake: something broke", "fake: second line"}}
 	card := between(renderSessionPanel(v), `data-slot="card">`, `</div><div class="sp-foot"`)
-	for _, h := range []string{"<span><b>Claude Code exited with code 3.</b></span></p>", ">fake: something broke\nfake: second line</pre>", `data-action="start-session" data-key="session">Start a new session<kbd>s</kbd>`} {
+	// It only stopped: the grey square. One that failed has the triangle,
+	// and its card is marked, for the amber and for a short window.
+	square, triangle := `<div class="sp-stopped"><p class="sp-why">`+pinnedIcon(string(pinned.ShapeSquare), ""), `<div class="sp-stopped sp-stopfailed"><p class="sp-why">`+pinnedIcon(string(pinned.ShapeTriangle), "")
+	v.Stopped.Failed = true
+	if failed := between(renderSessionPanel(v), `data-slot="card">`, `</div><div class="sp-foot"`); !strings.HasPrefix(card, square) || !strings.HasPrefix(failed, triangle) {
+		t.Errorf("a stopped card does not begin with the square, or a failed one with the triangle:\n%s\n%s", card, failed)
+	}
+	v.Stopped.Failed = false
+	for _, h := range []string{"<span><b>Claude Code exited with code 3.</b></span></p>", ">fake: something broke\nfake: second line</pre>"} {
 		if !strings.Contains(card, h) {
 			t.Errorf("the card has no %s:\n%s", h, card)
 		}
 	}
-	// Its first line is why and nothing else, and its foot is the folder
-	// alone: the box's row is headed "Next session".
-	if got := renderSessionPanel(v); strings.Contains(got, "<kbd>s</kbd> starts") || strings.Contains(got, "sp-age") || !strings.Contains(got, `<span class="sp-folder" title="/src/kiosk">/src/kiosk</span></span></div></div>`) {
-		t.Errorf("a stopped panel names its keys in its first line, or says when it started:\n%s", got)
+	if strings.Contains(card, "<button") {
+		t.Errorf("the card of a session slk cannot continue has a button:\n%s", card)
+	}
+	// Its foot is the folder alone, and the root says what his message does.
+	if got := renderSessionPanel(v); strings.Contains(got, "sp-age") || !strings.Contains(got, `<span class="sp-folder" title="/src/kiosk">/src/kiosk</span></span></div><div data-starting hidden>`) ||
+		!strings.Contains(got, `data-message="start" data-began="1700000000000">`) {
+		t.Errorf("a stopped panel says when it started, or not what his message does:\n%s", got)
+	}
+	v.CanFollow = true
+	card = between(renderSessionPanel(v), `data-slot="card">`, `</div><div class="sp-foot"`)
+	if !strings.Contains(card, `</pre><div class="sp-acts"><button type="button" class="sp-btn" data-action="start-session" data-start="follow"`) || strings.Count(card, "<button") != 1 {
+		t.Errorf("where a follow can start, the card's one button is not the follow:\n%s", card)
+	}
+}
+
+// A stopped session slk can continue: his message continues it, so the
+// card's "Start a new session" is the one control that drops it, and
+// starts the new one with the box's words (data-start="message"), with
+// no key of its own; Continue keeps c. The follow comes first where one
+// can start.
+func TestRenderSessionPanel_StoppedThatContinues(t *testing.T) {
+	v := sessionPanelOf(pinned.StateStopped)
+	v.Message = SessionMessageResumes
+	v.Stopped = &SessionStopped{Why: "Stopped by you.", Continue: true}
+	card := between(renderSessionPanel(v), `data-slot="card">`, `</div><div class="sp-foot"`)
+	want := `<div class="sp-acts"><button type="button" class="sp-btn" data-action="start-session" data-start="message" title="Start a new session with the words in the box. It does not carry this session&#39;s conversation.">Start a new session</button>` +
+		`<button type="button" class="sp-btn sp-main" data-action="continue-session" data-key="c" title="Continue this session where it stopped (c)">Continue<kbd>c</kbd></button></div>`
+	if !strings.Contains(card, want) {
+		t.Errorf("the card has no %s:\n%s", want, card)
+	}
+	v.CanFollow = true
+	card = between(renderSessionPanel(v), `data-slot="card">`, `</div><div class="sp-foot"`)
+	if !strings.Contains(card, `<div class="sp-acts"><button type="button" class="sp-btn" data-action="start-session" data-start="follow"`) || !strings.Contains(card, `Follow this thread</button><button type="button" class="sp-btn" data-action="start-session" data-start="message"`) {
+		t.Errorf("the follow is not the card's first button:\n%s", card)
 	}
 }
 
