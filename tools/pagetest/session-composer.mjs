@@ -151,6 +151,7 @@ check('a click on Interrupt, held still, interrupts the turn (interrupt-session)
 b = await button();
 check('the interrupt on its way shows on the button: the dotted ring in the square\'s place, the same control (Interrupt) in the same place', b.busy && b.ring && !b.square && b.word === 'Interrupt' && oneRound(b) && JSON.stringify(b.box) === JSON.stringify(idle.box), b);
 await page.shot('session-composer-interrupt-pending.png');
+await sleep(500); // a press within 500 ms of the last is the second of a double click (page.js, multiClick), refused on a button that changed
 await page.click('#session .sp-send');
 await sleep(250);
 check('a second click on it while the interrupt is on its way sends nothing more', posts(from).length === 1, posts(from));
