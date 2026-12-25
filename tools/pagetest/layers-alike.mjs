@@ -91,16 +91,22 @@ await page.size(1440, 900);
 // page drawn small in the theme's own colours, hidden from a screen
 // reader, with a theme's light picture drawn over its dark one where it
 // has both. What a built-in theme's text reads at is held in Go
-// (internal/gui, builtinthemes_test.go).
+// (internal/gui, builtinthemes_test.go). A control that is off and dim
+// to say so (aria-disabled, drawn under its full strength: Save in the
+// rule dialog before the rule can be saved, a choice of Where that
+// names nothing) is not measured, as settings-states.mjs leaves out the
+// Mode's dimmed choices, and the row names each it left out. One that
+// is off and drawn at full strength is measured as any text.
 for (const L of layers) {
   await closeAll();
   await L.open();
   await until(() => isOpen(L.name));
   await frames();
   const covered = await js(`[...document.querySelectorAll('#keyline #hints > *')].filter((h) => { const r = h.getBoundingClientRect(); const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !at?.closest('#keyline'); }).map((h) => h.textContent.trim())`);
+  const dim = await js(`(() => { const d = [...(slk.top()?.el?.()?.querySelectorAll('[aria-disabled="true"]') || [])].filter((c) => Number(getComputedStyle(c).opacity) < 1); for (const c of d) c.style.visibility = 'hidden'; return d.map((c) => c.textContent.trim()); })()`);
   const quiet = await js(`(() => { const el = slk.top()?.el?.(); if (!el) return []; el.dataset.readCheck = '1'; return ${unreadable('[data-read-check], #keyline', '.st-pic')}; })()`);
-  await js("document.querySelector('[data-read-check]')?.removeAttribute('data-read-check')");
-  check(`over ${L.name}, the key line is drawn on top, and its text and the layer's read at 4.5:1`, !covered.length && !quiet.length, { covered, quiet });
+  await js("document.querySelector('[data-read-check]')?.removeAttribute('data-read-check'); for (const c of document.querySelectorAll('[aria-disabled=\"true\"]')) c.style.visibility = ''");
+  check(`over ${L.name}, the key line is drawn on top, and its text and the layer's read at 4.5:1${dim.length ? ` (off and dim, so not measured: ${dim.join(', ')})` : ''}`, !covered.length && !quiet.length, { covered, quiet, dim });
 }
 await closeAll();
 

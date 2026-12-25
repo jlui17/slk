@@ -2854,6 +2854,14 @@ is the line, the dialog, the toast with Undo and the list in Settings.
   three choices for every rule and opens on the channel; a choice names
   the place the dialog was opened over, and for a rule being changed
   the choice it already has keeps the rule's own channel and thread.
+  Until slk answers, the choices name the place itself (its channel,
+  and its thread when the dialog was opened over one), so the channel's
+  choice is drawn as one he can press from the first frame. Before, the choices had
+  no channel and no thread until the answer came, and the chosen
+  channel stood dimmed, as a choice that names nothing, for as long as
+  slk took (`foldrules.mjs`; the layer walk reads the dialog in that
+  frame). A choice that names nothing (no thread is open) is off, dim,
+  and says why to the pointer.
   A channel's name may be 80 characters: its choice is cut with an
   ellipsis and says the whole name to the pointer, and the three stay
   on one line inside the dialog.
@@ -6573,7 +6581,12 @@ The frame (`index.html`, `page.css`, `page.js`):
     1.99:1 under the shades. `layers-alike.mjs` walks every registered layer
     for Tab, every menu for a click outside, and the key line and the
     layer's text for 4.5:1 (`lib.mjs` `unreadable`), and `rows.mjs` each
-    list's keyboard row. Not covered: whether Slack's own menus swallow
+    list's keyboard row. A control that is off and dim to say so
+    (`aria-disabled`, drawn under its full strength: the rule dialog's
+    Save before the rule can be saved, a choice of Where that names
+    nothing) is not measured there, and the row names each it left
+    out, as `settings-states.mjs` leaves out the Mode's dimmed choices;
+    one that is off and drawn at full strength is measured as any text. Not covered: whether Slack's own menus swallow
     the first click outside them (the review inferred they do; the page
     follows that); text drawn by `::after` (the "Searching…" mark) is not
     measured.

@@ -266,7 +266,10 @@
     if (at) return;
     if (back) slk.settings.makeWay();
     else slk.settings?.close();
-    at = { mode, place, back, bind: { channel: '', thread: '', conversation: shownName(place) }, own: null, waits: mode === 'like', saving: false, refused: false, needs: false, seq: 0, filledAt: -Infinity };
+    // Until slk answers, the choices of Where name the place itself: the
+    // channel's choice reads by its name and can be pressed from the
+    // first frame, where it stood dimmed as one that names no channel.
+    at = { mode, place, back, bind: { channel: place.channel || '', thread: place.thread || '', conversation: shownName(place) }, own: null, waits: mode === 'like', saving: false, refused: false, needs: false, seq: 0, filledAt: -Infinity };
     $('#fd-title').textContent = { like: 'Fold messages like this', new: 'New rule', edit: 'Edit rule' }[mode];
     // Opened from a message, the line under the title has its room
     // before slk says what the fields were filled in from.

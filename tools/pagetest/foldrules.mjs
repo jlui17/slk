@@ -550,8 +550,24 @@ await until(settingsShows);
 check('Enter there saves the rule and goes back to Settings: slk gets the rule with its id, the heading\'s row says it was saved with Undo, and the cursor is on that rule',
   sent('save-fold-rule').at(-1)?.rule.id === DEPLOY && (await dialog()) === null && (await stSaid()) === 'Deploy notices saved.Undou' && (await stAt()) === `fold:${DEPLOY}` && !(await toast()), [sent('save-fold-rule').at(-1)?.rule, await stSaid(), await stAt(), await toast()]);
 await page.key('k');
+// firstFrame is the choices of Where as the dialog first shows them,
+// before slk has answered: each with whether it is drawn off.
+await js(`(() => {
+  window.__firstFrame = null;
+  const o = new MutationObserver(() => {
+    const p = document.querySelector('.fd-shade');
+    if (!p || p.hidden) return;
+    window.__firstFrame = { asking: p.querySelector('.fd-count')?.textContent, where: [...p.querySelectorAll('.fd-where button')].map((b) => b.textContent + (b.getAttribute('aria-disabled') === 'true' ? ' (off)' : '') + (b.getAttribute('aria-pressed') === 'true' ? ' (chosen)' : '')) };
+    o.disconnect();
+  });
+  o.observe(document, { subtree: true, childList: true, attributes: true });
+  return true;
+})()`);
 await page.key('Enter');
 await counts('Tick a condition');
+got = await js('window.__firstFrame');
+check('the dialog\'s first frame, before slk answers, offers the channel by its name and the open thread: the channel is the chosen one, and no choice of Where is drawn off',
+  got?.asking === 'Asking slk…' && got.where.join(' | ') === 'This thread | #dock-scheduler (chosen) | Every channel', got);
 d = await dialog();
 check('Enter on New rule opens the dialog empty: nothing ticked, this channel, nothing to save yet, and it says to tick a condition',
   d?.title === 'New rule' && d.sender === 'false | starts with | ' && !d.app && d.where === '#dock-scheduler' && d.name === '' && !d.saves && d.count === 'Tick a condition to see what it matches here.', d);
