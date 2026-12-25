@@ -1,5 +1,5 @@
 breaks: a save waits for a held lock without end
-kills: config/stuck-lock-delays-a-save-and-does-not-stop-it | the start's save of version_ts, written while another program holds the lock
+kills: config/held-lock-saves-nothing-and-says-so | the theme picker closed
 file: cmd/slk/config_lock.go
 --- find
 if time.Now().After(deadline) {

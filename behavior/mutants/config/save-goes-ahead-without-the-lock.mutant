@@ -1,0 +1,9 @@
+breaks: a save that waited for a held lock goes ahead and writes without it
+kills: config/held-lock-saves-nothing-and-says-so | config.toml as the owner wrote it, with no version_ts saved, while another program holds the lock
+file: cmd/slk/config_lock.go
+--- find
+			debuglog.General("config lock held by another instance for %s, not saving", wait)
+			return nil, err
+--- replace
+			debuglog.General("config lock held by another instance for %s, not saving", wait)
+			return func() {}, nil

@@ -1,0 +1,8 @@
+breaks: a lock that cannot be taken at all is counted as taken, and the save is written without it
+kills: config/unusable-lock-saves-nothing-and-says-so | config.toml as the owner wrote it, with no version_ts saved, with a folder where the lock file goes
+file: cmd/slk/config_lock.go
+--- find
+			return fmt.Errorf("%w: %v", errConfigLockFailed, err)
+--- replace
+			_ = fmt.Errorf("%w: %v", errConfigLockFailed, err)
+			return nil

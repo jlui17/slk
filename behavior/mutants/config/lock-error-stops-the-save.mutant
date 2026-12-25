@@ -1,8 +1,0 @@
-breaks: a lock file that cannot be opened holds the save up for an hour
-kills: config/unusable-lock-does-not-stop-a-save | the start's save of version_ts, with a folder where the lock file goes
-file: cmd/slk/config_lock.go
---- find
-debuglog.General("config lock unavailable, saving unlocked: %v", err)
---- replace
-			debuglog.General("config lock unavailable, saving unlocked: %v", err)
-			time.Sleep(time.Hour)

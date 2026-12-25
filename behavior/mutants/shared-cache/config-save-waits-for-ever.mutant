@@ -1,5 +1,5 @@
 breaks: a slk that saves its config waits for config.toml.lock however long it is held
-kills: shared-cache/config-save-goes-ahead-when-the-lock-is-stuck | the theme in the file while a hung slk holds the lock
+kills: shared-cache/config-save-is-refused-when-the-lock-is-stuck | the status bar saying the theme was not saved while a hung slk holds the lock
 file: cmd/slk/config_lock.go
 --- find
 if time.Now().After(deadline) {

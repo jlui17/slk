@@ -229,34 +229,36 @@ behavior('shared-cache/config-saves-of-two-slks-both-survive', 'when two slks sa
   assert.equal(listed.code, 0, `the file still loads: ${listed.stderr}`);
 });
 
-behavior('shared-cache/config-save-goes-ahead-when-the-lock-is-stuck', 'when config.toml.lock is held by a slk that is hung, or cannot be taken at all, a slk that saves a theme writes it anyway after a short wait: the key is in the file, slk does not freeze and shows no error', async (t) => {
+behavior('shared-cache/config-save-is-refused-when-the-lock-is-stuck', 'when config.toml.lock is held by a slk that is hung, or cannot be taken at all, a slk that saves a theme writes nothing to the file and says so in its status bar after a short wait ("slk could not save the theme: another slk is saving its settings. Pick it again to save it.", or "slk could not save the theme: the settings file could not be locked" and the cause); slk does not freeze: it says so again for the next theme', async (t) => {
   const w = await world(t);
   const tui = await w.terminal();
   await connected(tui);
-  assert.equal(await savedTheme(w), '', 'no theme is saved yet');
-  const quiet = async (when) => assert.doesNotMatch(await tui.screen(), /error|fail|lock/i, `no error on the screen ${when}`);
+  const before = await w.read(configFile(w));
+  const notSaved = (why, what) => tui.until((s) => s.includes(`slk could not save the theme: ${why}`), what, 4000);
+  const gone = () => tui.until((s) => !s.includes('slk could not save the theme'), 'the status bar without the notice again');
 
   // slk saves a theme one second after the key, and gives the lock a
-  // quarter of a second more: each save below is in the file within
-  // four seconds of its key, or slk waited on the lock.
+  // quarter of a second more: each notice below comes within four
+  // seconds of its key, or slk waited on the lock.
   await hungHolder(w);
   await tui.keys('M-y');
-  await until(async () => (await savedTheme(w)) !== '', 'the theme in the file while a hung slk holds the lock', 4000);
-  const first = await savedTheme(w);
-  await quiet('after the save under a held lock');
-  // slk goes on answering keys: the next theme is saved too.
+  await notSaved('another slk is saving its settings. Pick it again to save it.', 'the status bar saying the theme was not saved while a hung slk holds the lock');
+  assert.equal(await w.read(configFile(w)), before, 'the config file is as it was while a hung slk holds the lock');
+  // slk goes on answering keys: the next theme is refused and said too.
+  await gone();
   await tui.keys('M-y');
-  await until(async () => ![first, ''].includes(await savedTheme(w)), 'the next theme in the file: slk did not freeze', 4000);
-  const second = await savedTheme(w);
+  await notSaved('another slk is saving its settings. Pick it again to save it.', 'the status bar saying so for the next theme: slk did not freeze');
+  assert.equal(await w.read(configFile(w)), before, 'the config file is as it was after the second theme');
 
   // Something else sits where the lock file would be.
+  await gone();
   assert.equal((await sh(w, `rm ${lockFile(w)} && mkdir ${lockFile(w)}`)).code, 0);
   await tui.keys('M-y');
-  await until(async () => ![second, ''].includes(await savedTheme(w)), 'the theme in the file when the lock cannot be taken at all', 4000);
-  await quiet('after the save with no lock to take');
+  await notSaved('the settings file could not be locked: ', 'the status bar saying the theme was not saved when the lock cannot be taken at all');
+  assert.equal(await w.read(configFile(w)), before, 'the config file is as it was when the lock cannot be taken at all');
 });
 
-behavior('shared-cache/add-workspace-refused-while-another-slk-holds-the-config-lock', 'while another slk holds config.toml.lock for longer than a quarter of a second, `slk --add-workspace` writes no block to the config and says "another slk instance is holding the config lock; close it, or delete <path>.lock if it is stale"', async (t) => {
+behavior('shared-cache/add-workspace-refused-while-another-slk-holds-the-config-lock', 'while another slk holds config.toml.lock for longer than a quarter of a second, `slk --add-workspace` writes no block to the config and says "another slk is saving its settings", with no word of deleting the lock file', async (t) => {
   const w = await world(t);
   const before = '# The config as it was.\n';
   await w.write(configFile(w), before);
@@ -264,7 +266,9 @@ behavior('shared-cache/add-workspace-refused-while-another-slk-holds-the-config-
 
   const run = await addWorkspace(w);
   assert.equal(await w.read(configFile(w)), before, 'the config file is as it was');
-  assert.ok(`${run.stdout}${run.stderr}`.includes(`another slk instance is holding the config lock; close it, or delete ${lockFile(w)} if it is stale`), `slk says another slk instance is holding the config lock: ${run.stdout}${run.stderr}`);
+  const said = `${run.stdout}${run.stderr}`;
+  assert.ok(said.includes('could not write config.toml: another slk is saving its settings'), `slk says another slk is saving its settings: ${said}`);
+  assert.ok(!said.includes('.lock') && !/delete/i.test(said), `slk does not name the lock file or say to delete it: ${said}`);
 });
 
 behavior('shared-cache/two-add-workspace-runs-get-distinct-names', 'four `slk --add-workspace` runs at once, for four workspaces of the same name, leave a config.toml that loads and holds each workspace once, each under a name of its own: kiosk, kiosk-2, kiosk-3, kiosk-4', async (t) => {

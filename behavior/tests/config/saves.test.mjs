@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { behavior, until } from '../../harness/behavior.mjs';
+import { behavior, stays, until } from '../../harness/behavior.mjs';
 import { world } from '../../harness/world.mjs';
 import { changed, chooseTheme, configFile, connected, lockFile, mode, saved, statusBar } from './slk.mjs';
 
@@ -184,48 +184,58 @@ behavior('config/saves-of-two-slks-both-survive', 'a save of slk\'s waits for an
   await connected(await w.terminal());
 });
 
-behavior('config/stuck-lock-delays-a-save-and-does-not-stop-it', 'while another program holds the lock on config.toml.lock and never lets go, the start\'s version_ts and a theme chosen are still written to the file, and slk goes on taking keys', async (t) => {
+// What the status bar says of a theme slk did not save, up to its cause.
+const NOT_SAVED = 'slk could not save the theme: ';
+
+behavior('config/held-lock-saves-nothing-and-says-so', 'while another program holds the lock on config.toml.lock and does not let go, slk writes nothing to config.toml: the start\'s version_ts is not saved, and for a theme chosen the status bar says "slk could not save the theme: another slk is saving its settings. Pick it again to save it."; slk goes on taking keys, and once the lock is free a theme picked again is saved, with no version_ts written late', async (t) => {
   const w = await world(t, { config: { 'config.toml': OWNERS } });
   await w.slack.answer('client.shouldReload', () => ({ ok: true, recommended_build_version: BUILD }));
-  // The holder: it takes the lock before slk starts and keeps it.
-  await w.exec(['flock', lockFile(w), 'sleep', '600'], { detach: true });
+  const file = configFile(w);
+  // The holder: it takes the lock before slk starts and keeps it until
+  // the test makes the file it waits for.
+  const letGo = `${w.paths.work}/let-the-lock-go`;
+  await w.exec(['flock', lockFile(w), 'sh', '-c', 'until [ -e "$1" ]; do sleep 0.05; done', 'sh', letGo], { detach: true });
   await until(async () => !(await free(w)), 'the lock held by another program');
 
   const tui = await w.terminal();
   await connected(tui);
-  const started = await saved(w, OWNERS, 'the start\'s save of version_ts, written while another program holds the lock');
-  assert.deepEqual(changed(OWNERS, started).came, [`version_ts = "${BUILD}"`]);
+  // The start's save waits five seconds for the lock and then drops its
+  // value.
+  await stays(async () => (await w.read(file)) === OWNERS, 'config.toml as the owner wrote it, with no version_ts saved, while another program holds the lock', 8000);
 
-  const theme = await chooseTheme(tui);
-  const themed = await saved(w, started, 'the save of the theme chosen, written while another program holds the lock');
-  assert.deepEqual(changed(started, themed).came, [`theme = "${theme}"`]);
+  await chooseTheme(tui);
+  await tui.until((s) => s.includes(`${NOT_SAVED}another slk is saving its settings. Pick it again to save it.`), 'the status bar saying the theme was not saved, why, and how to save it');
+  assert.equal(await w.read(file), OWNERS, 'config.toml is not written while another program holds the lock');
   assert.equal(await free(w), false, 'the other program still holds the lock');
 
-  // slk goes on taking keys: the picker opens again.
-  await tui.keys('C-y');
-  await tui.until((s) => s.includes('Theme for Kiosk'), 'the theme picker again, after the save');
+  // slk goes on taking keys, and saves once the lock is free.
+  await w.exec(['touch', letGo]);
+  await until(() => free(w), 'the lock let go by the other program');
+  const theme = await chooseTheme(tui, { down: 2 });
+  const themed = await saved(w, OWNERS, 'the save of the theme picked once the lock is free');
+  assert.deepEqual(changed(OWNERS, themed), { went: [], came: [`theme = "${theme}"`], under: '[workspaces.kiosk]' }, 'the file differs in the theme\'s line alone: the start\'s version_ts was dropped, not written late');
 });
 
-behavior('config/unusable-lock-does-not-stop-a-save', 'with a folder where config.toml.lock goes, so that the lock cannot be opened, slk\'s saves are still written and the file loads with the new values', async (t) => {
+behavior('config/unusable-lock-saves-nothing-and-says-so', 'with a folder where config.toml.lock goes, so that the lock cannot be taken at all, slk writes nothing to config.toml: the start\'s version_ts is not saved, and for a theme chosen the status bar says "slk could not save the theme: the settings file could not be locked" and its cause; the file is the owner\'s still, and loads at the next start', async (t) => {
   const w = await world(t, { config: { 'config.toml': OWNERS } });
   await w.slack.answer('client.shouldReload', () => ({ ok: true, recommended_build_version: BUILD }));
+  const file = configFile(w);
   await w.exec(['mkdir', lockFile(w)]);
 
   const tui = await w.terminal();
   await connected(tui);
-  const started = await saved(w, OWNERS, 'the start\'s save of version_ts, with a folder where the lock file goes');
-  assert.deepEqual(changed(OWNERS, started).came, [`version_ts = "${BUILD}"`]);
-  const theme = await chooseTheme(tui);
-  const themed = await saved(w, started, 'the save of the theme chosen, with a folder where the lock file goes');
-  assert.deepEqual(changed(started, themed), { went: [], came: [`theme = "${theme}"`], under: '[workspaces.kiosk]' });
+  await stays(async () => (await w.read(file)) === OWNERS, 'config.toml as the owner wrote it, with no version_ts saved, with a folder where the lock file goes', 3000);
+  await chooseTheme(tui);
+  await tui.until((s) => s.includes(`${NOT_SAVED}the settings file could not be locked: `), 'the status bar saying the theme was not saved because the settings file could not be locked');
+  await stays(async () => (await w.read(file)) === OWNERS, 'config.toml not written with a folder where the lock file goes', 1500);
   assert.equal((await w.exec(['test', '-d', lockFile(w)], { allowFail: true })).code, 0, 'the folder is still where the lock file goes');
 
-  // The file loads with what was saved: the next start tells Slack the
-  // version_ts it read.
+  // The file loads as the owner wrote it: the next start tells Slack the
+  // version_ts it read there.
   await tui.stop();
   const before = w.slack.requests.length;
   await connected(await w.terminal());
-  assert.equal(w.slack.requests.slice(before).find((r) => r.method === 'auth.test').fields._x_version_ts, String(BUILD), 'the next start reads the saved version_ts');
+  assert.equal(w.slack.requests.slice(before).find((r) => r.method === 'auth.test').fields._x_version_ts, '1', 'the next start reads the owner\'s version_ts');
 });
 
 behavior('config/first-save-makes-the-config-folder', 'with no config folder at all, slk\'s first save makes the folder, the lock file and config.toml, and the file loads with the value saved', async (t) => {

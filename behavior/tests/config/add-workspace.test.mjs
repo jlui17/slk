@@ -48,7 +48,7 @@ behavior('config/two-add-workspace-runs-get-two-blocks', 'two slk --add-workspac
   assert.match(gui.stderr, /could not start at [^ :]+:7740:/, `the file loads, got: ${gui.stderr}`);
 });
 
-behavior('config/add-workspace-writes-nothing-while-the-lock-is-held', 'while another program holds the lock on config.toml.lock, slk --add-workspace does not write config.toml: it keeps the new token and prints "Added <name>" and "Note: could not write config.toml: another slk instance is holding the config lock; close it, or delete <the lock file\'s path> if it is stale"', async (t) => {
+behavior('config/add-workspace-writes-nothing-while-the-lock-is-held', 'while another program holds the lock on config.toml.lock, slk --add-workspace does not write config.toml: it keeps the new token and prints "Added <name>" and "Note: could not write config.toml: another slk is saving its settings", with no word of deleting the lock file"', async (t) => {
   const w = await world(t);
   await w.write(configFile(w), OWNERS);
   await w.slack.adjust('auth.test', (standard) => acme(standard, 1));
@@ -59,6 +59,7 @@ behavior('config/add-workspace-writes-nothing-while-the-lock-is-held', 'while an
   const screen = await ended(run, 'the end of the --add-workspace run');
   assert.equal(await w.read(configFile(w)), OWNERS, 'config.toml is not written while another program holds the lock');
   assert.ok(screen.includes('Added Acme'), `the run says "Added Acme", got:\n${screen}`);
-  assert.ok(screen.includes(`Note: could not write config.toml: another slk instance is holding the config lock; close it, or delete ${lockFile(w)} if it is stale`), `the run says why the file was not written, and names the lock file, got:\n${screen}`);
+  assert.ok(screen.includes('Note: could not write config.toml: another slk is saving its settings'), `the run says why the file was not written, got:\n${screen}`);
+  assert.ok(!screen.includes('.lock') && !/delete/i.test(screen), `the run does not name the lock file or say to delete it, got:\n${screen}`);
   assert.match(await w.read(`${w.paths.data}/tokens/T0ACME1.json`), /"team_id": "T0ACME1"/, 'the new token is kept');
 });

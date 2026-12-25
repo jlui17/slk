@@ -2,23 +2,17 @@ breaks: --add-workspace chooses the new block's name before it has the lock
 kills: config/two-add-workspace-runs-get-two-blocks | one block for each workspace, under names that differ
 file: cmd/slk/add_workspace_config.go
 --- find
-	unlock, held, err := lockConfig(configPath)
+	unlock, err := lockConfig(configPath)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	if !held {
-		return fmt.Errorf("another slk instance is holding the config lock; close it, or delete %s if it is stale", configLockPath(configPath))
-	}
 
 	slug := uniqueSlug(baseSlug, existingSlugs(configPath))
 --- replace
 	slug := uniqueSlug(baseSlug, existingSlugs(configPath))
-	unlock, held, err := lockConfig(configPath)
+	unlock, err := lockConfig(configPath)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	if !held {
-		return fmt.Errorf("another slk instance is holding the config lock; close it, or delete %s if it is stale", configLockPath(configPath))
-	}

@@ -2,8 +2,12 @@ breaks: --add-workspace appends its block without the lock when it cannot get it
 kills: config/add-workspace-writes-nothing-while-the-lock-is-held | config.toml is not written while another program holds the lock
 file: cmd/slk/add_workspace_config.go
 --- find
-	if !held {
-		return fmt.Errorf("another slk instance is holding the config lock; close it, or delete %s if it is stale", configLockPath(configPath))
+	unlock, err := lockConfig(configPath)
+	if err != nil {
+		return err
 	}
 --- replace
-	_ = held
+	unlock, err := lockConfig(configPath)
+	if err != nil {
+		unlock = func() {}
+	}

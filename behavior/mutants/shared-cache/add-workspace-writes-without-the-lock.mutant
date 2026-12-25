@@ -2,6 +2,12 @@ breaks: slk --add-workspace writes its block though another slk holds config.tom
 kills: shared-cache/add-workspace-refused-while-another-slk-holds-the-config-lock | the config file is as it was
 file: cmd/slk/add_workspace_config.go
 --- find
-if !held {
+	unlock, err := lockConfig(configPath)
+	if err != nil {
+		return err
+	}
 --- replace
-	if false && !held {
+	unlock, err := lockConfig(configPath)
+	if err != nil {
+		unlock = func() {}
+	}
