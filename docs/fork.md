@@ -8298,10 +8298,16 @@ The frame (`index.html`, `page.css`, `page.js`):
     Kit button and a reaction while slk commits nothing, another
     message, the target itself (its address, its words, its count), the
     thread closed, or both.
-    Open: a press 80 ms after his key answered a question acts on what
-    came under the pointer when the page took the question out, as the
-    still rule counts what moved during his own key's act as his
-    (`press-after-answer.mjs`, failing until that rule changes).
+    Decided: a press 80 ms after his key answered a question, where
+    the pointer rests on what the question covered, is refused once
+    with the toast, but on the plain text of the very message the
+    question was about: there it selects that message and does nothing
+    else (`measure` leaves the message a layer was opened for out of
+    what its closing uncovers). A press on a message's text does that
+    anywhere, and refusing it would say "The page moved. Click again."
+    after every menu or picker of a message closes. A control of that
+    message the question covered is refused as any other
+    (`press-after-answer.mjs`).
     `press-ends.mjs` presses Escape during a press on the top layer's
     first button (delete's Delete, More's first row) and on a Block Kit
     button with no layer. Rejected: taking a

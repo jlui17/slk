@@ -643,15 +643,14 @@ for (const d of [120, 180, 350]) {
     state.open = true;
     s.push(...slkParts);
     await until(() => js(`(document.querySelector('#thread > .msgs')?.dataset.thread ?? '') === ${JSON.stringify(OPEN)}`));
-    await sleep(300);
-    await page.key('l');
-    await sleep(500);
+    await sleep(800);
     const opened = await cols();
     if (!opened.thread || opened.chan) {
       r = { opened };
       break;
     }
-    await page.endHold();
+    // q is his first key since slk opened the thread: it acts where his
+    // keys are, in the thread, the one column that shows.
     await arm('() => chanStream.clientHeight > 0');
     await page.key('q');
     await until(() => js('window.__a.at != null'), 1000);
@@ -668,7 +667,7 @@ for (const d of [120, 180, 350]) {
       return null;
     })()`);
     if (!p) {
-      r = { opened, p };
+      r = { opened, p, afterQ: await cols(), posts: s.posts.slice(-3).map((x) => x.type) };
       break;
     }
     r = { opened, p, ...(await soonThenLate(p, d, `a press on a message q brought back, about ${d} ms after`, () => js(`slk.selected()?.id === ${JSON.stringify(p.id)}`))) };
