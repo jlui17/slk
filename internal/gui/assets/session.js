@@ -306,6 +306,7 @@
     slk.keyline();
   }
 
+  let talkOf = null; // slk's drawing of the transcript that shows with nothing of his in it, or null
   // draw places the part's slots in the panel when it shows. A slot
   // drawn as before keeps its elements (slk.keyed), so a control slk
   // drew again unchanged keeps its still time. The transcript stays at
@@ -364,6 +365,11 @@
     for (const [chip, p] of [...onItsWay]) if (p.box !== boxKey() || p.drawn !== pickedFrom(chip)) unpick(chip);
     for (const [h, name] of slots) {
       const src = slot(name);
+      // The transcript stands as it is while slk drew no other and no
+      // message of his (one that starts a session too) shows in it: a draw
+      // comes after every batch of slk's, a letter typed in another box
+      // among them.
+      if (h === talk && src && src === talkOf && !fresh && !sent.has(k)) continue;
       let next = src ? [...src.cloneNode(true).children] : [];
       const way = starting() ? 'starting' : continuing() ? 'continuing' : '';
       if (way) {
@@ -391,6 +397,7 @@
       slk.keyed(h, next, turnKey, turnHolds);
       // A text that starts in this draw: its blocks fade in (grow).
       if (!fresh) for (const t of coming()) if (!came.has(t)) for (const b of t.children) fadeIn(b);
+      talkOf = sent.has(k) ? null : src;
     }
     fitFollow();
     fitForms();

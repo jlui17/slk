@@ -128,6 +128,7 @@ still-clock
 still-folds
 session-options
 session-composer
+panel-draw-unchanged
 session-stop-keys
 box-closed-while-typing
 session-comes-back

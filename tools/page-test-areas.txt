@@ -44,6 +44,7 @@ box-contract
 typinghelp
 session-groups
 session-stream
+panel-draw-unchanged
 session-coming
 session-sent
 session-markdown
