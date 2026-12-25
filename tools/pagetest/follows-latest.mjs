@@ -163,7 +163,9 @@ const s = await stub({
   other(n, req, res) {
     if (req.method === 'GET' && n === 'themes') {
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify(THEMES));
+      // slk's answer as the stub gives it (the built-in themes, lib.mjs),
+      // with this check's theme file in it.
+      res.end(JSON.stringify({ ...s.themes, ...THEMES }));
       return true;
     }
     if (req.method !== 'GET' || !n.startsWith('img/late')) return false;
@@ -811,7 +813,13 @@ for (const w of [1440, 760]) {
 {
   const at = "the button, 1440x900 thread view, a theme's picture on the reply box, 800 px above the end";
   if (!process.env.FOLLOW_ONLY || new RegExp(process.env.FOLLOW_ONLY).test(at)) {
-    const pick = (id) => js(`(document.cookie = 'slk.page.theme=${id}; path=/${id ? '' : '; max-age=0'}', dispatchEvent(new Event('focus')), 0)`);
+    // The theme is a setting slk keeps (the stub's, lib.mjs), which the
+    // page reads again as its window gets the focus (settings.js).
+    const pick = (id) => {
+      if (id) s.settings['page.theme'] = id;
+      else delete s.settings['page.theme'];
+      return js("(dispatchEvent(new Event('focus')), 0)");
+    };
     await load();
     await mode('thread', 1440, 900);
     await pick('harbor-night');

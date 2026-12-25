@@ -97,7 +97,9 @@ const s = await stub({
   other(n, req, res) {
     if (req.method !== 'GET' || n !== 'themes') return false;
     res.setHeader('Content-Type', 'application/json');
-    res.end(JSON.stringify(THEMES));
+    // slk's answer as the stub gives it (the built-in themes, lib.mjs),
+    // with this check's theme file in it.
+    res.end(JSON.stringify({ ...s.themes, ...THEMES }));
     return true;
   },
 });
@@ -254,7 +256,11 @@ const view = async (m, w, h, id) => {
   await park();
 };
 const pick = async (id) => {
-  await js(`(document.cookie = 'slk.page.theme=${id}; path=/${id ? '' : '; max-age=0'}', dispatchEvent(new Event('focus')), 0)`);
+  // The theme is a setting slk keeps (the stub's, lib.mjs), which the
+  // page reads again as its window gets the focus (settings.js).
+  if (id) s.settings['page.theme'] = id;
+  else delete s.settings['page.theme'];
+  await js("(dispatchEvent(new Event('focus')), 0)");
   await until(() => js(`!!document.documentElement.style.getPropertyValue('--decor-room') === ${!!id}`));
   await sleep(150);
   if (await page.banner()) await page.endHold();
