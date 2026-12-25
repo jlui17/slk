@@ -211,6 +211,19 @@ const actedOn = async (n) => JSON.stringify({
 const tidy = async () => {
   for (let i = 0; i < 3 && (await js('slk.layers.some((l) => l.open())')); i++) { await page.key('Escape'); await sleep(150); }
 };
+// slkAnswers is slk saying that what was sent since n is done, as it does
+// within the moment. The walk's stub leaves a request that moves no key
+// pending (layers/setup.mjs), and while slk has not answered one the page
+// sends no second one like it (pending.js, slk.taking): the same key on
+// the same message in the next cell then sent nothing.
+const slkAnswers = async (n) => {
+  const ids = new Set(s.posts.slice(n).map((p) => p.id));
+  const mine = state.outcomes.filter((o) => ids.has(o[0]) && o[1] === 'pending');
+  if (!mine.length) return;
+  for (const o of mine) o[1] = 'done';
+  s.push('outcomes');
+  await caughtUp();
+};
 // Each start three times: with the other column's selection where the
 // start leaves it, on another message (the channel's on c-6.0, whose own
 // link preview x would remove; the thread's on its root), so a key that
@@ -241,6 +254,7 @@ for (const [sn, st, pick] of Object.entries(starts).flatMap(([sn, st]) => [[sn, 
       await pressKeyRelease([q], k);
       await sleep(150);
       const pressed = await actedOn(n);
+      await slkAnswers(n);
       await tidy();
       await begin(sn, false, pick);
       await inView(q);
@@ -252,6 +266,7 @@ for (const [sn, st, pick] of Object.entries(starts).flatMap(([sn, st]) => [[sn, 
       await sleep(250);
       await caughtUp();
       const clicked = await actedOn(n);
+      await slkAnswers(n);
       msgKeyCells++;
       if (pressed !== clicked) msgKeyBad.push([cell, `down, ${k}, up: ${pressed}`, `a click, then ${k}: ${clicked}`]);
     } catch (e) {
