@@ -101,7 +101,7 @@ slk.action({
 // Open thread: Enter on a channel message, its button, or a click on its
 // replies line opens its thread in slk, as Enter does in slk; the page
 // shows it when slk does.
-const openThread = { name: 'open-thread', label: 'Open the thread of' };
+const openThread = { name: 'open-thread', label: 'Open the thread of', what: '↵ or the replies line' };
 slk.action({
   name: 'open-thread',
   label: 'Open thread',

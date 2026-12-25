@@ -56,6 +56,20 @@ lose its sentence in `CLAUDE.md`; its row stays.
 | Nothing the page loads uses WebAssembly | check: `tools/pagetest/static.mjs` "no file the page loads uses WebAssembly", and `tools/pagetest/no-wasm.mjs`, which runs the page in a Chrome with it off | Page gate |
 | Formatting and highlighting are done in Go on the server or in plain JavaScript | check: `tools/pagetest/no-wasm.mjs` | Page gate |
 
+## Every press shows at once that it was taken
+
+| Rule | Held by | Runs |
+|---|---|---|
+| A key or click that asks slk for something changes what was pressed in the same frame, or puts the page's pending sign on it, and the sign ends with the answer or a refusal | check: `tools/pagetest/feedback.mjs`, over each press in `tools/pagetest/feedback/table.mjs`, (in the press's frame the pressed fill reads against the ground and the arc, or what it will replace drawn dim, shows; the arc has one stroke and sits on the middle of what it replaces, no wider than that; outlines inside a pressed message's card read against its fill; what was pressed and what is beside it stay where they were drawn), and `tools/pagetest/static.mjs` "add the action to presses with the press that sends it" | Page gate |
+| The same, for the action types the table lists as not pressed yet (`undriven`) and for what a press owes (`owes`) | none yet: each is listed in `tools/pagetest/feedback/table.mjs`, and `tools/pagetest/feedback.mjs` fails when an owed name passes | |
+| The sign holds back a second press only where slk would refuse it, and every wait ends | check: `tools/pagetest/feedback.mjs` (a reaction taken back off and a second message by a click on Send both reach slk while the first waits; a request slk never answers ends after 10 s with words), `tools/pagetest/static.mjs` "the page's onceTypes is slk's rows that wait for Slack and are not marked again", `tools/pagetest/pointer.mjs` "a double click on a conversation in the list: both clicks act", `tools/pagetest/session-composer.mjs` (the panel's Queue after an Interrupt) | Page gate |
+| There is one pending sign | check: `tools/pagetest/static.mjs` "a script draws no wait of its own" | Page gate |
+| A refusal, and no answer, says why beside what was pressed | check: `tools/pagetest/feedback.mjs` (the reason, and the words for no answer and for a lost outcome, are in view once the sign is gone; the reason stands within 80 px of what was pressed; the no-answer words say what to do next by the kind of act; a sentence that wraps goes on under its words), and `tools/pagetest/lost-outcome.mjs` | Page gate |
+| A refusal, and no answer, puts back what was typed | check: `tools/pagetest/lost-outcome.mjs`, for a reply whose outcome was lost; no check walks the other fields | Page gate |
+| A wait names itself from the press | check: `tools/pagetest/feedback.mjs` (the key line's word for a request that moves the keys; after Esc stops the wait the sign is gone and the same press sends again) | Page gate |
+| What a key dismisses a click dismisses: a wait | check: `tools/pagetest/feedback.mjs` (`clickstops`: a click on the key line's "Esc Stop waiting" stops the wait as Esc does) | Page gate |
+| A wait drops no key without saying so, and what a key dismisses a click dismisses, elsewhere | none yet | |
+
 ## Fork layout: fork code lives in fork-only files
 
 | Rule | Held by | Runs |

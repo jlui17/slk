@@ -249,7 +249,7 @@ async function closeThread() {
     });
     return;
   }
-  say(res?.text || 'slk did not answer. Close the thread in slk.', 'failed');
+  say(res?.text || 'slk did not answer. Press q or ✕ again.', 'failed');
 }
 
 // q closes the thread, the header's back link and ✕ too.

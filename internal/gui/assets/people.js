@@ -77,7 +77,7 @@
   async function ask(id, msg, user) {
     const res = await slk.post({ type: 'profile', id, ...slk.target(msg), user });
     if (res?.status !== 202) {
-      if (card?.id === id) refusedCard(msg, 'failed', res?.text || 'slk did not answer. Look at slk, then try again.');
+      if (card?.id === id) refusedCard(msg, 'failed', res?.text || 'slk did not answer. Press K or the name again.');
       return;
     }
     slk.track(id, (state, reason) => {

@@ -11,6 +11,7 @@ import { assets, check, done, here } from './lib.mjs';
 import { scrollers } from './scrollers/table.mjs';
 import { redOrGreenIn } from './color/rule.mjs';
 import { messageBoxes, otherTextBoxes } from './boxes/table.mjs';
+import { presses, undriven, noPress, ownSigns } from './feedback/table.mjs';
 
 // code is a script with its comments taken out, line for line (a line
 // comment, and a block comment's lines), so line numbers stay true.
@@ -530,6 +531,16 @@ const onABlock = scripts.get('page.js').join('\n').match(/^const onAMessage = ne
 const onA = onABlock ? [...onABlock[1].matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]) : [];
 check('onAMessage, the types slk.post refuses with no message, is every type whose handler in slk looks its message up', handled.length > 70 && onMessage.length > 10 && onMessage.every((t) => onA.includes(t)) && onA.every((t) => onMessage.includes(t)),
   { missing: onMessage.filter((t) => !onA.includes(t)), extra: onA.filter((t) => !onMessage.includes(t)), handlers: handled.length });
+// A second press the page holds back is one slk would refuse: an action
+// identical to one that still waits for Slack, but of a row marked again
+// (threadpage_samechange_fork.go). Only a row with settle waits for
+// Slack, and the page's list of the types it holds back (onceTypes:
+// pending.js locks no other) is slk's rows with settle and without again.
+const listOf = (name) => new Set([...(pageCode.match(new RegExp(`^const ${name} = new Set\\(\\[([\\s\\S]*?)\\]\\);$`, 'm'))?.[1] || '').matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]));
+const rowOfType = new Map([...fs.readFileSync(path.join(uiDir, 'threadpage_actions_fork.go'), 'utf8').matchAll(/gui\.(Action\w+):\s*\{do: \(\*App\)\.(\w+)([^}]*)\}/g)].map(([, c, fn, rest]) => [actionNames.get(c), { settles: /settle:/.test(rest), fn }]));
+const againRows = [...fs.readFileSync(path.join(uiDir, 'threadpage_actions_fork.go'), 'utf8').matchAll(/gui\.(Action\w+):\s*\{[^}]*\bagain: true[^}]*\}/g)].map((m) => actionNames.get(m[1])).sort();
+const onceRows = [...rowOfType].filter(([t, r]) => r.settles && !againRows.includes(t)).map(([t]) => t).sort();
+check("the page's onceTypes is slk's rows that wait for Slack and are not marked again", againRows.length >= 4 && onceRows.length >= 10 && JSON.stringify([...listOf('onceTypes')].sort()) === JSON.stringify(onceRows), { page: [...listOf('onceTypes')].sort(), slk: onceRows, again: againRows });
 // A send or a reply is judged by the box whose text it sends (page.js,
 // retargeted), never by where the cursor is: its Send button may have it.
 // Each script that posts one names that field (an edit names its own),
@@ -539,7 +550,7 @@ const textPosts = [...scripts.keys()].filter((f) => f.endsWith('.js')).flatMap((
 const sessionSrc = scripts.get('session.js').join('\n');
 check('every send, reply and edit names the field whose text it sends, the Claude Code panel\'s prompt and typed answer name its box, and slk.post asks whether slk changed where that box sends of that field, not of the cursor',
   textPosts.length >= 2 && textPosts.every((p) => /\bfield: area\b/.test(p.opts))
-    && /slk\.post\(\{ type, id, [^\n]*\}, \{ field: from \}\);/.test(sessionSrc) && /send\('answer-session', [^\n]*, null, null, field\);/.test(sessionSrc) && /send\('send-to-session', [^\n]*, null, field\);/.test(sessionSrc)
+    && /slk\.post\(\{ type, id, [^\n]*\}, \{ on, field: from \}\);/.test(sessionSrc) && /send\('answer-session', [^\n]*, null, null, field\);/.test(sessionSrc) && /send\('send-to-session', [^\n]*, null, field\);/.test(sessionSrc)
     && /^ {4}if \(sendTypes\.has\(action\.type\) && field && retargeted\.has\(field\)\) \{$/m.test(pageSrc) && (pageSrc.match(/retargeted\.has\(/g) || []).length === 1,
   textPosts);
 check('slk.post refuses an action on a message that names no message before anything else', /^ {2}post\(action, [^\n]*\n {4}if \(onAMessage\.has\(action\.type\) && !shownMessage\(action\)\) \{\n {6}return Promise\.resolve\(\{ status: 0,/m.test(fs.readFileSync(path.join(assets, 'page.js'), 'utf8')), '');
@@ -1440,6 +1451,7 @@ rule("a cut press's touch mousedown lands nothing, as its release and click (the
   const clearNamed = [
     ['agents.js', "for (const el of document.querySelectorAll('.agent-pill')) el.remove();", "herdr's agents on a thread's replies line: inline in a line that stays, no control of their own (a press there is on the replies line), and not slk's"],
     ['press.js', "b.querySelector(':scope > .busy')?.remove();", 'the Sending word inside a Block Kit button waiting for slk: the button, what a press is on, stays'],
+    ['pending.js', "for (const a of ownOf(el, '.taken-arc')) a.remove();", 'the arc inside what he pressed while slk has not answered: what he pressed stays, and the arc is under no pointer where it is no icon of a control'],
     ['delete.js', 'gone?.remove();', 'the gone state of a deleted thread: its stream is empty, with no message or layer of his in it'],
     ['threadstate.js', "for (const el of document.querySelectorAll('.ts-title, .ts-new')) el.remove();", "the pinned thread's title in the thread's header, not a stream and no control; and its New line, a divider of slk's with no control, drawn again in apply"],
     ['threadstate.js', 'sentenceRow.replaceChildren();', "the pinned thread's sentence under the thread's header, not a stream"],
@@ -1477,6 +1489,7 @@ rule("a cut press's touch mousedown lands nothing, as its release and click (the
   }
   const ownNamed = [
     ['jump.js', 'if (ws && ws.nextElementSibling !== jumpTo) ws.after(jumpTo);', "the Jump to button, after the workspace's name at the list's top"],
+    ['list.js', 'if (row) row.after(listNote);', "the list's note, under the row it is about while it says something"],
     ['picker.js', 'if (ls && ls.firstElementChild !== head) ls.prepend(head);', "the t3 look's \"Slack\" heading at the list's top (picker.css shows it in the Slack and pick views only), with its filter button after it"],
   ];
   const own = named(sites, ownNamed);
@@ -1828,6 +1841,7 @@ const rawLoads = {
 // alone do not hold the paint's stamp (element timing stamps the marker
 // without them): a check holds the paint through paint/held.mjs.
 const clockChanges = {
+  'feedback.mjs:408': 'the page\'s 10 s timers kept for the check to run (the bound on a wait), its other timers run',
   'box-contract.mjs:1511': 'the page\'s frames come 400 ms late while a box\'s draw fails, as on a busy machine, and are given back once the row has waited',
   'paint/held.mjs:25': 'the page\'s paint held: its frames, with the stamp\'s marker hidden, for the checks that send an input before the paint',
   'paint/held.mjs:33': 'the paint given back: its frames run, the marker shown',
@@ -2392,6 +2406,35 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   check('the font rule fails on a canvas given cs.font, and passes one given slk.canvasFont(cs) and a read of the font\'s size',
     reads(['ruler.font = cs.font;', 'c.font = getComputedStyle(area).font;']).length === 2 && reads(['ruler.font = slk.canvasFont(cs);', 'const size = parseFloat(cs.fontSize);']).length === 0);
 }
+
+// Every press shows at once that it was taken (CLAUDE.md). Every action
+// type slk takes is in the feedback table (feedback/table.mjs): pressed
+// by feedback.mjs, listed as not pressed yet, or one no press sends. The
+// page has one sign for the wait (pending.js), which every request of
+// the reader's gets from slk.post: a script that draws a wait of its own
+// is a row of ownSigns, with why.
+{
+  const lib = await import('./lib.mjs');
+  const types = lib.actionRows.map((r) => r.type);
+  const unpressed = Object.values(undriven).flat();
+  const rows = [...presses.map((r) => r.type), ...unpressed, ...Object.keys(noPress)];
+  rule('every action type slk takes is in the feedback table (tools/pagetest/feedback/table.mjs): add the action to presses with the press that sends it, and feedback.mjs holds it to the rule', [
+    ...types.filter((t) => !rows.includes(t)).map((t) => `${t}: no row`),
+    ...[...new Set(rows)].filter((t) => !types.includes(t)).map((t) => `${t}: a row for a type slk does not take`),
+    ...unpressed.filter((t) => presses.some((r) => r.type === t) || t in noPress).map((t) => `${t}: listed as not pressed yet, and in another list`),
+  ]);
+  const alone = [...new Set([...lib.postedAlone.filter((t) => types.includes(t)), ...lib.quietTypes])].sort();
+  check('the types the feedback table says no press sends are the ones slk lists as posted alone or quiet', JSON.stringify(Object.keys(noPress).sort()) === JSON.stringify(alone), { table: Object.keys(noPress).sort(), slk: alone });
+  const signRe = /setAttribute\(\s*['"`]aria-busy['"`]|['"`]busy['"`]/;
+  const counts = {};
+  for (const l of find(signRe, ['pending.js'])) counts[l.slice(0, l.indexOf(':'))] = (counts[l.slice(0, l.indexOf(':'))] || 0) + 1;
+  rule('a script draws no wait of its own: a request shows on what was pressed through the page\'s sign (pending.js; name what was pressed with slk.post\'s on), or the script is a row of ownSigns (tools/pagetest/feedback/table.mjs) with why and how many lines draw it', [
+    ...Object.entries(counts).filter(([f, n]) => ownSigns[f]?.[0] !== n).map(([f, n]) => `${f}: ${n} lines set aria-busy or name 'busy', the table says ${ownSigns[f]?.[0] ?? 'nothing'}`),
+    ...Object.keys(ownSigns).filter((f) => !counts[f]).map((f) => `${f}: a row, and no line of it draws a wait`),
+  ]);
+  check('the rule above finds a wait drawn each way', ["r.setAttribute('aria-busy', 'true');", "tell(msg, 'busy', 'Forwarding…');", "word.className = 'busy';"].every((l) => signRe.test(l)) && !signRe.test("r.removeAttribute('aria-busy');"), '');
+}
+
 // The hold is gone from the page, and with it slk.holding, slk.holds,
 // slk.heldPainted, slk.seenPaint, slk.shownUntil, slk.holdMoved and
 // slk.chordDrops. lib.mjs still gives the page under test the first five

@@ -1038,8 +1038,10 @@ const slk = {
   // page's template carries) go without; any other is refused here, as a
   // fault of the page's, and slk never hears of it. after is a promise the
   // request waits for, taken now and sent once that settles; keepalive
-  // sends it as the page goes away.
-  post(action, { since = null, after = null, keepalive = false, field = null } = {}) {
+  // sends it as the page goes away. on is what the reader pressed to
+  // send it, when that is not what his key or click landed on, and null
+  // for a sender that says the wait itself (pending.js).
+  post(action, { since = null, after = null, keepalive = false, field = null, on } = {}) {
     if (onAMessage.has(action.type) && !shownMessage(action)) {
       return Promise.resolve({ status: 0, text: 'That names no message the page shows, so nothing was sent.' });
     }
@@ -1080,6 +1082,13 @@ const slk = {
       act.moving = action.id;
       act.movingType = action.type;
       act.movingSince = token;
+      // The key line names the wait from this press, once it is long
+      // enough to notice (openingLine).
+      setTimeout(() => {
+        if (choice.chosen()?.waiting !== action.id || opening) return;
+        opening = true;
+        slk.keyline();
+      }, waitNamedAfter);
     }
     if (slk.inAct()) act.sent.push(action.id);
     // One sent on the ticket of his act, while he did nothing since, is
@@ -1108,7 +1117,7 @@ const slk = {
         return null;
       }
     })();
-    for (const w of this.postWatchers) w(action, res);
+    for (const w of this.postWatchers) w(action, res, on);
     // slk refusing such a request, or not answering, settles it too.
     if (moving) {
       res.then((r) => {
@@ -1120,8 +1129,8 @@ const slk = {
     return res;
   },
   postWatchers: [],
-  // posted has watch(action, res) see every action the page posts, as it
-  // posts it, and the promise of slk's answer.
+  // posted has watch(action, res, on) see every action the page posts, as
+  // it posts it, the promise of slk's answer, and post's on.
   posted(watch) {
     this.postWatchers.push(watch);
   },
@@ -1144,27 +1153,44 @@ const slk = {
   // made (settings.js: the theme added).
   tracked: new Map(),
   track(id, settle) {
-    this.tracked.set(id, settle);
+    // Each that tracks id hears it: its sender, and the sign on what the
+    // reader pressed (pending.js).
+    // One that throws does not keep the outcome from the next.
+    const first = this.tracked.get(id);
+    this.tracked.set(id, first ? (...a) => {
+      try {
+        first(...a);
+      } finally {
+        settle(...a);
+      }
+    } : settle);
     // A type slk never names an outcome for is settled by its sender
     // alone: nothing here can tell it lost.
-    if (!neverNamed.has(sentRequests.get(id)?.type)) trackedUnder.set(id, { process: choice.counter()?.process || '', named: false });
+    if (!trackedUnder.has(id) && !neverNamed.has(sentRequests.get(id)?.type)) trackedUnder.set(id, { process: choice.counter()?.process || '', named: false });
     this.settleAll();
   },
 
   // act runs an action on msg that needs nothing but its target: slk
-  // refusing it, or Slack failing it, shows as a note under msg.
+  // refusing it, or Slack failing it, shows as a note under msg. The same
+  // action on msg again, while slk has not answered the first, sends
+  // nothing more (pending.js).
   async act(a, msg, fields = {}) {
+    const action = { type: a.name, ...this.target(msg), ...fields };
+    if (slk.taking(action)) return;
     const id = newID();
     notes.delete(msg.id);
     redraw();
-    const res = await this.post({ type: a.name, id, ...this.target(msg), ...fields });
+    const res = await this.post({ ...action, id });
     if (res?.status === 202) {
       this.track(id, (state, reason) => {
         if (state === 'refused' || state === 'failed') note(msg.id, state, reason);
       });
       return;
     }
-    note(msg.id, 'failed', res?.text || `slk did not answer. Check the message before you ${a.label.toLowerCase()} it again.`);
+    // An act that changes nothing (it opens or moves: movers) he can
+    // press again; one that changes something he checks first.
+    const again = movers.has(a.name) ? `Press ${a.what || a.keyLabel || a.key || a.label} again.` : `Check the message before you ${a.label.toLowerCase()} it again.`;
+    note(msg.id, 'failed', res?.text || `slk did not answer. ${again}`);
   },
 
   // keyline draws the keys that work now, as many as fit whole: the
@@ -2713,7 +2739,8 @@ slk.writesTo = (field, target, { sends = false } = {}) => {
   writesTo.set(field, target);
   if (sends) sendFields.add(field);
 };
-let opening = false; // the key line says "Opening…": an act came while chosen waits
+let opening = false; // the key line says "Opening…": chosen has waited waitNamedAfter ms, or an act came while it waits
+const waitNamedAfter = 150; // ms: a wait for slk's answer shorter than this is not named
 
 // slk's answer to a request that names a counter it has moved from, as
 // slk says it (slkMoved, internal/ui): an upload so refused sent nothing
@@ -4086,7 +4113,7 @@ function admit(e, kind) {
   // Before the first paint the page shows nothing he could have chosen.
   if (!c) return false;
   if (c.waiting) {
-    if (e.type === 'keydown' && e.key === 'Escape') giveUpWait(e);
+    if ((e.type === 'keydown' && e.key === 'Escape') || (kind === 'press' && e.target.closest?.('#keyline .stop-wait'))) giveUpWait(e);
     else if (kind !== 'hover' && !opening) {
       opening = true;
       slk.keyline();
@@ -4099,10 +4126,12 @@ function admit(e, kind) {
 
 // giveUpWait stops waiting for slk's answer, on the reader's Esc: an act
 // of his, so the request is no longer his last act's, and the keys stay
-// where his act left them (W5).
+// where his act left them (W5). What he pressed stops showing the wait
+// and takes a press again (pending.js).
 function giveUpWait(e) {
   markActed(e);
   givenUp.add(choice.chosen().waiting);
+  slk.sign.end(choice.chosen().waiting);
   if (givenUp.size > 64) givenUp.delete(givenUp.values().next().value);
   choice.stayPut();
   opening = false;
@@ -4119,18 +4148,35 @@ function refusedHere() {
 }
 
 // openingLine draws the key line while the page waits for slk to answer
-// the reader's request and an act came meanwhile: a quiet word for what
-// it waits for (waitWords, "Opening…" by default; page.css shows it only
-// if the wait goes on), and Esc.
+// the reader's request, from waitNamedAfter ms after his press or from
+// his next act, the sooner: a quiet word for what it waits for
+// (waitWords, "Opening…" by default; page.css shows it only if the wait
+// goes on), and Esc.
 // waitWords is the word for a request that opens nothing. The page's own
 // for now: slk could name it beside moves.
-const waitWords = { 'form-submit': 'Sending…', send: 'Sending…', reply: 'Sending…' };
+const waitWords = {
+  'form-submit': 'Sending…', send: 'Sending…', reply: 'Sending…', press: 'Sending…', 'apphome-press': 'Sending…',
+  'close-thread': 'Closing…', 'form-close': 'Closing…',
+  'switch-workspace': 'Switching…',
+  'walk-unread': 'Moving…', 'walk-mentions': 'Moving…', 'walk-history': 'Moving…', 'back-jump': 'Moving…', 'jump-to-mark': 'Moving…', 'toggle-activity': 'Moving…',
+  command: 'Running…', 'command-line': 'Running…', 'shortcut-run': 'Running…',
+};
 function openingLine() {
   const text = document.createElement('span');
   text.className = 'opening';
   text.setAttribute('role', 'status');
   text.textContent = waitWords[choice.chosen().waitingType] || 'Opening…';
-  hints.replaceChildren(text, hintElement({ keys: ['Esc'], label: 'Stop waiting' }));
+  // The word shows waitNamedAfter ms after the press it waits for, not
+  // after the act that drew this line.
+  text.style.animationDelay = `${Math.max(0, waitNamedAfter - (performance.now() - choice.chosen().at))}ms`;
+  // A press on it stops the wait as Esc does (admit): what a key
+  // dismisses a click dismisses.
+  const stop = document.createElement('button');
+  stop.type = 'button';
+  stop.className = 'stop-wait';
+  stop.tabIndex = -1;
+  stop.append(slk.keyCap('Esc'), ' Stop waiting');
+  hints.replaceChildren(text, stop);
 }
 
 // restOf opens the rest of his press mid, which slk's data came into
@@ -5547,7 +5593,8 @@ slk.part('outcomes', (html) => {
   // slk let go of the request the keys wait for (it keeps only its last
   // outcomes) before the page heard how it ended: W5 takes it as failed,
   // and no sender says so (watchTyping).
-  else if (c?.waiting && was.has(c.waiting)) refusing = { id: c.waiting, state: 'failed', reason: 'slk did not say how your request ended.', unsaid: true };
+  // An emptied part says nothing about what slk keeps (outcomesServed).
+  else if (c?.waiting && was.has(c.waiting) && outcomesServed) refusing = { id: c.waiting, state: 'failed', reason: 'slk did not say how your request ended.', unsaid: true };
 });
 // postedAlone is the types slk lets the page post with no act of the
 // reader's behind it (slk.post).
@@ -5599,6 +5646,15 @@ const trackedUnder = new Map();
 // neverNamed is the types slk names no outcome for (quiet in pageActions,
 // internal/ui/threadpage_actions_fork.go; tools/pagetest/static.mjs holds
 // the list to Go's): a tracked one is never judged lost.
+// onceTypes is the types slk refuses a second identical one of while the
+// first waits for Slack (internal/ui/threadpage_samechange_fork.go): its
+// rows that can wait for Slack (settle) and are not marked again. Those
+// alone the page holds back (pending.js). Every other type slk takes
+// again: a second reply or send of the same words, a reaction taken back
+// off and a file attached twice are what the reader meant, and what slk
+// does in its own step (a conversation opened, a thread closed) it does
+// again, as a double click on a list's row asks.
+const onceTypes = new Set(['jump', 'edit', 'delete', 'press', 'copy', 'open-link-in', 'forward', 'remove-preview', 'activity-read', 'drafts-delete', 'mark-unread', 'star', 'show-pane', 'presence', 'form-submit', 'shortcut-list', 'apphome-press']);
 const neverNamed = new Set(['draft', 'complete-list', 'inbox-fetch', 'preview-thread', 'hidden-list', 'presence-open', 'draft-preview', 'fold-rule-preview']);
 const lostWords = 'slk did not say how this ended. It may have gone through: check before you do it again.';
 const restartWords = 'slk started again before it said how this ended. It may have gone through: check before you do it again.';

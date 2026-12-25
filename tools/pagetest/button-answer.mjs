@@ -418,8 +418,8 @@ for (const by of ['click', 'key']) {
 // ---------- the app changes nothing ----------
 {
   // Slack took the press and the app left the message as it was: after
-  // 10 s the word comes off, and nothing is said. An answer later than
-  // that says nothing either.
+  // 10 s the word comes off, and a quiet line says so. An answer later than
+  // that says nothing.
   await fresh();
   await click(`${sel(P)} .body p`);
   await key('b');
@@ -433,19 +433,19 @@ for (const by of ['click', 'key']) {
   check('9 s after the press, with no change of the message, Hold still says Sending', (await sign(P, 0)).text === 'HoldSending' && (await noteOf(P)) === null, [await sign(P, 0), await noteOf(P)]);
   await sleep(10300 - (Date.now() - t0));
   const w = await where();
-  check('10 s after it the word is gone, with no line under the message, nothing held and his keys still on Hold', JSON.stringify([await sign(P, 0), await sign(P, 1)]) === JSON.stringify([{ text: 'Hold', waiting: false, aria: null }, { text: 'Ship it', waiting: false, aria: null }]) && (await noteOf(P)) === null && !(await held()) && w.focus === `m-${P}#0`, [await sign(P, 0), await sign(P, 1), await noteOf(P), await held(), w]);
+  check('10 s after it the word is gone, a quiet line under the message says Slack took the press and the app has not answered, nothing held and his keys still on Hold', JSON.stringify([await sign(P, 0), await sign(P, 1)]) === JSON.stringify([{ text: 'Hold', waiting: false, aria: null }, { text: 'Ship it', waiting: false, aria: null }]) && /^info: Slack took Hold\. .+ has not answered yet\.$/.test(await noteOf(P)) && !(await held()) && w.focus === `m-${P}#0`, [await sign(P, 0), await sign(P, 1), await noteOf(P), await held(), w]);
   parts.thread = answers.gone();
   slk.push('thread');
   await sleep(400);
   const q = await quiet();
-  check('the buttons go later than 10 s after his press: the page says nothing, and his keys are on the message', onMessage(q, P), q);
+  check('the buttons go later than 10 s after his press: the page says nothing, his keys are on the message, and the line went with the message the app drew again', onMessage(q, P) && (await noteOf(P)) === null, [q, await noteOf(P)]);
 }
 {
   // slk never says where the press stands.
   await fresh();
   await click(btn(P, 0));
   await sleep(10400);
-  check('slk says nothing of the press for 10 s: Hold takes a press again, and a line under the message says slk has not said', !(await sign(P, 0)).waiting && (await noteOf(P)) === 'failed: slk has not said whether Slack took the press of Hold. Check the message before you press it again.', [await sign(P, 0), await noteOf(P)]);
+  check('slk says nothing of the press for 10 s: Hold takes a press again, and a line under the message says so in the words of any request slk did not answer', !(await sign(P, 0)).waiting && (await noteOf(P)) === 'failed: slk did not answer. Check the message before you press Hold again.', [await sign(P, 0), await noteOf(P)]);
 }
 {
   // slk still waits for Slack at 10 s: the press stays on its way until

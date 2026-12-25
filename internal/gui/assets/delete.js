@@ -61,7 +61,9 @@
     deleting.set(a.id, a);
     redrawAll();
     const id = newID();
-    const res = await slk.post({ type: 'delete', id, ...slk.target(a) });
+    // The delete says the wait itself (the message marked Deleting): the
+    // page's sign is not on the message beside it (on: null, pending.js).
+    const res = await slk.post({ type: 'delete', id, ...slk.target(a) }, { on: null });
     const done = (state, reason) => {
       deleting.delete(a.id);
       if (state !== 'done') note(a.id, state, reason);

@@ -516,10 +516,13 @@ function makeBox(dock, o) {
     clearTimeout(timer);
     timer = null;
     if (!hold) draftWrite(cur);
+    // Send says the wait itself (the message marked Sending, or "Sending"
+    // on the button) and takes his next words at once: the page's sign is
+    // not on it and does not hold it back (on: null, pending.js).
     const posted = slk.post({
       type: o.type, id, team: target.team, channel: target.channel, thread: target.ts,
       text, ...(o.also ? { broadcast: also } : {}), files,
-    }, { after: draftChain, field: area });
+    }, { after: draftChain, field: area, on: null });
     if (atOnce) {
       // The page itself refuses some sends before they leave it (the
       // first from a box slk gave another place to send to, slk gone):

@@ -272,5 +272,26 @@ await seenVersion();
 const sentOnce = await boxNow();
 check('... and when slk says done the box is as after any reply, with one reply sent', sentOnce.value === '' && sentOnce.note === '' && sent('reply').filter((p) => p.text === 'Still going out.').length === 1, { sentOnce, replies: sent('reply').map((p) => p.text) });
 
+// ---------- the request his keys wait for, and slk empties its parts ----------
+// An emptied outcomes part says nothing about what slk keeps: the wait
+// goes on, and nothing says slk let go of the request.
+await page.reload();
+await page.endHold();
+await page.asReader("select(document.getElementById('m-3.0'))");
+await key('E');
+await sleep(100);
+const waited = sent('begin-edit').at(-1);
+state.outcomes.push([waited?.id, 'pending', '']);
+s.push('outcomes');
+await seenVersion();
+state.emptied = true;
+s.commits = [];
+s.version += 4;
+s.push('outcomes', { by: '', place: s.place });
+await seenVersion();
+const emptyNow = { waits: await js('slk.chosen()?.waiting || ""'), says: await js(`document.querySelector('.keyline').textContent.includes('slk did not say how your request ended')`) };
+check('the request his keys wait for is still waited for while slk serves the outcomes part empty, and nothing says slk let go of it', !!waited && emptyNow.waits === waited.id && !emptyNow.says, emptyNow);
+state.emptied = false;
+
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();

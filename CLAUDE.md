@@ -31,6 +31,16 @@ The page slk serves (T3Slack) must work in a browser that has WebAssembly
 turned off: nothing the page loads may use WebAssembly. Formatting and
 highlighting are done in Go on the server or in plain JavaScript.
 
+## Every press shows at once that it was taken
+
+A key or click that asks slk for something changes what was pressed in the
+same frame: it shows what slk's answer will show, or it carries the page's
+one pending sign, which ends when the answer or a refusal comes. A refusal,
+and no answer, says why beside what was pressed and puts back what was
+typed. Nothing the reader did not ask for blocks the page: a wait names
+itself from the press, drops no key without saying so, and what a key
+dismisses a click dismisses.
+
 ## Fork layout: fork code lives in fork-only files
 
 This repo is a fork of gammons/slk that tracks `upstream/main`. Fork code

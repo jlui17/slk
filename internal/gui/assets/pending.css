@@ -1,0 +1,45 @@
+/* ---------- The sign that slk took a press (pending.js) ----------
+   What was pressed takes one pressed fill in the press's own frame
+   (--taken: the ink at 15% over whatever is under it, in every look and
+   theme), strong enough to read with no ring, and keeps it until the sign
+   ends. The page's turning arc joins it in a place that is there already:
+   its icon's or its glyph's at once; else what the arc will replace is
+   drawn dim at once, and the arc takes its place after 150 ms. Nothing
+   moves. Every arc is the muted grey, but in a button that keeps a fill
+   of its own, where it is the label's colour. */
+.taken { --taken: color-mix(in srgb, var(--ink) 15%, transparent); cursor: progress; background-image: linear-gradient(var(--taken), var(--taken)) !important; }
+/* A message's fill is its card's (page.css, .msg::before). */
+.msg.taken { background-image: none !important; }
+.msg.taken::before { background-image: linear-gradient(var(--taken), var(--taken)); }
+/* In a pressed message's card the outlines of what is in it keep their
+   contrast against the fill (1.2 to 1 or more, the bar the fill is held
+   to), and a button or a reaction in it takes the fill with the card, so
+   it does not read as pressed in. */
+.msg.taken { --line: color-mix(in srgb, var(--ink) 20%, transparent); --line-strong: color-mix(in srgb, var(--ink) 28%, transparent); }
+.msg.taken button.btn:not(.main), .msg.taken .react:not(.mine) { background-image: linear-gradient(var(--taken), var(--taken)); }
+.taken-holds { position: relative; }
+/* One arc everywhere: one stroke, as wide on the screen whatever the
+   arc's size, which pending.js gives it with its place (the middle of
+   what it replaces). Only its colour differs, on a primary button. */
+svg.taken-arc { position: absolute; fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; color: var(--ink-muted); pointer-events: none; animation: taken-spin 1.2s linear infinite; transform-origin: 50% 50%; }
+svg.taken-arc > path { vector-effect: non-scaling-stroke; }
+/* What the arc will replace, in the press's own frame. */
+.taken-dim { opacity: 0.4; }
+.taken-words { -webkit-text-fill-color: color-mix(in srgb, currentColor 40%, transparent); }
+.taken-words > img, .taken-words > .emoji, .taken-words > kbd { opacity: 0.4; }
+/* Words in a line of text (a link, a mention, a name): the pressed box
+   has the replies line's corners. */
+.taken-words:not(.btn) { border-radius: 8px; }
+/* In the place of an icon, a glyph, an emoji, a time, first glyphs or a
+   label: what was there keeps its room and is not drawn. */
+.taken-slot, .taken-label { -webkit-text-fill-color: transparent !important; }
+.taken-slot > :not(.taken-arc), .taken-label > :not(.taken-arc) { visibility: hidden; }
+/* A message with no time drawn: the arc at its end. */
+svg.taken-arc.at-end { top: 0; bottom: 0; right: 10px; margin: auto 0; width: 13px; height: 13px; }
+/* A primary button keeps its fill (look-t3.css), and its arc is drawn in
+   its label's colour. */
+.btn.main.taken-label > svg.taken-arc { color: inherit; }
+@keyframes taken-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  svg.taken-arc { animation: none; }
+}

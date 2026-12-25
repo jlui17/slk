@@ -1083,14 +1083,19 @@
   // or failure says why in a toast, with what still() says after it if
   // given, and failed(), if given, runs then. heard(state, reason), if
   // given, hears each word of slk's on it.
-  // from is the box whose words it sends: the page's send guard keeps
-  // back the first one after slk gave the box another thread's session
-  // (page.js, retargeted).
-  async function send(type, fields = {}, failed = null, heard = null, still = null, from = null) {
+  // on is slk.post's: null from the box's button, whose next press is
+  // another request (other words, Queue then Interrupt), and from the
+  // two moves that say their own wait, the interrupt (on every Interrupt
+  // of the box) and a choice of an option (on its chip), so the page's
+  // sign neither holds the button back nor draws beside theirs. from is
+  // the box whose words it sends: the page's send guard keeps back the
+  // first one after slk gave the box another thread's session (page.js,
+  // retargeted).
+  async function send(type, fields = {}, failed = null, heard = null, still = null, on = undefined, from = null) {
     const [channel, ts] = key().split('/');
     const id = newID();
     const says = (why) => [why, still?.()].filter(Boolean).join(' ');
-    const res = await slk.post({ type, id, team: root.dataset.team, channel, thread: ts, message: '', ...fields }, { field: from });
+    const res = await slk.post({ type, id, team: root.dataset.team, channel, thread: ts, message: '', ...fields }, { on, field: from });
     if (res?.status === 202) {
       slk.track(id, (state, reason) => {
         heard?.(state, reason);
@@ -1305,7 +1310,7 @@
     interruptWait = setTimeout(over, interruptWaitMs);
     drawPrimary(false);
     slk.keyline();
-    send('interrupt-session', {}, over);
+    send('interrupt-session', {}, over, null, null, null);
   }
   // stop stops the session at once, with no question: only by a Stop
   // that has been still for the still time.
@@ -1458,12 +1463,12 @@
       boxChanged(); // the button first: its width is the box's
       fitField();
     };
-    if (ask) send('answer-session', { request: ask, allow: false, text }, giveBack, null, null, field);
+    if (ask) send('answer-session', { request: ask, allow: false, text }, giveBack, null, null, null, field);
     else {
       const m = showSent(text, giveBack, first);
       const heard = (state, reason) => settleSent(m, state, reason);
-      if (first) send('start-session', { shown: root.dataset.choice, text }, giveBack, heard, null, field);
-      else send('send-to-session', resume ? { text, shown: root.dataset.continues || '' } : { text }, giveBack, heard, null, field);
+      if (first) send('start-session', { shown: root.dataset.choice, text }, giveBack, heard, null, null, field);
+      else send('send-to-session', resume ? { text, shown: root.dataset.continues || '' } : { text }, giveBack, heard, null, null, field);
     }
     // His click's send emptied the box, which turns the button under his
     // pointer (Queue to Interrupt): a second click, the rest of a double
@@ -2216,7 +2221,7 @@
       if (Object.keys(picks).length) return markPicks();
       unpick(chip);
       draw();
-    }, () => (boxKey() === box ? stillSays(option) : ''));
+    }, () => (boxKey() === box ? stillSays(option) : ''), null);
   }
   // stillSays is what option still is, by slk's own drawing of its menu
   // ("Mode is still Auto."): a refusal's toast ends with it, since the

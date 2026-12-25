@@ -41,6 +41,7 @@
     const own = was ? [...listSlot.children].filter((el) => el !== was) : [listNote];
     slk.keyed(listSlot, [ls, ...own], (el) => el.dataset.id || el.dataset.key || '', (el) => el.matches('.ls, .lviews, .lsec'));
     drawList();
+    placeNote();
   });
 
   function listShown() {
@@ -141,25 +142,38 @@
   }
 
   // openConversation asks slk to open the conversation; the list's open
-  // row follows slk once it has. A refusal says why under the list.
+  // row follows slk once it has. A refusal, and no answer, says why under
+  // the row.
   async function openConversation(row) {
-    if (row.dataset.view) return slk.openView(row.dataset.view, sayList); // a view's row (views.js)
+    const say = (kind, text) => sayList(kind, text, row);
+    if (row.dataset.view) return slk.openView(row.dataset.view, say); // a view's row (views.js)
     const id = newID();
     const team = listSlot.querySelector('.ls')?.dataset.team || '';
     sayList('', '');
     const res = await slk.post({ type: 'open-conversation', id, team, channel: row.dataset.id, thread: '', message: '' });
     if (res?.status === 202) {
       slk.track(id, (state, reason) => {
-        if (state === 'refused' || state === 'failed') sayList(state, reason);
+        if (state === 'refused' || state === 'failed') say(state, reason);
       });
       return;
     }
-    sayList('failed', res?.text || 'slk did not answer. Look at slk, then try again.');
+    // Opening a conversation changes nothing: he can press again.
+    say('failed', res?.text || 'slk did not answer. Press ↵ or the row again.');
   }
 
-  function sayList(kind, text) {
+  // sayList says text under the row it is about (row; by its ids, since
+  // slk draws the rows again), or under the list with none.
+  let noteFor = null;
+  function sayList(kind, text, row) {
     listNote.dataset.kind = kind;
     listNote.textContent = text;
+    noteFor = row ? { id: row.dataset.id || '', view: row.dataset.view || '' } : null;
+    placeNote();
+  }
+  function placeNote() {
+    const row = listNote.textContent && noteFor && [...listSlot.querySelectorAll('.lrow')].find((r) => (r.dataset.id || '') === noteFor.id && (r.dataset.view || '') === noteFor.view && r.getClientRects().length);
+    if (row) row.after(listNote);
+    else if (listNote.parentElement !== listSlot) listSlot.querySelector(':scope > .ls').after(listNote);
   }
 
   // enter is Enter in the list: open the conversation, or fold or open the

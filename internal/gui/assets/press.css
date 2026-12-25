@@ -1,10 +1,13 @@
 /* ---------- Buttons slk can press (press.js) ----------
-   The page's buttons (page.css), Slack's primary amber. From a press
-   until the app answers it the button is muted and says "Sending"; it
-   takes no second press until Slack took the first (aria-disabled). */
-button.btn.press.waiting { color: var(--ink-muted); border-color: var(--line-strong); }
+   The page's buttons (page.css). From a press until the app answers it
+   the button carries the page's sign (pending.css) in its own box and its
+   own colour, so the buttons beside it stay where they are: its label
+   dim, then the turning arc in the label's place. The word "Sending" is
+   in it for a reader who cannot see the arc, and takes no room. It takes
+   no second press until Slack took the first (aria-disabled). */
+button.btn.press.waiting { cursor: default; }
 button.btn.press.waiting[aria-disabled="true"] { cursor: progress; }
-button.btn.press .busy { margin-left: 8px; font-weight: 400; }
+button.btn.press .busy { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* The confirmation Slack asks for, under the buttons: a notice (page.css). */
 .notice.confirm { margin-top: var(--gap-block); }

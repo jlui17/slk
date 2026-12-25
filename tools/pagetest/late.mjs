@@ -297,8 +297,9 @@ const readers = {
   'opened Jump': () => page.key('p', { ctrl: true }),
 };
 // where is where his keys and text are; the cursor by its element's
-// classes less waiting, which a press's button drops once it is answered.
-const where = () => js("(() => { const a = document.activeElement; return { box: a?.matches('#col-chan .dock textarea') || false, text: document.querySelector('#col-chan .dock textarea').value, sel: slk.selected()?.id || '', row: document.querySelector('.vin .at')?.dataset.key || '', col: slk.col.id, cursor: a?.tagName + '.' + (a?.className || '').replace(/\\s*\\bwaiting\\b/, ''), pinned: slk.pinnedList?.active() ? slk.rows.lists.find((l) => l.name === 'pinned').key() : '' }; })()");
+// classes less waiting, which a press's button drops once it is answered,
+// and less the page's sign (pending.js), which goes with slk's answer.
+const where = () => js("(() => { const a = document.activeElement; return { box: a?.matches('#col-chan .dock textarea') || false, text: document.querySelector('#col-chan .dock textarea').value, sel: slk.selected()?.id || '', row: document.querySelector('.vin .at')?.dataset.key || '', col: slk.col.id, cursor: a?.tagName + '.' + (a?.className || '').replace(/\\s*\\b(waiting|taken(-\\w+)?)\\b/g, ''), pinned: slk.pinnedList?.active() ? slk.rows.lists.find((l) => l.name === 'pinned').key() : '' }; })()");
 // noteOn is the note under message id, while the reader can see it: on
 // screen in its column, under nothing (the box, a layer), and above the
 // fade the box lays over the messages' foot (.dock::before, page.css).
@@ -601,9 +602,12 @@ for (const name of registered) check(`the late arrival "${name}" is walked here`
 for (const name of Object.keys(things)) check(`"${name}", walked here, is registered (slk.late)`, registered.includes(name), registered);
 
 // A request that moves the keys makes them wait for slk's answer (page.js,
-// chosen): what the reader does meanwhile does nothing, the key line says
-// "Opening…", and the answer comes. Only once he stops waiting (Esc) is
+// chosen): what the reader does meanwhile does nothing, the key line
+// names the wait, and the answer comes. Only once he stops waiting (Esc) is
 // what he does next his, and the answer then comes as above.
+// waitWord is the key line's word for the wait of a thing whose request
+// opens nothing (page.js, waitWords); "Opening…" for the rest.
+const waitWord = { form: 'Sending…', jump: 'Moving…', 'form close': 'Closing…', 'thread close': 'Closing…' };
 const keyline = () => js(`[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))`);
 // preview-thread is the picker's read of the thread under its cursor,
 // posted by a timer (postedAlone), no act of his.
@@ -667,7 +671,7 @@ for (const [name, t] of Object.entries(things)) {
       await sleep(t.wait || 900);
       const came = await t.came();
       const got = early ? { error: early } : { line, sent, came, held: await js('slk.holding()') };
-      check(`${name}, the reader having ${who} while slk answers: that does nothing, the key line says Opening…, and it comes`, !early && line[0] === 'Opening…' && !sent.length && came && !got.held, got);
+      check(`${name}, the reader having ${who} while slk answers: that does nothing, the key line says ${waitWord[name] || 'Opening…'}, and it comes`, !early && line[0] === (waitWord[name] || 'Opening…') && !sent.length && came && !got.held, got);
       asked = await askAgain(t);
       if (missedAsk(name, who, asked)) continue;
       open = holdAnswer(who);

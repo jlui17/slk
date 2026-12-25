@@ -31,7 +31,7 @@
   // conversations, and the browser any other, in a new tab.
   slk.openLink = (href, msg) => {
     if (slkOpens(href)) {
-      slk.act({ name: 'open-link', label: 'Open' }, msg, { url: href });
+      slk.act({ name: 'open-link', label: 'Open', what: 'the link' }, msg, { url: href });
       return;
     }
     const a = document.createElement('a');

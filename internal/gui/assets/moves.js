@@ -45,15 +45,17 @@
     return document.querySelector('#list .ls')?.dataset.team || slk.target().team;
   }
 
-  // move asks slk to move as one of its keys does. done runs once slk
-  // has moved; tell says why it did not (say, by default).
-  async function move(type, fields = {}, { done, tell = say } = {}) {
+  // move asks slk to move as one of its keys does (what names the key).
+  // done runs once slk has moved; tell says why it did not (say, by
+  // default).
+  async function move(type, fields = {}, { done, tell = say, what = '' } = {}) {
     const id = newID();
     say('');
     tell('');
     const res = await slk.post({ type, id, team: team(), channel: '', thread: '', message: '', ...fields });
     if (res?.status !== 202) {
-      tell(res?.text || 'slk did not answer. Look at slk, then try again.', 'failed');
+      // A move changes nothing: he can press its key (what) again.
+      tell(res?.text || (what ? `slk did not answer. Press ${what} again.` : 'slk did not answer. Look at slk, then try again.'), 'failed');
       return;
     }
     slk.track(id, (state, reason) => {
@@ -63,11 +65,11 @@
   }
   slk.move = move;
 
-  slk.key('a', () => move('walk-unread', { step: 1 }), { label: 'Go to next unread conversation', group: 'Move', at: 'everywhere' });
-  slk.key('A', () => move('walk-unread', { step: -1 }), { label: 'Go to previous unread conversation', group: 'Move', at: 'everywhere' });
-  slk.key('Z', () => move('walk-mentions', { step: -1 }), { label: 'Go to previous mention', group: 'Move', at: 'everywhere' });
-  slk.key('Ctrl+H', () => move('walk-history', { step: -1 }), { label: 'Go back', group: 'Move' });
-  slk.key('Ctrl+L', () => move('walk-history', { step: 1 }), { label: 'Go forward', group: 'Move' });
+  slk.key('a', () => move('walk-unread', { step: 1 }, { what: 'a' }), { label: 'Go to next unread conversation', group: 'Move', at: 'everywhere' });
+  slk.key('A', () => move('walk-unread', { step: -1 }, { what: 'A' }), { label: 'Go to previous unread conversation', group: 'Move', at: 'everywhere' });
+  slk.key('Z', () => move('walk-mentions', { step: -1 }, { what: 'Z' }), { label: 'Go to previous mention', group: 'Move', at: 'everywhere' });
+  slk.key('Ctrl+H', () => move('walk-history', { step: -1 }, { what: 'Ctrl+H' }), { label: 'Go back', group: 'Move' });
+  slk.key('Ctrl+L', () => move('walk-history', { step: 1 }, { what: 'Ctrl+L' }), { label: 'Go forward', group: 'Move' });
   slk.key('Ctrl+A', () => move('toggle-activity'), { label: 'Open or leave Activity', inActions: () => (slk.viewKey?.().startsWith('activity ') ? 'Leave Activity' : 'Open Activity'), group: 'Move' });
 
   // ---------- A pasted link in Jump ----------

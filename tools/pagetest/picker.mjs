@@ -391,9 +391,14 @@ check('Enter pins the thread and opens it: the thread view, the keyboard in the 
 check('nothing sent names a time or an order', s.posts.filter((p) => ['pin-thread', 'preview-thread'].includes(p.type)).every((p) => Object.keys(p).every((k) => ['type', 'id', 'team', 'channel', 'thread', 'message', 'open', 'place'].includes(k))), s.posts.filter((p) => ['pin-thread', 'preview-thread'].includes(p.type)));
 await until(() => js("!!document.querySelector('#pn-toast .pn-undo')?.getClientRects().length"));
 from = s.posts.length;
+// Each that tracks the Undo (its sender, the page's sign, the picker)
+// is counted as it hears where the Undo stands.
+await js(`(() => { window.undoHeard = []; const track = slk.track; let n = 0; slk.track = function (id, settle) { const who = n++; return track.call(this, id, (...a) => { undoHeard.push(who + ' ' + a[0]); return settle(...a); }); }; })()`);
 await page.click('#pn-toast .pn-undo');
 await until(async () => (await where()).view === 'pick');
 w = await where();
+const undoHeard = await js('undoHeard');
+check('each that tracks the Undo of Pin and open hears that it is done once', undoHeard.length >= 2 && new Set(undoHeard).size === undoHeard.length, undoHeard);
 check('Undo of Pin and open unpins and puts the picker back on the same row', posted(from, 'undo-thread-move').length === 1 && w.view === 'pick' && w.sel === tss[2] && w.col === 'channel', { w, posts: posted(from) });
 
 from = s.posts.length;

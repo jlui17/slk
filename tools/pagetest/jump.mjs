@@ -303,6 +303,13 @@ check('a press beside the panel closes it', !(await J()).open, await J());
 for (let i = 0; i < 2 && !(await js("document.getElementById('list').getClientRects().length > 0")); i++) await key('h');
 await tab.click('#list .lrow[data-id="C2"]');
 await settle();
+// The stub has not answered the row's open-conversation: his keys wait
+// for it, and the key line names the wait (page.js, the moving line).
+// Then slk answers, the wait is over and the line is the list's again.
+check('a click on a list row names its wait in the key line while slk has not answered the open', JSON.stringify((await keyline()).slice(0, 2)) === JSON.stringify(['Opening…', 'Esc Stop waiting']), await keyline());
+p = sent('open-conversation').at(-1);
+state.outcomes.push([p.body.id, 'done', '']);
+slk.push('outcomes');
 // At 760 the line ends with "Ctrl+K Actions" and "? All keys" and has
 // no room for all of the list's hints: Jump is named where the line
 // has room for it (1270).

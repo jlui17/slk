@@ -239,3 +239,7 @@ writes
 late
 pending-stamp
 static
+
+[feedback] every press shows at once that it was taken: the sign on what was pressed, the wait's word in the key line, and how each ends
+feedback
+lost-outcome

@@ -273,7 +273,10 @@
   button.btn.main kbd { background: none; border-color: color-mix(in srgb, var(--on-primary) 55%, transparent); color: var(--on-primary); opacity: 1; }
   button.btn kbd { opacity: 1; color: var(--ink-name); border-color: var(--kbd-edge); }
   button.btn:focus-visible { outline-color: var(--blue); }
-  button.btn.press.waiting { background: var(--card); color: var(--ink-muted); border-color: var(--line-strong); box-shadow: none; }
+  /* A primary button that carries the page's sign (pending.css) keeps
+     its own colour, thinner, in place of the pressed fill: an app's
+     button that waits for the app, a form's Submit. */
+  button.btn.main.taken, button.btn.main.taken:hover { background-color: color-mix(in srgb, var(--primary) 64%, transparent); background-image: none !important; box-shadow: none; }
 
   /* A question or a warning under a message: the amber edge, a triangle. */
   .notice {

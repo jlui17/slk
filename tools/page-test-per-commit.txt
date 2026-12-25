@@ -65,6 +65,7 @@ read
 header
 postguard
 lost-outcome
+feedback
 restarted-slk
 moves
 presence

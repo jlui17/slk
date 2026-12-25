@@ -499,24 +499,19 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
 /* Under the box or a message: why the last action went nowhere, amber
    with a mark and words; or why the box is off, plain with its own
    mark. One that wraps has lines of about one length (balance), so no
-   word stands alone on its last line, and its lines are one height
-   apart: the mark hangs 4px under a line of words, and its margin
-   takes that out of the first line's height. The note has that room
-   under its last line instead (below), so a note of one line is as
-   tall as the mark made it. */
+   word stands alone on its last line; the mark is out of the line, so
+   its lines are one height apart. */
 .note { margin: 8px 0 0; font: 400 13.5px/20px var(--label-face); color: var(--ink-muted); text-wrap: balance; }
 .note:empty { display: none; }
 .note[data-kind="failed"], .note[data-kind="refused"] { color: var(--amber); }
+/* A sentence that wraps goes on under its words, not under its sign,
+   which sits on the middle of the first line. */
+.note[data-kind="failed"], .note[data-kind="refused"], .note[data-kind="blocked"], .note[data-kind="info"] { position: relative; padding-left: calc(var(--note-inset, 0px) + 24px); }
 .note::before {
-  display: inline-block; box-sizing: border-box; width: 18px; height: 18px; margin: 0 7px -4px 0;
+  position: absolute; left: var(--note-inset, 0px); top: 2.5px; width: 15px; height: 15px;
   border: 1.5px solid currentColor; border-radius: 50%;
-  font: 700 10px/12px var(--label-face); text-align: center; vertical-align: -2px; text-indent: 0;
+  font: 700 10px/12px var(--label-face); text-align: center;
 }
-/* A note that wraps goes on under its words, not under its mark: the
-   mark hangs in the note's left padding, which is the mark's width and
-   its margin (the mark's box is sized with its border, which a screen
-   draws 1 or 1.5 px wide). */
-.note:is([data-kind="failed"], [data-kind="refused"], [data-kind="blocked"], [data-kind="info"]) { padding: 0 0 4px 25px; text-indent: -25px; }
 .note[data-kind="failed"]::before, .note[data-kind="refused"]::before { content: "!"; }
 .note[data-kind="blocked"]::before { content: "\2013"; }
 
@@ -548,7 +543,7 @@ kbd.letter { font-family: var(--label-face); font-weight: 500; } /* slk.keyCap *
 .acts button:hover { background: rgba(255, 246, 234, 0.1); color: var(--ink-bold); }
 /* Under a message: why an action on it did nothing. */
 .msg .main > .note { margin-top: var(--gap-block); }
-.head-note { flex: none; max-width: var(--content); width: 100%; margin: 8px auto 0; padding: 0 var(--pad); box-sizing: border-box; }
+.head-note { --note-inset: var(--pad); flex: none; max-width: var(--content); width: 100%; margin: 8px auto 0; padding: 0 var(--pad); box-sizing: border-box; }
 
 /* The keyboard's row of a menu or a list: its small print would fall to
    3.98:1 on a selected row over the page (--sel on --float), so there it

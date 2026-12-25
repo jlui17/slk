@@ -10,13 +10,17 @@
 // Its names stay inside it: every script shares one global scope.
 (() => {
   // presses is every press on its way, by action id: { msg, index, block,
-  // action, label, state, over }, msg as slk.message gives it when he
-  // pressed, in the thread or the channel; state, slk's last word on
-  // it. A press is on its way until slk refuses it or says it failed,
+  // action, label, state, over, at }, at the time he pressed, msg as
+  // slk.message gives it when he pressed, in the thread or the channel;
+  // state, slk's last word on it. A press is on its way until slk refuses it or says it failed,
   // Slack took it and the app has drawn its message again since he
   // pressed, answerWithin is over with slk no longer waiting for Slack,
   // or he presses a button of that message again after Slack took it.
   const presses = new Map();
+  // unanswered is every message that says Slack took a press of it and
+  // its app has not answered, by message id: { msg, said }, said being
+  // the note that says it.
+  const unanswered = new Map();
   // answerWithin is how long after a press a change of its message is the
   // app's answer to it: the time slk takes a form as the answer to a
   // press (pageFormWithin, the terminal's appViewWait).
@@ -46,6 +50,8 @@
   // open its link or have slk press it. A button that asks selects its
   // message first, as a click on the message does: the question is about
   // the selected message.
+  // labelOf is the words on btn, without what its wait puts in it.
+  const labelOf = (btn) => [...btn.childNodes].filter((n) => !n.matches?.('.busy, .taken-arc')).map((n) => n.textContent).join('').trim();
   function press(btn, confirmed = false) {
     if (btn.getAttribute('aria-disabled') === 'true') return;
     const w = who(btn);
@@ -59,7 +65,7 @@
       slk.openLink(btn.dataset.url, msg);
       return;
     }
-    send(w, msg, btn.textContent, confirmed);
+    send(w, msg, labelOf(btn), confirmed);
   }
 
   async function send(w, msg, label, confirmed) {
@@ -68,7 +74,7 @@
     redraw();
     // A new press of the message is what the app answers next.
     for (const [old, o] of presses) if (o.state === 'done' && o.msg.el === msg.el) presses.delete(old);
-    const p = { ...w, label, state: '', over: false };
+    const p = { ...w, label, state: '', over: false, at: performance.now() };
     presses.set(id, p);
     newest = { id, msg, at: performance.now() };
     redrawPresses();
@@ -76,8 +82,21 @@
       p.over = true;
       if (presses.get(id) === p) redrawPresses();
     }, answerWithin);
-    const res = await slk.post({ type: 'press', id, ...slk.target(msg), index: w.index, block: w.block, action: w.action, drawn: w.drawn, confirmed });
-    if (res?.status === 202) return;
+    // on: null. The button's wait ends with the app's answer, not with
+    // slk's (pressMark draws the page's sign on it, slk.sign), so the
+    // page's own sign stays off it (pending.js).
+    const res = await slk.post({ type: 'press', id, ...slk.target(msg), index: w.index, block: w.block, action: w.action, drawn: w.drawn, confirmed }, { on: null });
+    if (res?.status === 202) {
+      // slk letting go of the press before it said how it ended (page.js,
+      // settleLost) ends it as failed, in slk's words for that.
+      slk.track(id, (state, reason) => {
+        if (state !== 'failed' || !presses.delete(id)) return;
+        if (newest?.id === id) newest = null;
+        redrawPresses();
+        note(msg.id, 'failed', reason);
+      });
+      return;
+    }
     presses.delete(id);
     if (newest?.id === id) newest = null;
     redrawPresses();
@@ -121,7 +140,8 @@
     });
   }
 
-  // The mark: the word on a button on its way. Until slk says Slack took
+  // The mark: the page's sign (slk.sign, pending.js) on a button on its
+  // way, and the word "Sending" in it. Until slk says Slack took
   // the press the button takes no second one (aria-disabled); after that
   // it keeps the word and the look, and takes a press as Slack's app
   // does. It comes off before a swap of the messages, so a message
@@ -132,9 +152,20 @@
         b.classList.remove('waiting');
         b.removeAttribute('aria-disabled');
         b.querySelector(':scope > .busy')?.remove();
+        slk.sign.off(b);
       }
     },
     apply() {
+      // The line that says the app has not answered goes once the app
+      // draws the message again; something else said there since took
+      // its place already.
+      for (const [at, u] of unanswered) {
+        if (notes.get(at) === u.said && slk.find(u.msg)?.el === u.msg.el) continue;
+        unanswered.delete(at);
+        if (notes.get(at) !== u.said) continue;
+        notes.delete(at);
+        redraw();
+      }
       for (const [id, p] of presses) {
         const o = outcomes.find((x) => x.id === id);
         if (o) p.state = o.state;
@@ -156,14 +187,16 @@
           continue;
         }
         // answerWithin passed. Slack took the press and the app answered
-        // some other way, or not at all: the word comes off, and nothing
-        // is said (a line under every such press would shift the messages
-        // under it to say what Slack's own app leaves unsaid). slk still
+        // some other way, or not at all: the sign comes off, and a quiet
+        // line says where the press stands, or he would be back at a
+        // button that looks untouched; it goes when the app draws the
+        // message again or he presses again (unanswered). slk still
         // waiting for Slack settles it itself. slk silent all that time
-        // is said.
+        // is said as any request slk did not answer is.
         if (p.over && p.state !== 'pending') {
           presses.delete(id);
-          if (p.state !== 'done') note(p.msg.id, 'failed', `slk has not said whether Slack took the press of ${p.label}. Check the message before you press it again.`);
+          if (p.state !== 'done') note(p.msg.id, 'failed', `slk did not answer. Check the message before you press ${p.label} again.`);
+          else unanswered.set(p.msg.id, { msg: p.msg, said: note(p.msg.id, 'info', `Slack took ${p.label}. ${p.msg.el.querySelector('.who .name')?.textContent.trim() || 'The app'} has not answered yet.`) });
           continue;
         }
         const b = buttonOf(p);
@@ -172,10 +205,13 @@
         b.classList.add('waiting');
         if (p.state !== 'done') b.setAttribute('aria-disabled', 'true');
         if (b.querySelector(':scope > .busy')) continue;
+        // The word is for a reader who cannot see the arc: it takes no
+        // room (press.css), so the buttons beside this one stay put.
         const word = document.createElement('span');
         word.className = 'busy';
         word.textContent = 'Sending';
         b.append(word);
+        slk.sign.on(b, p.at);
       }
     },
     // The keyboard goes back onto the button drawn in the place of the

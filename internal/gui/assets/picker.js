@@ -264,13 +264,7 @@
       else if (el && channel.contains(el)) select(el, since);
       after();
     };
-    res.then(() => setTimeout(() => {
-      const theirs = slk.tracked.get(a.id);
-      slk.track(a.id, (state, reason) => {
-        theirs?.(state, reason);
-        back(state);
-      });
-    }));
+    res.then(() => setTimeout(() => slk.track(a.id, back)));
   });
 
   // ---------- Keys ----------

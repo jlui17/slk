@@ -165,6 +165,8 @@ const under = (ts, next) => js(`(() => {
   return { next: Math.round((document.getElementById('m-${next}').getBoundingClientRect().top - top) * 2) / 2, lines };
 })()`);
 const lastPost = () => posts.at(-1)?.body;
+// signOf is the page's sign of a press slk has not answered, on message ts.
+const signOf = (ts) => js(`(() => { const m = document.getElementById('m-${ts}'); return { taken: m.classList.contains('taken'), busy: m.getAttribute('aria-busy') || '', arcs: m.querySelectorAll('.taken-arc').length, dim: m.querySelectorAll('.taken-dim, .taken-slot').length }; })()`);
 // As slk does, a done outcome comes in the same change as the parts it
 // changed (the edit part, for a begin-edit or a save).
 const settleAction = (id, st, why = '', ...parts) => { state.outcomes.push([id, st, why]); push('outcomes', ...parts); };
@@ -345,6 +347,11 @@ await key('Enter');
 await settle();
 p = lastPost();
 check('Enter posts the edit with the typed text', p?.type === 'edit' && p.message === '3.0' && p.text === `${source} Nice.\nSecond line.`, p);
+// Saving is the one sign of the wait, as Sending is a send's: the save
+// posts with on: null, so the page's sign for a press slk has not
+// answered (pending.js: the pressed fill, aria-busy, the arc) is not on
+// the message beside it.
+check('... and the message carries no second sign of the wait: no pressed fill of the page\'s, no aria-busy and no arc', q(await signOf('3.0')) === q({ taken: false, busy: '', arcs: 0, dim: 0 }), await signOf('3.0'));
 let r = await reads('3.0');
 let sv = await savingOf('3.0');
 check('Enter closes the box at once, before slk answers, and the message reads as saved: the text he typed as slk draws it, with its edited mark, in the quiet ink',
@@ -383,9 +390,12 @@ state.edit = [p.id, '3.0', 'old text'];
 settleAction(p.id, 'done', '', 'edit');
 await settle();
 await js(`(() => { const a = document.querySelector('.editor textarea'); a.value = 'a text whose echo comes late'; a.dispatchEvent(new Event('input')); })()`);
-await key('Enter');
+// A click on Save saves as Enter does. The box closes with the button he
+// pressed, and the page's sign does not go to the message in its place.
+await click('.editor .save');
 await settle();
 p = lastPost();
+check('a click on Save posts the edit, and the message says Saving with no second sign of the wait', p?.type === 'edit' && p.text === 'a text whose echo comes late' && (await savingOf('3.0')).says === 'Saving' && q(await signOf('3.0')) === q({ taken: false, busy: '', arcs: 0, dim: 0 }), { p, sv: await savingOf('3.0'), sign: await signOf('3.0') });
 settleAction(p.id, 'done');
 await settle();
 r = await reads('3.0');
@@ -689,6 +699,7 @@ await settle();
 p = lastPost();
 check('Enter deletes: a delete naming the message', p?.type === 'delete' && p.message === '6.0' && p.thread === '1.0', p);
 check('... the message says Deleting', (await tagOf('6.0')) === 'DELETING', await tagOf('6.0'));
+check('... and Deleting is its one sign: no pressed fill of the page\'s on the card, no aria-busy and no arc in the time\'s place', q(await signOf('6.0')) === q({ taken: false, busy: '', arcs: 0, dim: 0 }), await signOf('6.0'));
 await shot('760-deleting.png');
 settleAction(p.id, 'refused', 'slk is editing this message. Finish or cancel the edit there first.');
 await settle();
@@ -704,6 +715,7 @@ check('the Delete button sends the delete', p?.type === 'delete' && p.message ==
 settleAction(p.id, 'pending');
 await settle();
 check('pending: still Deleting', (await tagOf('6.5')) === 'DELETING', await tagOf('6.5'));
+check('... and by the Delete button too Deleting is the one sign on the message', q(await signOf('6.5')) === q({ taken: false, busy: '', arcs: 0, dim: 0 }), await signOf('6.5'));
 state.msgs = state.msgs.filter((m) => m[0] !== '6.5');
 state.outcomes.at(-1)[1] = 'done';
 push('thread', 'head', 'outcomes');

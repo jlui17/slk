@@ -190,7 +190,9 @@
   });
 
   async function begin(msg) {
-    if (asking) return;
+    // One on its way is enough, unless he stopped waiting for it (Esc,
+    // page.js givenUp): then E asks again.
+    if (asking && !givenUp.has(asking.id)) return;
     const id = newID();
     asking = { id, msg };
     notes.delete(msg.id);
@@ -206,7 +208,7 @@
       return;
     }
     if (asking?.id === id) asking = null;
-    note(msg.id, 'failed', res?.text || 'slk did not answer. Try again in a moment.');
+    note(msg.id, 'failed', res?.text || 'slk did not answer. Press E or the Edit button again.');
   }
 
   slk.part('edit', (html) => {
@@ -258,7 +260,9 @@
     ed.saving = true;
     const id = newID();
     notes.delete(ed.msg.id);
-    const posted = slk.post({ type: 'edit', id, ...slk.target(ed.msg), text }, { field: area });
+    // The save says the wait itself (the message marked Saving): the
+    // page's sign is not on the message beside it (on: null, pending.js).
+    const posted = slk.post({ type: 'edit', id, ...slk.target(ed.msg), text }, { field: area, on: null });
     // The page itself refuses some saves before they leave it (a text he
     // had not seen, slk gone): that answer is here already, and the box
     // stays as it is.

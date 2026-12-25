@@ -242,6 +242,11 @@ push('links');
 await settle();
 
 // ---------- plans ----------
+// A press Slack took that its app never answered gets a line under its
+// message when its 10 s are over (press.js), and the line moves the plan
+// under it: the presses above end first.
+for (let i = 0; i < 240 && (await js("!!document.querySelector('button.press.waiting')")); i++) await sleep(50);
+await settle();
 const n4 = posts.length;
 await click(`#m-${PLAN.replace('.', '\\.')} .plan > h3`);
 await settle();
