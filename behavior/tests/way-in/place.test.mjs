@@ -221,7 +221,13 @@ behavior('way-in/coming-back-marks-nothing-read', 'slk gui that starts and opens
   await noMark(w, from, 'no read mark for the conversation or the thread slk gui came back to', 7000);
 
   page = await reader(w, app, 'second');
-  await until(async () => (await page.part('channel')).includes('Posted while slk gui was down.') && (await page.part('thread')).includes('A reply while slk gui was down.'), 'the page showing the message and the reply not yet read');
+  let shown;
+  await until(async () => {
+    shown = { channel: await page.part('channel'), thread: await page.part('thread') };
+    return shown.channel.includes('Posted while slk gui was down.') && shown.thread.includes('A reply while slk gui was down.');
+  }, 'the page showing the message and the reply not yet read').catch(async (e) => {
+    throw new Error(`${e.message}. The conversation's part ends "${shown.channel.slice(-300)}" and the thread's "${shown.thread.slice(-300)}"; since slk gui came back Slack was asked ${w.slack.requests.slice(from).map((r) => r.method).join(', ')}. slk gui's last lines:\n${(await app.log()).split('\n').slice(-25).join('\n')}`);
+  });
   await page.looks(['C0GENERAL/']);
   await noMark(w, from, 'no read mark while the page looked at shows only the conversation', 7000);
   await page.looks(['C0GENERAL/', `C0GENERAL/${parent.ts}`]);
