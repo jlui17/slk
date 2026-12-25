@@ -91,8 +91,8 @@ await js(`(() => {
       half: painted('var(--keys-quiet)'),
       keys: [...document.querySelectorAll('.has-keys .msg.sel.act, .has-keys .vrow.at, .has-keys .irow.at')].filter(shown).map((r) => far(r, '::before')).concat([...document.querySelectorAll('#list.has-keys .kb, #pinned.has-keys .pn-stop.at')].filter(shown).map((r) => far(r))),
       quiet: [...document.querySelectorAll('.msg.sel')].filter((r) => shown(r) && !r.closest('.has-keys')).map((r) => far(r, '::before')),
-      open: [...document.querySelectorAll('#list :is(.frame:not(.covered) .lrow[aria-current], .frame.covered .lrow[data-view="inbox"][data-shown]):not(.kb), #pinned :is(.pn-row:not([data-rank="needs"]), .pn-nav)[aria-current="true"]:not(.at)')].filter(shown).map((r) => far(r)),
-      amber: [...document.querySelectorAll('#pinned .pn-row[data-rank="needs"]')].filter(shown).map((r) => ({ row: name(r), at: r.matches('.at'), open: r.matches('[aria-current="true"]'), halted: 'halted' in r.dataset, ground: getComputedStyle(r).backgroundColor === painted('var(--pn-amber-row)'), shadow: getComputedStyle(r).boxShadow, edge: getComputedStyle(r).borderLeftWidth })),
+      open: [...document.querySelectorAll('#list :is(.frame:not(.covered) .lrow[aria-current], .frame.covered .lrow[data-view="inbox"][data-shown]):not(.kb), #pinned :is(.pn-row, .pn-nav)[aria-current="true"]:not(.at)')].filter(shown).map((r) => far(r)),
+      amber: [...document.querySelectorAll('#pinned .pn-row[data-rank="needs"]')].filter(shown).map((r) => ({ row: name(r), at: r.matches('.at'), open: r.matches('[aria-current="true"]'), halted: 'halted' in r.dataset, ground: getComputedStyle(r).backgroundColor === painted('var(--pn-amber-row)'), fill: far(r).fill, outlined: far(r).outlined, word: r.querySelector('.st') ? getComputedStyle(r.querySelector('.st')).color : '', shadow: getComputedStyle(r).boxShadow, edge: getComputedStyle(r).borderLeftWidth })),
       buttons: [...document.querySelectorAll('.msg > .acts')].filter((a) => shown(a) && !a.closest('.has-keys')).map((a) => name(a.parentElement)),
     };
   };
@@ -280,7 +280,7 @@ for (const theme of ['dark', 'light']) {
     const p = await js('keysFills()');
     check(`${theme}: on a sidebar row that needs the reader, the bar shows at 3:1 against the row's amber ground`, w.bars.length === 1 && /data-rank|pn-row/.test(w.bars[0].row) && w.bars[0].colour === w.mark && w.bars[0].contrast >= 3, w.bars);
     console.log(`INFO ${theme}: the bar against the amber ground of a row that needs the reader: ${w.bars[0]?.contrast}`);
-    check(`${theme}: on a sidebar row that needs the reader, the row keeps its amber ground under the bar`, p.amber.some((a) => a.at) && p.amber.filter((a) => a.at || a.open).every((a) => a.ground), p.amber);
+    check(`${theme}: on a sidebar row that needs the reader, the row keeps its amber ground under the bar`, p.amber.some((a) => a.at) && p.amber.filter((a) => a.at).every((a) => a.ground), p.amber);
     check(`${theme}: with the keys in the sidebar, the open thread's row and the "Slack" row keep half of the cursor's fill, with no outline`, p.open.length >= 1 && p.open.every((o) => o.fill === p.half && !o.outlined && o.contrast >= 1), p.open);
     // A halted card: 1 px of amber on each side and no thick left edge,
     // and with the keys on it the bar stands inside the outline.
@@ -290,6 +290,18 @@ for (const theme of ['dark', 'light']) {
     await sleep(60);
     const h = await seen();
     check(`${theme}: with the keys on a halted card, the bar stands inside the card's amber outline`, h.bars.length === 1 && h.bars[0].left >= 1 && h.bars[0].px === 3 && h.bars[0].colour === h.mark, h.bars);
+    // The open thread's card that needs the reader: drawn as any open row
+    // while the keys are elsewhere, its word still amber, as the word of
+    // a card that needs him and is not open; with the keys on it, it has
+    // its amber ground and the bar.
+    const openNeeds = p.amber.find((a) => a.open && !a.at);
+    const otherWord = p.amber.find((a) => !a.open && !a.halted && a.word)?.word;
+    await page.asReader(`(slk.pinnedList.enter(document.querySelector('#pinned .pn-row[data-rank="needs"][aria-current="true"]').dataset.key), slk.keyline())`);
+    await sleep(60);
+    const on = await seen();
+    const onIt = (await js('keysFills()')).amber.find((a) => a.open && a.at);
+    check(`${theme}: the open thread's card that needs the reader is drawn as any open row while the keys are elsewhere (half of the cursor's fill, no outline, its word amber as on a card that is not open), and has its amber ground and the bar with the keys on it`,
+      !!openNeeds && openNeeds.fill === p.half && !openNeeds.outlined && !!otherWord && openNeeds.word === otherWord && !!onIt?.ground && on.bars.length === 1 && on.bars[0].colour === on.mark, { openNeeds, otherWord, onIt, bars: on.bars });
   }
 }
 await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });

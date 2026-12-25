@@ -92,6 +92,17 @@ func pinnedListHTML(rows []PinnedRow, open string, members map[int64]int) string
 // pinnedGroupRanks is how loud a rank is, loudest last.
 var pinnedGroupRanks = map[string]int{"shelf": 1, "quiet": 2, "news": 3, "needs": 4}
 
+// pinnedGroupMenuIcons is the icon of each item of a group's menu, as a
+// thread's menu has one for each of its items. Each is its item's own:
+// Rename's pencil is not New thread's pen on a sheet, and Ungroup's two
+// boxes apart are not "Add to group"'s one box.
+var pinnedGroupMenuIcons = map[string]string{
+	"rename":        "pencil",
+	"icon":          "face",
+	PinnedOrderMenu: "order",
+	"ungroup":       "ungroup",
+}
+
 // pinnedGroupHTML is one group's block: its header (chevron, icon,
 // name, the count of its rows here, and the word of its loudest member,
 // which shows while it is folded), the header's menu items and the
@@ -123,7 +134,7 @@ func pinnedGroupHTML(g pinned.ThreadGroup, rows []PinnedRow, open string, member
 		items = append(items, [2]string{PinnedOrderMenu, PinnedOrderMenuLabel}) // pinnedplace.go
 	}
 	for _, it := range append(items, [2]string{"ungroup", "Ungroup…"}) {
-		fmt.Fprintf(&b, `<span class="pn-ri" role="menuitem" data-action="%s"><span class="nm">%s</span></span>`, it[0], it[1])
+		fmt.Fprintf(&b, `<span class="pn-ri" role="menuitem" data-action="%s">%s<span class="nm">%s</span></span>`, it[0], pinnedIcon(pinnedGroupMenuIcons[it[0]], ""), it[1])
 	}
 	fmt.Fprintf(&b, `</span><span class="pn-gask" hidden>Ungroup <bdi>%s</bdi>? Its %d %s stay pinned.</span></div><div class="pn-grows">`, esc(g.Name), members, threads)
 	for _, r := range rows {

@@ -94,14 +94,16 @@ const held = () => js(`(() => {
     cursor: getComputedStyle(document.body).cursor,
     keys: document.getElementById('keyline').innerText.replace(/\\s+/g, ' ').trim(),
     part: document.getElementById('keys-part')?.textContent || '',
+    mark: [...document.querySelectorAll('.has-keys')].map((e) => e.id || e.className.split(' ')[0]).join(),
     buttons: [...document.querySelectorAll('#pinned .pn-more, #pinned .pn-act')].filter((e) => e.getClientRects().length && getComputedStyle(e).opacity !== '0').length,
     liftedBox: l?.matches('.pn-group') ? edge(l) : '',
     onBox: edge(on),
   };
 })()`);
 // The key line while something is held: the name of the part with the
-// keys, as on every key line (haskeys.js), then Esc Cancel alone, then
-// the line's fixed end (Ctrl+K Actions, ? All keys).
+// keys, as on every key line (haskeys.js), which is the sidebar while it
+// has a drag, then Esc Cancel alone, then the line's fixed end (Ctrl+K
+// Actions, ? All keys).
 const onlyEsc = (h) => !!h.part && h.keys === `${h.part} Esc Cancel Ctrl+K Actions ? All keys`;
 const [boxHeld, boxTarget] = ['1px dashed -1px -1px -1px -1px', '2px solid -1px -1px -1px -1px'];
 const idle = (h) => !h.lifted && !h.line && !h.on && !h.chip && h.cursor !== 'grabbing' && h.cursor !== 'no-drop';
@@ -163,15 +165,19 @@ const rest = async () => {
   const t0 = (await toasts()).length;
   const [van, spring] = [await box(rowSel(VAN)), await box(rowSel(SPRING))];
   const to = await between(rowSel(VAN), rowSel(SPRING));
-  const { keys: rested, part } = await held();
+  const { keys: rested, part, mark: restMark } = await held();
   const mid = await drag(await grip(rowSel(DOCK)), to, { during: held });
   check('while the row is held it stays in its place marked as lifted, a chip with its title is up, a line shows between the two rows the drop would go between, and the pointer is a closed hand',
     mid.lifted === DOCK && !!mid.chip && !!mid.line && mid.line[1] >= van[3] - 3 && mid.line[3] <= spring[1] + 3 && mid.line[0] >= van[0] && mid.line[2] <= van[2] && !mid.on && mid.cursor === 'grabbing', { mid, van, spring });
   check('with the pointer over the sidebar the chip is 8 px past the sidebar\'s right edge with its top level with the pointer, so it covers nothing of the list, and it is whole where a drop has somewhere to go',
     to[0] + 12 < mid.side[2] + 8 && mid.chipBox[0] === mid.side[2] + 8 && mid.chipBox[1] === to[1] && mid.chipOpacity === '1', { to, side: mid.side, chip: mid.chipBox, opacity: mid.chipOpacity });
-  const after = (await held()).keys;
-  check('while a row is held the key line keeps the name of the part with the keys and names one key after it, Esc Cancel, before the fixed end of the line: "Esc Sidebar" is gone from its right end; after the release it is the line it was',
-    onlyEsc(mid) && mid.part === part && /Esc Sidebar/.test(rested) && after === rested, { rested, part, held: mid.keys, after });
+  const { keys: after, mark: afterMark } = await held();
+  // The drag takes every key, so the sidebar has the keys while it
+  // lasts: the key line names it, where it named the thread whose keys
+  // did nothing and whose Esc was not this one, and the mark of the part
+  // with the keys is on it.
+  check('while a row is held, with the keyboard in another part, the key line names the Sidebar, whose drag takes every key, and one key after it, Esc Cancel, before the fixed end of the line ("Esc Sidebar" is gone from its right end), and the sidebar wears the mark of the part with the keys; after the release the line and the mark are as they were',
+    onlyEsc(mid) && mid.part === 'Sidebar' && mid.mark === 'pinned' && part !== 'Sidebar' && restMark !== 'pinned' && /Esc Sidebar/.test(rested) && after === rested && afterMark === restMark, { rested, part, restMark, held: mid.keys, heldMark: mid.mark, after, afterMark });
   const sent = posted(from);
   const place = sent.find((p) => p.type === 'place-thread');
   check('a row dragged to the line between two rows posts place-thread for it at the release, naming the two rows it was dropped between, and nothing else',
@@ -375,12 +381,16 @@ for (const [name, was, now] of [
   await page.mouse(...(await grip(rowSel(COPY))));
   await sleep(120);
   const bar = () => js(`getComputedStyle(document.querySelector(${JSON.stringify(rowSel(COPY))}), '::before').content`);
-  const hovered = { width: await width(), bar: await bar(), ...(await held()) };
+  // A row that shows its buttons hides its slot, or all of it but its
+  // icon, and ends its first line before them (pinned.css); a row held
+  // shows none and keeps its slot and its line whole.
+  const fade = () => js(`(() => { const top = document.querySelector(${JSON.stringify(rowSel(COPY) + ' .top')}), st = top.querySelector('.st'); return parseFloat(getComputedStyle(top).paddingRight) > 0 || !st.getClientRects().length || parseFloat(getComputedStyle(st).fontSize) === 0; })()`);
+  const hovered = { width: await width(), bar: await bar(), fade: await fade(), ...(await held()) };
   const at = () => js("document.querySelector('#pinned .pn-row.at, #pinned .pn-ghead.at')?.dataset.key || ''");
   const mid = await drag(await grip(rowSel(COPY)), await between(rowSel(VAN), rowSel(SPRING)), {
     release: false,
     during: async () => {
-      const h = { ...(await held()), width: await width(), bar: await bar() };
+      const h = { ...(await held()), width: await width(), bar: await bar(), fade: await fade() };
       for (const k of ['j', 'e', 'Enter']) await page.key(k, { unseen: true });
       await sleep(80);
       return { ...h, at: await at(), still: (await held()).lifted };
@@ -389,8 +399,8 @@ for (const [name, was, now] of [
   await page.key('Escape', { unseen: true });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 1100, y: 450, button: 'left', buttons: 0, clickCount: 1 });
   await sleep(120);
-  check('during a drag no row or header shows its hover buttons, the row under the pointer and the row with the keys included, and the held row\'s title keeps the width it has at rest',
-    hovered.buttons > 0 && hovered.width < resting && mid.buttons === 0 && mid.width === resting, { resting, hovered: { buttons: hovered.buttons, width: hovered.width }, held: { buttons: mid.buttons, width: mid.width } });
+  check('during a drag no row or header shows its hover buttons, the row under the pointer and the row with the keys included, and the held row\'s title keeps its width and its first line its slot and its whole width, where the row with its buttons hid the slot and ended the line before them',
+    hovered.buttons > 0 && hovered.fade && mid.buttons === 0 && !mid.fade && mid.width === resting, { resting, hovered: { buttons: hovered.buttons, width: hovered.width, fade: hovered.fade }, held: { buttons: mid.buttons, width: mid.width, fade: mid.fade } });
   check('what is held shows no bar of the row with the keys, which it had at rest: its dashed edge stands alone, and the key line still names the sidebar, then Esc Cancel alone',
     hovered.bar !== 'none' && mid.bar === 'none' && /Esc Back to the thread/.test(hovered.keys) && onlyEsc(mid) && mid.part === 'Sidebar', { rested: hovered.keys, before: hovered.bar, held: mid.bar, keys: mid.keys });
   check('during a drag a key of the sidebar\'s does nothing: the keys stay on their row, the row stays held, and nothing is sent',
@@ -643,8 +653,14 @@ for (const [name, was, now] of [
   const list = await box('#pinned .pn-list');
   const top = () => js("document.querySelector('#pinned .pn-list').scrollTop");
   const was = await top();
+  // Every frame while the row is held there, the page says whether a
+  // drop has a place and where the line is.
+  await js(`(window.__frames = [], window.__sample = true, (function f() { if (!window.__sample) return; const l = document.querySelector('.pn-dropline'), b = document.querySelector('#pinned .pn-list').getBoundingClientRect(), r = l && !l.hidden && l.getClientRects().length ? l.getBoundingClientRect() : null;
+    if (document.querySelector('#pinned .pn-lifted')) window.__frames.push({ nowhere: document.documentElement.classList.contains('pn-nodrop'), group: !!document.querySelector('#pinned .pn-droptarget'), line: r && [Math.round(r.top), Math.round(r.bottom)], list: [Math.round(b.top), Math.round(b.bottom)], top: document.querySelector('#pinned .pn-list').scrollTop });
+    requestAnimationFrame(f); })(), 1)`);
   await drag(await grip(rowSel(K('02'))), [Math.round(list[0] + 60), Math.round(list[3] - 8)], { release: false });
   await sleep(500);
+  const frames = await js('(window.__sample = false, window.__frames)');
   const now = await top();
   const mid = await held();
   await page.key('Escape', { unseen: true });
@@ -652,6 +668,14 @@ for (const [name, was, now] of [
   await sleep(120);
   check('a row held near the list\'s bottom edge scrolls the list, so a slot out of sight can be reached; nothing is sent until a release',
     now > was + 20 && mid.lifted === K('02') && !posted(from).length, { was, now, mid, sent: posted(from) });
+  // While the list scrolls under the held row, a drop that has a place
+  // between rows always shows its line, inside the list he sees.
+  // (Three frames with the list moved are enough to say it scrolled
+  // while watched: a loaded machine drew 13 frames in the half second, 4
+  // of them moved.)
+  const moving = frames.filter((f, i) => i > 0 && f.top !== frames[i - 1].top);
+  const lost = moving.filter((f) => !f.nowhere && !f.group && !(f.line && f.line[0] >= f.list[0] && f.line[1] <= f.list[1]));
+  check('while the list scrolls under a row held at its bottom edge, the drop line shows in every frame, inside the visible list', moving.length >= 3 && lost.length === 0, { frames: frames.length, moving: moving.length, lost: lost.slice(0, 4) });
   await rest();
   // And back: the list is scrolled down now.
   const down = await top();

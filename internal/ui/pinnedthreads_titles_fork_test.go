@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -413,6 +414,59 @@ func TestPinnedTitles_AutoRenameReplacesAndTheNewestWins(t *testing.T) {
 	}
 	if got := pinnedFacts(t, a, keys).Facts.Title; got != "van key handover" {
 		t.Errorf("title after a failed Auto rename: %q", got)
+	}
+}
+
+// A row whose Auto rename has no answer yet says so (it is drawn busy),
+// from the press until the title or the failure lands, and the sidebar is
+// drawn again at both ends; a title the reader types meanwhile ends it.
+func TestPinnedTitles_ARowShowsItsAutoRenameIsAsked(t *testing.T) {
+	ts := newTitleService()
+	keys := personPin(ts.fakePinnedService, 300, "who has the van keys?")
+	ts.pins[keys] = pinned.Pin{Key: keys, PinnedAt: pinClock.Add(-48 * time.Hour), AutoTitle: "van keys"}
+	a, calls, _ := titledApp(t, ts, true)
+	asked := func() bool {
+		v := a.buildPinned(a.now())
+		rows := slices.Concat(v.Top, v.ListWorking, v.QuietBelow)
+		for _, s := range v.Shelves {
+			rows = append(rows, s.Rows...)
+		}
+		i := slices.IndexFunc(rows, func(r gui.PinnedRow) bool { return r.Key == keys })
+		if i < 0 {
+			t.Fatalf("no row for %v", keys)
+		}
+		return rows[i].Retitling
+	}
+	if asked() {
+		t.Fatal("a row nobody asked about is drawn as asked")
+	}
+	auto := titleAction(gui.ActionAutoRenameThread, keys, &struct{}{})
+	gen := a.pinnedThreads.gen
+	cmd, _ := a.pageAutoRenameThread(auto)
+	if !asked() || a.pinnedThreads.gen == gen {
+		t.Errorf("at the press: asked %v, sidebar drawn again %v", asked(), a.pinnedThreads.gen != gen)
+	}
+	runPinned(a, cmd)
+	if !asked() {
+		t.Error("with the request out the row no longer says it is asked")
+	}
+	runPinned(a, reducePinnedOnly(a, calls.answer(0, "", "van key handover", nil)))
+	if asked() {
+		t.Error("the title landed and the row still says it is asked")
+	}
+	cmd, _ = a.pageAutoRenameThread(auto)
+	runPinned(a, cmd)
+	gen = a.pinnedThreads.gen
+	runPinned(a, reducePinnedOnly(a, calls.answer(1, "", "", errors.New("overloaded"))))
+	if asked() || a.pinnedThreads.gen == gen {
+		t.Errorf("after a failed Auto rename: asked %v, sidebar drawn again %v", asked(), a.pinnedThreads.gen != gen)
+	}
+	cmd, _ = a.pageAutoRenameThread(auto)
+	runPinned(a, cmd)
+	cmd, _ = a.pageRenameThread(titleAction(gui.ActionRenameThread, keys, &gui.RenameThread{Title: "Keys for Tuesday"}))
+	runPinned(a, cmd)
+	if asked() {
+		t.Error("the reader typed a title and the row still says its Auto rename is asked")
 	}
 }
 

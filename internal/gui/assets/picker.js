@@ -496,11 +496,15 @@
     after();
   });
 
-  // The bar over the picker's columns.
+  // The bar over the picker's columns. Its keys (the two sentences',
+  // .pb-enter and .pb-esc, and the Cancel button's cap) are the
+  // picker's: while the keyboard is in the sidebar Enter opens the
+  // sidebar's row and Esc goes back to the picker (the key line says
+  // so), and the bar shows none of them (picker.css).
   const bar = make('div', 'pickbar');
   bar.setAttribute('role', 'status');
-  bar.innerHTML = '<span class="nm"></span><span class="tx">Pick the Slack thread to pin. <kbd>↵</kbd> pins it and opens it. <kbd>Esc</kbd> pins nothing.</span>'
-    + '<button type="button" class="btn pb-cancel" tabindex="-1">Cancel<kbd>Esc</kbd></button>';
+  bar.innerHTML = '<span class="nm"></span><span class="tx">Pick the Slack thread to pin.<span class="pb-enter"> <kbd>↵</kbd> pins it and opens it.</span><span class="pb-esc"> <kbd>Esc</kbd> pins nothing.</span></span>'
+    + '<button type="button" class="btn pb-cancel" tabindex="-1">Cancel<kbd class="pb-esc">Esc</kbd></button>';
   bar.querySelector('.nm').append(draft.querySelector('.pn-dnew').cloneNode(true));
   bar.querySelector('.pb-cancel').addEventListener('mousedown', (e) => e.preventDefault());
   bar.querySelector('.pb-cancel').addEventListener('click', () => cancel());

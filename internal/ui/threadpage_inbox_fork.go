@@ -36,7 +36,8 @@ type InboxStore interface {
 	InboxReacted(userID, since string) ([]core.InboxMessage, error)
 	InboxNewest(channelIDs []string) ([]core.InboxMessage, error)
 	InboxDone(workspaceID string) ([]core.InboxDone, error)
-	MarkInboxDone(workspaceID, channelID, threadTS, askTS string) error
+	MarkInboxDone(workspaceID, channelID, threadTS, askTS string) (replaced *core.InboxDone, err error)
+	UnmarkInboxDone(workspaceID, channelID, threadTS, askTS string, replaced *core.InboxDone) error
 }
 
 // SetInboxStore installs the cache the Inbox reads. Unset, the Inbox
@@ -70,6 +71,9 @@ type pageInbox struct {
 	// the reader answers or marks it done, since reading it must not
 	// close it.
 	finished map[inboxThread]string
+	// undo is the newest mark made by hand, which its notice's Undo
+	// takes back; nil once it is taken back.
+	undo *inboxUndo
 	// waiting is how many rows wait, for the list's Inbox row; rows is
 	// every row fed, by key, for the actions on them.
 	waiting int
@@ -681,7 +685,9 @@ func (a *App) pageInboxOpen(act gui.Action) (tea.Cmd, pageOutcome) {
 }
 
 // pageInboxDone is e on a row of Waiting: slk records the row done with
-// the newest ask it holds, so it leaves Waiting until a newer one comes.
+// the newest ask it holds, so it leaves Waiting until a newer one comes,
+// and says so in the sidebar's notice, whose Undo takes the mark back
+// (undoInboxDone).
 // The page names the ask the row held as it showed it, and slk refuses
 // when the row holds another now: a newer ask the reader has not seen
 // is never marked done. It moves nothing in the terminal, so it is not
@@ -701,14 +707,75 @@ func (a *App) pageInboxDone(act gui.Action) (tea.Cmd, pageOutcome) {
 	if p.store == nil {
 		return nil, refused("slk has no cache to keep the mark in, so nothing was done.")
 	}
-	if err := p.store.MarkInboxDone(a.activeTeamID, row.ChannelID, row.ThreadTS, row.Ask); err != nil {
+	replaced, err := p.store.MarkInboxDone(a.activeTeamID, row.ChannelID, row.ThreadTS, row.Ask)
+	if err != nil {
 		return nil, pageOutcome{Outcome: gui.Outcome{State: gui.Failed, Reason: "slk could not keep the mark: " + err.Error()}}
 	}
+	at := inboxThread{a.activeTeamID, row.ChannelID, row.ThreadTS}
+	u := inboxUndo{at: at, ask: row.Ask, replaced: replaced}
 	if row.Reason == gui.InboxAgentFinished {
-		delete(p.finished, inboxThread{a.activeTeamID, row.ChannelID, row.ThreadTS})
+		u.finished = p.finished[at]
+		delete(p.finished, at)
 	}
 	p.doneGen++
+	a.pinnedThreads.lastMove++
+	u.id = a.pinnedThreads.lastMove
+	p.undo = &u
+	a.showPinnedNotice(gui.PinnedNotice{ID: u.id, What: "Marked done", Title: inboxNoticeTitle(row), Ring: row.Key(), Undo: true})
 	return nil, pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
+}
+
+// inboxUndo is a row marked done by hand, as its notice's Undo takes it
+// back: the notice's id, the row, the ask the mark recorded, the earlier
+// mark of the row it replaced (nil for none), and the agent's finished
+// reply the mark closed ("" for none).
+type inboxUndo struct {
+	id       int
+	at       inboxThread
+	ask      string
+	replaced *core.InboxDone
+	finished string
+}
+
+// inboxNoticeTitle names row in the notice of its mark: the agent's
+// task for an agent's row, as the Inbox draws it (one plain line), and
+// the conversation for the rest, as the row's where line names it.
+func inboxNoticeTitle(row gui.InboxRow) string {
+	if task := row.NoteLine(); (row.Reason == gui.InboxAgentWaits || row.Reason == gui.InboxAgentFinished) && task != "" {
+		return task
+	}
+	if row.ConvType == "channel" || row.ConvType == "private" {
+		return "#" + row.Conv
+	}
+	return row.Conv
+}
+
+// undoInboxDone takes back the mark notice id confirms: the mark leaves
+// the cache, only while it still records the ask it was made for, the
+// earlier mark it replaced is back in its place, and an agent's
+// finished reply it closed is open again. ok is false when
+// id is not the Inbox's notice.
+func (a *App) undoInboxDone(id int) (out pageOutcome, ok bool) {
+	p := &a.threadPage.inbox
+	u := p.undo
+	if u == nil || u.id != id {
+		return pageOutcome{}, false
+	}
+	if u.at.team != a.activeTeamID {
+		return refused("slk has switched to another workspace, so nothing was undone."), true
+	}
+	if err := p.store.UnmarkInboxDone(u.at.team, u.at.channel, u.at.thread, u.ask, u.replaced); err != nil {
+		return pageOutcome{Outcome: gui.Outcome{State: gui.Failed, Reason: "slk could not take the mark back: " + err.Error()}}, true
+	}
+	if u.finished != "" && u.finished > p.finished[u.at] {
+		if p.finished == nil {
+			p.finished = map[inboxThread]string{}
+		}
+		p.finished[u.at] = u.finished
+	}
+	p.undo = nil
+	p.doneGen++
+	return pageOutcome{Outcome: gui.Outcome{State: gui.Done}}, true
 }
 
 // pageInboxFetch has slk read the Activity feed by the calls its

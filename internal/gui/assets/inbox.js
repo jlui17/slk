@@ -9,6 +9,11 @@
 // Keys while the keyboard is in its column: j and k (or the arrows),
 // g g and G move; Enter or a click opens the row's thread or
 // conversation in slk; e marks a row that waits done; Esc goes back.
+// The keyboard coming into the column starts on the first row. A row
+// that waits has a Mark done button while it is selected or under the
+// mouse, as a view's row has its keys' buttons (views.js). slk says a
+// row was marked done in the sidebar's notice (pinned.js), whose Undo,
+// or u, takes the mark back.
 // a and A are the terminal's here too: the next or previous unread
 // conversation, which takes slk, and so the column, elsewhere.
 //
@@ -76,15 +81,58 @@
   function mark() {
     frameEl.classList.toggle('inbox-keys', here());
     kb.mark();
+    for (const r of rows()) {
+      const had = r.querySelector(':scope > .vacts');
+      if (had && r.hasAttribute('data-waits')) continue;
+      had?.remove();
+      if (r.hasAttribute('data-waits')) r.append(doneBar(r));
+    }
     document.querySelector('#list .lrow[data-view="inbox"]')?.toggleAttribute('data-shown', shown);
     if (shown && !thread.firstElementChild?.dataset.thread) document.title = 'Inbox'; // as views.js titles slk's views
   }
   slk.marks.push({ clear() {}, apply: mark });
+  // Every key and click ends in the key line: the keyboard that just
+  // came into the column, with no row selected, starts on the first.
+  let wasHere = false;
   const keyline = slk.keyline;
   slk.keyline = function () {
-    frameEl.classList.toggle('inbox-keys', here());
+    const now = here();
+    frameEl.classList.toggle('inbox-keys', now);
+    if (now && !wasHere && !kb.el() && rows().length) select(rows()[0]);
+    wasHere = now;
     return keyline.call(this);
   };
+
+  // doneBar is the bar of a row that waits: its Mark done button, which
+  // selects the row, brings the keyboard here and marks it, as e does.
+  const doneIcon = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m3.5 8.5 3 3 6-7"/></svg>';
+  function doneBar(row) {
+    const bar = make('div', 'vacts');
+    const b = make('button', 'vact');
+    b.type = 'button';
+    b.tabIndex = -1;
+    b.title = 'Mark done (e)'; // named with its key, as a pinned row's buttons are (pinned.js)
+    b.setAttribute('aria-label', 'Mark done (e)');
+    b.innerHTML = doneIcon;
+    // The cursor stays where it is, as for a hint on the key line: the
+    // row leaves once slk has marked it, and a cursor on its button would
+    // leave with it, which the page takes for slk moving his keys.
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      // The second click of a double-click marks nothing more, as on a
+      // pinned row (pinned.js): slk would refuse it for a row the first
+      // click marked.
+      if (e.detail > 1) return;
+      slk.list?.leave();
+      slk.focusColumn(channel);
+      select(row, false);
+      done(row);
+      slk.keyline();
+    });
+    bar.append(b);
+    return bar;
+  }
 
   function say(text, kind) {
     note.textContent = text;
@@ -202,7 +250,9 @@
   // The conversation under it keeps none of its keys: the columns' (h,
   // l), All keys and Jump work over it, as over search.
   const toPage = ['?', ',', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', 'a', 'A'];
-  slk.letsThrough.push(() => (here() ? toPage : null));
+  // u too: the handler below leaves it to the page while the notice's
+  // Undo shows, the only time a row has it.
+  slk.letsThrough.push(() => (here() ? [...toPage, 'u'] : null));
   let chord = false;
   document.addEventListener('keydown', (e) => {
     if (!here() || slk.top() || e.defaultPrevented || e.isComposing || e.metaKey || e.altKey || e.ctrlKey) {
@@ -227,6 +277,9 @@
     else if (k === 'Enter') fn = () => row && open(row);
     else if (k === 'e') fn = () => row?.hasAttribute('data-waits') && done(row);
     else if (k === 'Escape') fn = close;
+    // u is the notice's Undo while it shows (pinned.js): a row marked
+    // done comes back.
+    else if (k === 'u' && document.querySelector('#pn-toast:not([hidden]) .pn-undo')) return;
     else if (toPage.includes(k)) return;
     e.preventDefault();
     e.stopImmediatePropagation();

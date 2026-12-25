@@ -1,8 +1,9 @@
 /* The Inbox (inbox.js): what waits for the reader, in the conversation's
    column, as slk's views are drawn (views.css): a row reads as a view's
    row does, a grey line saying where over who wrote what. Each reason is
-   a word beside its own shape: amber for what waits for the reader,
-   blue for an agent at work, the ink's colours for the rest. */
+   a word beside its own shape: amber for what asks something of the
+   reader, blue for an agent at work, the ink's colours for the rest
+   (an agent's Done among them, as on its pinned row). */
 
 .ibody .inote-top:empty { display: none; }
 .ibody .inote-top { max-width: var(--content); margin: 12px auto 0; padding: 0 var(--pad); box-sizing: border-box; }
@@ -34,12 +35,34 @@
 .irow .why svg.i .fill { fill: currentColor; stroke: none; }
 .irow .why .at { font: 700 13px/1 var(--label-face); }
 .irow .why[data-reason="agent-waits"], .irow .why[data-reason="mention"],
-.irow .why[data-reason="dm"], .irow .why[data-reason="agent-finished"] { color: var(--amber); }
+.irow .why[data-reason="dm"] { color: var(--amber); }
 .irow .why[data-reason="working"] { color: var(--blue); }
+/* An agent at work turns its arc, as on its pinned row (pinned.css). */
+.irow .why .spin { animation: pn-spin 1.2s linear infinite; transform-origin: 50% 50%; }
+@media (prefers-reduced-motion: reduce) { .irow .why .spin { animation: none; } }
 .irow .why[data-reason="replied"], .irow .why[data-reason="done"] { font-weight: 500; color: var(--ink-muted); }
 .irow .inote { flex: none; color: var(--ink-muted); white-space: nowrap; }
 .irow .body { margin-top: 5px; -webkit-line-clamp: 2; }
 .irow .body .by { font: 600 15px/22px var(--label-face); color: var(--ink-name); }
+
+/* A row that waits keeps room at the right of its message for its Mark
+   done button (inbox.js), which shows while the row is selected or under
+   the mouse: nothing moves and no text is covered. A row with no message
+   keeps the room on its where line. */
+.irow[data-waits] > .body { padding-right: 34px; }
+.irow[data-waits]:not(:has(> .body)) > .where { padding-right: 34px; }
+.irow[data-waits] > .vacts { top: 35px; right: 0; padding: 0; border: 0; border-radius: 6px; background: none; box-shadow: none; }
+.irow[data-waits]:not(:has(> .body)) > .vacts { top: 10px; }
+/* The button is drawn as a pinned row's own buttons are (pinned.css):
+   24 px square, a 1 px edge round the open row's card, the icon in the
+   muted ink and in the bold one under the mouse. With no edge and no
+   fill its check read as the row's state. */
+.irow[data-waits] > .vacts .vact {
+  box-sizing: border-box; width: 24px; height: 24px; padding: 0; align-items: center; justify-content: center; border-radius: 6px;
+  background: var(--pn-open, var(--float)); box-shadow: 0 0 0 1px var(--line-strong); color: var(--ink-muted);
+}
+.irow[data-waits] > .vacts .vact:hover { background: var(--pn-open, var(--float)); color: var(--ink-bold, var(--ink-name)); }
+.irow[data-waits] > .vacts .vact svg.i { width: 14px; height: 14px; }
 
 /* The selected row: its fill, and the bar while the keyboard is here. */
 .irow.at::before { background: var(--sel); }

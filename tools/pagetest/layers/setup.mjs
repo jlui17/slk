@@ -386,10 +386,11 @@ const layers = [
   { name: 'pinned-snooze', t3: true, own: ['j', 'k'], open: async () => { await enterPinned(); await press('w'); } },
   { name: 'pinned-row', t3: true, own: ['j', 'k', 'w', 'e', 'T', 'f'], open: async () => { await enterPinned(); await page.click('#pinned .pn-row .pn-more'); await landed(); } },
   // Thread groups: a thread's group menu (T), a group's menu (T on its
-  // header, in a sidebar with two groups), and the field New group…
-  // opens, which every key types into.
+  // header, in a sidebar with two groups), whose r and i are its items
+  // (Rename… and Icon…), and the field New group… opens, which every
+  // key types into.
   { name: 'pinned-groups', t3: true, own: ['j', 'k'], open: async () => { await enterPinned(); await press('T'); } },
-  { name: 'pinned-group', t3: true, own: ['j', 'k'], open: async () => { await showGroups(); await page.asReader("(slk.pinnedList.enter(document.querySelector('#pinned .pn-ghead').dataset.key), slk.keyline())"); await press('T'); } },
+  { name: 'pinned-group', t3: true, own: ['j', 'k', 'r', 'i'], open: async () => { await showGroups(); await page.asReader("(slk.pinnedList.enter(document.querySelector('#pinned .pn-ghead').dataset.key), slk.keyline())"); await press('T'); } },
   { name: 'pinned-field', t3: true, own: [], open: async () => { await enterPinned(); await press('T'); await press('Enter'); } },
   // The sessions list (stage 2), from the sessions line of a sidebar
   // with three Claude Code sessions.

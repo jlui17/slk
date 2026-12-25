@@ -21,10 +21,9 @@
      there. */
   #pinned .pn-lifted.at::before, #pinned .pn-lifted .at::before { content: none; }
   /* During a drag no row or header offers its buttons, the keyboard's
-     row included, and each keeps its resting width for its words: the
-     pointer holds a row and can press none of them. */
+     row included, and each keeps its resting look and width for its
+     words: the pointer holds a row and can press none of them. */
   &.pn-dragging #pinned :is(.pn-more, .pn-act) { opacity: 0; pointer-events: none; }
-  &.pn-dragging #pinned .pn-row .ttl { padding-right: 0; }
   &.pn-dragging #pinned .pn-ghead { padding-right: 10px; }
   /* Esc ends the drag: the key line's "Esc Sidebar" is not so while a
      row is held (threadstate.js). */

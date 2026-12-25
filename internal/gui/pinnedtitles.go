@@ -18,6 +18,6 @@ type RenameThread struct {
 
 // pinnedTitleIcons is the row menu's icons for the title items.
 var pinnedTitleIcons = map[string]string{
-	ActionRenameThread:     "pen",
+	ActionRenameThread:     "pencil", // not New thread's pen on a sheet
 	ActionAutoRenameThread: string(pinned.ShapeArc),
 }

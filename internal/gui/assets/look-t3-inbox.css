@@ -69,6 +69,8 @@
   .irow .why svg.i { width: 12px; height: 12px; }
   .irow .why .at { font: 700 12.5px/1 var(--label-face); }
   .irow .where .when { order: 4; margin-left: 0; min-width: 58px; text-align: right; font: 400 12px/20px var(--label-face); font-variant-numeric: tabular-nums; }
+  .irow[data-waits] > .vacts { top: 30px; }
+  .irow[data-waits]:not(:has(> .body)) > .vacts { top: 7px; }
   .irow .why[data-reason="new"] { color: var(--ink-name); }
   .irow .why[data-reason="replied"], .irow .why[data-reason="done"] { font-weight: 500; color: var(--ink-muted); }
 

@@ -22,8 +22,9 @@ func fxTitles(day []pinned.Thread, i int, auto, typed string) {
 // an emoji and right-to-left text (the tab's title names it), the
 // third's from the model with a task id, the fifth untitled (its title
 // lands in titles-landed.html), the sixth typed by the reader, and the
-// eighth's, open, from the model without a task id.
-func titlesDay(landed bool) gui.PinnedSidebar {
+// eighth's, open, from the model without a task id. With asked, an Auto
+// rename is asking the model about the fifth (titles-asked.html).
+func titlesDay(landed bool, asked ...bool) gui.PinnedSidebar {
 	day := fixDay()
 	for i := range day {
 		fxTitles(day, i, "", "")
@@ -36,6 +37,10 @@ func titlesDay(landed bool) gui.PinnedSidebar {
 	fxTitles(day, 5, "", "Saturday van rota")
 	fxTitles(day, 7, "Rental tier copy for the kiosk", "")
 	v := fixSidebar(day, gui.PinnedKey(day[7].Key), nil, pinned.DefaultOptions())
+	if len(asked) > 0 && asked[0] {
+		pinnedTitleItems(&v, true, day[4].Key)
+		return v
+	}
 	pinnedTitleItems(&v, true)
 	return v
 }
@@ -76,6 +81,7 @@ func TestPinnedTitleFixtures(t *testing.T) {
 	for name, v := range map[string]gui.PinnedSidebar{
 		"titles.html":                titlesDay(false),
 		"titles-landed.html":         titlesDay(true),
+		"titles-asked.html":          titlesDay(false, true),
 		"titles-grouped.html":        titlesGrouped(false),
 		"titles-grouped-landed.html": titlesGrouped(true),
 	} {

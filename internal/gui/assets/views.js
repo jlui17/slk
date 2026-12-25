@@ -167,7 +167,9 @@
   function mark() {
     frameEl.classList.toggle('view-keys', here());
     if (!shown) {
-      for (const el of vin.querySelectorAll('.vacts')) el.remove();
+      // A cover's rows keep the buttons it drew on them (the Inbox's
+      // Mark done, inbox.js): they are its own.
+      if (!cover) for (const el of vin.querySelectorAll('.vacts')) el.remove();
       barAt = '';
       return;
     }

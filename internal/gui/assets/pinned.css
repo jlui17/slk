@@ -45,6 +45,10 @@
   .pn-ws { flex: none; height: 52px; display: flex; align-items: center; gap: 8px; padding: 0 18px; font: 600 14px/1 var(--label-face); color: var(--ink-bold); white-space: nowrap; overflow: hidden; }
   .pn-mark { flex: none; width: 16px; height: 16px; }
   .pn-wsn { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 400; color: var(--ink-muted); }
+  /* The button that closes the sidebar, at the row's right end, at the
+     height of the rail's button that opens it (resize.css). */
+  .pn-shut { flex: none; margin: 0 -8px 0 auto; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink-muted); cursor: pointer; }
+  .pn-shut:hover { background: var(--sb-hover); color: var(--ink-bold); }
   .pn-navs { flex: none; padding: 0 8px; display: flex; flex-direction: column; gap: 1px; }
   .pn-nav {
     position: relative; height: 30px; display: flex; align-items: center; gap: 9px; padding: 0 8px 0 10px;
@@ -62,14 +66,39 @@
   .pn-conn { flex: none; margin: 2px 18px 6px; display: flex; gap: 7px; align-items: baseline; font: 400 12px/17px var(--label-face); color: var(--ink-muted); }
   .pn-conn .i { width: 12px; height: 12px; position: relative; top: 2px; }
 
-  /* The list scrolls; the foot (the shelves) does not, and the list is
-     what gives up height to it. */
+  /* The list scrolls and gives up height to the foot (the shelves). With
+     a shelf open it gives up down to a third of the window, 240 px at
+     most, less the 44 px the Settings row stands on under the foot
+     (settings.css, .pn-settings: its 30 px and its margins), which
+     would else come out of the open shelf and leave it under one whole
+     row in a window 600 px tall. Under that the open shelf gives way
+     instead, and scrolls inside what it has left. Only an open shelf gives way: the foot's
+     other parts (the shelves' headers, the sessions line) keep their
+     height, so with no shelf open, and in a window under 520 px tall,
+     where a third of it and those parts do not both fit, the list has
+     no least height and gives them the room, where the sidebar's edge
+     cut the sessions line. */
   .pn-list { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 8px; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
-  /* Scrolled from its top (pinned.js marks it), the list draws a hairline
-     under the "Pinned" label, over the row it cuts, and takes no room. */
-  .pn-list::before { content: ""; position: sticky; top: 0; z-index: 1; display: block; height: 1px; margin: 0 -8px -1px; }
-  .pn-list.scrolled::before { background: var(--line-strong); }
-  .pn-foot { flex: none; padding: 6px 8px 8px; border-top: 1px solid var(--line); }
+  /* The rule is keyed on the list itself, which the foot follows. Keyed
+     on the sidebar (.pn:has(> .pn-foot > .pn-shelf.open) .pn-list), every
+     row slk drew again, a grandchild of the sidebar as a shelf is, made
+     Chrome restyle the whole sidebar: 771 elements for one row's state
+     (tools/pagetest/gesture-restyle.mjs). */
+  @media (min-height: 520px) { .pn-list:has(+ .pn-foot > .pn-shelf.open) { min-height: calc(min(240px, 33vh) - 44px); } }
+  /* A row the list's, the open shelf's or a group menu's groups' top or
+     bottom edge cuts fades out over 12 px, as messages fade above the box (page.css), so a cut
+     row reads as scrolled and not as a row that ends there. pinned.js
+     marks the edges with rows beyond them (markCut) and shows the
+     keyboard's row clear of the fade. */
+  :is(.pn-list, .pn-srows, .pn-mlist).cut-top { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px); mask-image: linear-gradient(to bottom, transparent, #000 12px); }
+  :is(.pn-list, .pn-srows, .pn-mlist).cut-end { -webkit-mask-image: linear-gradient(to top, transparent, #000 12px); mask-image: linear-gradient(to top, transparent, #000 12px); }
+  :is(.pn-list, .pn-srows, .pn-mlist).cut-top.cut-end {
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+    mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 12px), transparent);
+  }
+  .pn-foot { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 6px 8px 8px; border-top: 1px solid var(--line); }
+  .pn-foot > * { flex: none; }
+  .pn-foot > .pn-shelf.open { flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
   .pn-foot:not(:has(> .pn-shelf, > .pn-sessions:not(:empty))) { display: none; }
   .pn-glab { margin: 12px 0 2px; padding: 0 10px; font: 500 12px/18px var(--label-face); color: var(--ink-muted); }
   .pn-none { margin: 6px 10px; font: 400 13px/19px var(--label-face); color: var(--ink-muted); }
@@ -128,33 +157,40 @@
   .pn-row[data-rank="shelf"] .ttl { font-size: 13.5px; color: var(--ink-muted); }
   .pn-row[aria-current="true"] .ttl { color: var(--ink-bold); }
 
-  /* The "…" button: on hover, and on the keyboard's row. */
-  .pn-more {
-    position: absolute; right: 6px; bottom: 6px; width: 24px; height: 20px; border-radius: 6px; border: 0; padding: 0;
+  /* A row's buttons: Snooze (or Wake), Settle (or Un-settle) and the
+     "…", 24 px square and 4 px apart, in the right corner of the row's
+     first line and centred on it, so the title keeps its whole line.
+     They show on hover and on the keyboard's row, where the row's slot
+     stood: the slot is hidden whole and the conversation's name ends in
+     an ellipsis before them, so no part of a word or a count shows
+     beside or under a button. A word that asks for the reader, and
+     "Naming…" (.st.keep, pinned.go), keeps its icon alone, 6 px left of
+     the first button, with its words as the tooltip; the halted chip
+     keeps its triangle without the pill. They stand in their place
+     unseen all along, so a hover shows them without moving a control
+     (page.js, the still rule). */
+  .pn-more, .pn-act {
+    width: 24px; height: 24px; border-radius: 6px; border: 0; padding: 0;
     display: flex; align-items: center; justify-content: center; cursor: pointer;
     background: var(--pn-open); color: var(--ink-muted); box-shadow: 0 0 0 1px var(--line-strong); opacity: 0; pointer-events: none;
   }
-  .pn-row[data-rank="needs"] .pn-more { bottom: auto; top: 25px; }
-  .pn-row:hover .pn-more, .pinned-keys .pn-row.at .pn-more, .pn-more[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
-  .pn-row:hover .ttl, .pinned-keys .pn-row.at .ttl { padding-right: 26px; }
-  .pn-more:hover { color: var(--ink-bold); }
-
-  /* A row's own buttons, Snooze (or Wake) and Settle (or Un-settle),
-     left of its "…" on the title's line and shown with it. Like the "…"
-     they stand in their place unseen all along, so a hover shows them
-     without moving a control (page.js, the still rule). On a row that
-     needs the user the word on the top line stays clear of them. */
-  .pn-acts { position: absolute; right: 32px; bottom: 6px; display: flex; gap: 2px; pointer-events: none; }
-  .pn-row[data-rank="needs"] .pn-acts { bottom: auto; top: 25px; }
-  .pn-act {
-    width: 24px; height: 20px; border-radius: 6px; border: 0; padding: 0;
-    display: flex; align-items: center; justify-content: center; cursor: pointer;
-    background: var(--pn-open); color: var(--ink-muted); box-shadow: 0 0 0 1px var(--line-strong); opacity: 0; pointer-events: none;
-  }
+  .pn-more { position: absolute; top: 3px; right: 6px; }
+  .pn-acts { position: absolute; top: 3px; right: 34px; display: flex; gap: 4px; pointer-events: none; }
   .pn-act .i { width: 14px; height: 14px; }
-  .pn-row:hover .pn-act, .pinned-keys .pn-row.at .pn-act, .pn-act[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
-  .pn-row:has(.pn-acts):hover .ttl, .pinned-keys .pn-row.at:has(.pn-acts) .ttl { padding-right: 78px; }
-  .pn-act:hover { color: var(--ink-bold); }
+  .pn-row:hover :is(.pn-more, .pn-act), .pinned-keys .pn-row.at :is(.pn-more, .pn-act), :is(.pn-more, .pn-act)[aria-expanded="true"] { opacity: 1; pointer-events: auto; }
+  /* Not during a drag: no row offers its buttons then and each keeps
+     its resting look (pinneddrag.css). */
+  &:not(.pn-dragging) :is(.pn-row:hover, .pinned-keys .pn-row.at, .pn-row:has(:is(.pn-more, .pn-act)[aria-expanded="true"])):has(> .pn-more) {
+    .top { padding-right: 82px; }
+    .st:not(.keep) { display: none; }
+    .st.keep, .st.keep .pn-chip { gap: 0; font-size: 0; }
+    .st.keep .pn-chip { height: auto; padding: 0; background: none; box-shadow: none; }
+  }
+  .pn-more:hover, .pn-act:hover { color: var(--ink-bold); }
+  /* Wake and Un-settle carry the icon of the move they take back: they
+     are drawn pressed, in the ink on the hover fill, as the open
+     thread's header draws them (threadstate.css). */
+  .pn-act[aria-pressed="true"] { color: var(--ink-bold); background: color-mix(in srgb, var(--ink-bold) 16%, var(--pn-open)); }
 
   /* A move's ring: 2.4 s around the row it was about, the folded
      shelf's or group's header holding it, or the whole group he placed,
@@ -175,10 +211,15 @@
   .pn-fresh .i { width: 12px; height: 12px; }
   .pn-shelf.open .pn-fresh { display: none; }
   /* An open shelf is at most 236px, and at most 30vh less the Settings
-     row under the foot (settings.css: 44px with its margins), which
-     would else take its room from the list; it scrolls inside. A folded
-     one shows only the open thread's row. */
-  .pn-shelf.open .pn-srows { max-height: min(236px, calc(30vh - 44px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+     row under the foot (settings.css: 44px with its margins); it is less
+     where the list would go under its least height, and scrolls inside.
+     A folded one shows only the open thread's row. */
+  .pn-shelf.open .pn-shead { flex: none; }
+  .pn-shelf.open .pn-srows { flex: 0 1 auto; min-height: 0; max-height: min(236px, calc(30vh - 44px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
+  /* A shelf's first row stands 4 px under its header (its own 1 px and
+     these 3): the open shelf's, and the open thread's row a folded shelf
+     shows. */
+  .pn-shelf.open .pn-srows, .pn-shelf:not(.open) .pn-srows:has(.pn-row[aria-current="true"]) { padding-top: 3px; }
   .pn-shelf:not(.open) .pn-row:not([aria-current="true"]), .pn-shelf:not(.open) .pn-showmore { display: none; }
   .pn-showmore { display: block; width: 100%; margin: 2px 0 4px; padding: 4px 10px; border-radius: 8px; cursor: pointer; font: 500 12px/18px var(--label-face); color: var(--ink-muted); }
   .pn-showmore:hover { background: var(--sb-hover); color: var(--ink); }
@@ -241,7 +282,7 @@
   .pn-group.folded > .pn-ghead .st { display: inline-flex; }
   .pn-group.folded > .pn-ghead .pn-count { display: none; }
   .pn-group.folded > .pn-ghead[data-rank="needs"] { background: var(--pn-amber-row); }
-  .pn-ghead .pn-more { top: 5px; bottom: auto; }
+  .pn-ghead .pn-more { top: 5px; height: 20px; }
   .pn-ghead:hover .pn-more, .pinned-keys .pn-ghead.at .pn-more { opacity: 1; pointer-events: auto; }
   /* The header's words take its whole width, and give way to its "…"
      only while it shows, as a row's title does (its "…" stands in its
@@ -260,6 +301,12 @@
   /* The group menus and the field. A name is the reader's: long ones are
      cut, and the Ungroup question wraps. */
   .pn-menu[data-menu="groups"], .pn-menu[data-menu="group"] { max-width: min(320px, calc(100vw - 16px)); box-sizing: border-box; }
+  /* A thread's group menu taller than the window: its label, and New
+     group… and Remove from group at its end, stay where they are, each
+     behind a 1 px line; the groups between them scroll. */
+  .pn-menu[data-menu="groups"]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; }
+  .pn-menu[data-menu="groups"] > * { flex: none; }
+  .pn-menu[data-menu="groups"] > .pn-mlist { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
   .pn-menu .pn-ri .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pn-menu .lab.ask { max-width: 290px; white-space: normal; overflow-wrap: anywhere; color: var(--ink-bold); font-weight: 500; }
   .pn-field { width: 280px; max-width: calc(100vw - 16px); box-sizing: border-box; }
@@ -295,8 +342,12 @@
   .pn-undo:hover { background: var(--hover); }
 
   /* ---------- The two menus: Snooze until, and a row's "…" ---------- */
+  /* One taller than the window scrolls inside it, at least 8 px clear
+     of both edges with its padding and border (pinned.js keeps the
+     keyboard's item in view). */
   .pn-menu {
     position: fixed; z-index: 50; width: max-content; min-width: 232px; padding: 4px;
+    max-height: calc(100vh - 26px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
     background: var(--float); border: 1px solid var(--line-strong); border-radius: 12px; box-shadow: var(--pop-shadow);
     font-family: var(--label-face);
   }

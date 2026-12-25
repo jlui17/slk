@@ -47,3 +47,21 @@ func TestPinnedTitlesAreEscapedEverywhere(t *testing.T) {
 		}
 	}
 }
+
+// A row slk is asking the model to name says so in its state's slot:
+// "Naming…" beside the arc that turns stands where the state's word
+// stood, and the title's span holds the title alone, so it does not move.
+func TestPinnedRowBeingNamedSaysSoInItsSlot(t *testing.T) {
+	r := PinnedRow{Key: pinned.Key{Channel: "C1", Thread: "1.1"}, Glyph: "hash", Rank: "quiet", Title: "Helmet stock",
+		Word: pinned.Word{Kind: pinned.KindTime, Text: "2d", Tone: pinned.ToneGrey, Weight: 400}}
+	rest := pinnedRowHTML(r, "", false)
+	r.Retitling = true
+	asked := pinnedRowHTML(r, "", false)
+	slot := `<span class="st keep" title="Naming…" data-tone="grey" data-weight="500">` + pinnedIcon("arc", "spin") + `Naming…</span></span><span class="ttl">Helmet stock</span>`
+	if !strings.Contains(asked, ` aria-busy="true"`) || !strings.Contains(asked, slot) || strings.Contains(asked, `<span class="st time">`) {
+		t.Errorf("a row being named: want aria-busy and %s, and no time, in\n%s", slot, asked)
+	}
+	if strings.Contains(rest, "aria-busy") || strings.Contains(rest, "Naming") || !strings.Contains(rest, `<span class="st time">2d</span></span><span class="ttl">Helmet stock</span>`) {
+		t.Errorf("a row at rest: want its time and no busy mark in\n%s", rest)
+	}
+}

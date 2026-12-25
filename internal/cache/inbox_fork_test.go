@@ -3,7 +3,10 @@ package cache
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -123,7 +126,7 @@ func TestInboxNewest(t *testing.T) {
 func TestInboxDone(t *testing.T) {
 	db := inboxDB(t)
 	for _, d := range [][4]string{{"T1", "C1", "", "1.0"}, {"T1", "C1", "5.0", "6.0"}, {"T2", "C9", "", "2.0"}, {"T1", "C1", "", "3.0"}} {
-		if err := db.MarkInboxDone(d[0], d[1], d[2], d[3]); err != nil {
+		if _, err := db.MarkInboxDone(d[0], d[1], d[2], d[3]); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -143,6 +146,59 @@ func TestInboxDone(t *testing.T) {
 	}
 }
 
+// A mark is taken back only while it records the ask named: a mark made
+// since for a newer ask stays.
+func TestUnmarkInboxDone(t *testing.T) {
+	db := inboxDB(t)
+	for _, d := range [][2]string{{"C1", "3.0"}, {"C2", "4.0"}} {
+		if _, err := db.MarkInboxDone("T1", d[0], "", d[1]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, d := range [][2]string{{"C1", "3.0"}, {"C2", "2.0"}} {
+		if err := db.UnmarkInboxDone("T1", d[0], "", d[1], nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := db.InboxDone("T1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].ChannelID != "C2" || got[0].AskTS != "4.0" {
+		t.Errorf("marks %+v", got)
+	}
+}
+
+// Taking back a mark that replaced an earlier mark of the thread puts
+// the earlier one back, with the ask and the time it recorded.
+func TestUnmarkInboxDone_PutsBackTheMarkItReplaced(t *testing.T) {
+	db := inboxDB(t)
+	if _, err := db.MarkInboxDone("T1", "C1", "1.0", "3.0"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.conn.Exec(`UPDATE inbox_done SET done_at = done_at - 600`); err != nil {
+		t.Fatal(err)
+	}
+	earlier, err := db.InboxDone("T1")
+	if err != nil || len(earlier) != 1 {
+		t.Fatalf("the earlier mark: %+v, %v", earlier, err)
+	}
+	replaced, err := db.MarkInboxDone("T1", "C1", "1.0", "5.0")
+	if err != nil || replaced == nil || *replaced != earlier[0] {
+		t.Fatalf("the second mark says it replaced %+v (%v), the earlier mark was %+v", replaced, err, earlier[0])
+	}
+	if err := db.UnmarkInboxDone("T1", "C1", "1.0", "5.0", replaced); err != nil {
+		t.Fatal(err)
+	}
+	got, err := db.InboxDone("T1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0] != earlier[0] {
+		t.Errorf("after the mark is taken back the marks are %+v, before it they were %+v", got, earlier)
+	}
+}
+
 // A mark older than inboxDoneKeep goes when the next is made; a younger
 // one stays.
 func TestMarkInboxDone_ForgetsOldMarks(t *testing.T) {
@@ -156,7 +212,7 @@ func TestMarkInboxDone_ForgetsOldMarks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := db.MarkInboxDone("T1", "C1", "5.0", "6.0"); err != nil {
+	if _, err := db.MarkInboxDone("T1", "C1", "5.0", "6.0"); err != nil {
 		t.Fatal(err)
 	}
 	got, err := db.InboxDone("T1")
@@ -169,6 +225,59 @@ func TestMarkInboxDone_ForgetsOldMarks(t *testing.T) {
 	}
 	if strings.Join(s, "; ") != "C1/5.0; D1/" {
 		t.Errorf("marks %v", s)
+	}
+}
+
+// A mark made while another slk writes the same cache file waits for
+// that write: none of 3000 marks fails as locked beside a second handle
+// that writes without a pause, as a slk does for each message.
+func TestMarkInboxDone_WaitsForAnotherSlksWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shared.db")
+	var two [2]*DB
+	for i := range two {
+		db, err := New(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		two[i] = db
+	}
+	marker, other := two[0], two[1]
+	if err := marker.UpsertWorkspace(Workspace{ID: "T1", Name: "One"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"C1", "C2"} {
+		if err := marker.UpsertChannel(Channel{ID: id, WorkspaceID: "T1", Name: id, Type: "channel"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var stop atomic.Bool
+	var writes atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; !stop.Load(); i++ {
+			if err := other.UpsertChannel(Channel{ID: "C2", WorkspaceID: "T1", Name: fmt.Sprintf("n%d", i), Type: "channel"}); err == nil {
+				writes.Add(1)
+			}
+		}
+	}()
+	const marks = 3000
+	failed := map[string]int{}
+	for i := 0; i < marks; i++ {
+		if _, err := marker.MarkInboxDone("T1", "C1", "1.0", fmt.Sprintf("%d.0", i)); err != nil {
+			failed[err.Error()]++
+		}
+	}
+	stop.Store(true)
+	wg.Wait()
+	n := 0
+	for _, c := range failed {
+		n += c
+	}
+	if n > 0 {
+		t.Errorf("%d of %d marks failed beside %d writes of the other slk: %v", n, marks, writes.Load(), failed)
 	}
 }
 

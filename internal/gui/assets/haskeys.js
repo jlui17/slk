@@ -41,7 +41,11 @@
 
   // ground is the ground part the keys are in. A control with the cursor
   // is in its part, whichever place the keyboard was last moved to.
+  // While the mouse holds a row of the sidebar every key is the drag's
+  // (pinneddrag.js: Esc cancels it, no other key acts), so the sidebar
+  // has the keys until the release, wherever they were and go back to.
   function ground() {
+    if (root.classList.contains('pn-dragging')) return grounds.pinned;
     const a = document.activeElement;
     if (a && a !== document.body) for (const g of Object.values(grounds)) if (g.el()?.contains(a)) return g;
     const at = slk.columns.at();

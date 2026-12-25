@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/gammons/slk/internal/pinned"
 )
 
 // Inbox is what waits for the reader in the workspace slk shows, as the
@@ -86,6 +88,10 @@ type InboxRow struct {
 // Key names the row to the page and in the actions on it.
 func (r InboxRow) Key() string { return r.ChannelID + "/" + r.ThreadTS }
 
+// NoteLine is the row's note as it shows: one line of plain text, an
+// agent's task without its mrkdwn markers.
+func (r InboxRow) NoteLine() string { return plainLine(r.Note) }
+
 // ActionInboxOpen opens the row the action names in slk: its thread, or
 // its message in its conversation, or the conversation. The target
 // names the workspace, the conversation, the thread and the message as
@@ -117,14 +123,17 @@ func (s *Store) SetInbox(v Inbox) {
 	s.keep(emptied, s.render(partInbox, "the Inbox", func() (string, map[string]imageRef) { return renderInbox(v) }))
 }
 
-// The reasons' shapes, beside their words: amber for what waits, blue
-// for an agent at work, the ink's own colour for the rest.
+// The reasons' shapes, beside their words: amber for what asks
+// something of the reader, blue for an agent at work, the ink's own
+// colour for the rest. An agent's three states are drawn as its pinned
+// row draws them (pinnedShapes): Waits for you the pause bars, Working
+// the arc that turns, Done the bare check in the ink.
 var inboxShapes = map[string]string{
-	InboxAgentWaits:    svgOpen + `<path d="M6 4v8M10 4v8"/></svg>`,
+	InboxAgentWaits:    pinnedIcon(string(pinned.ShapePause), ""),
 	InboxMention:       `<b class="at" aria-hidden="true">@</b>`,
 	InboxDM:            svgOpen + `<path d="M8 3.2 12.8 8 8 12.8 3.2 8z" class="fill"/></svg>`,
-	InboxAgentFinished: svgOpen + `<circle cx="8" cy="8" r="5.5"/><path d="m5.5 8 1.8 1.8 3.2-3.6"/></svg>`,
-	InboxWorking:       svgOpen + `<circle cx="8" cy="8" r="3.5" class="fill"/></svg>`,
+	InboxAgentFinished: pinnedIcon(string(pinned.ShapeCheck), ""),
+	InboxWorking:       pinnedIcon(string(pinned.ShapeArc), "spin"),
 	InboxNew:           svgOpen + `<circle cx="8" cy="8" r="2.5" class="fill"/></svg>`,
 	InboxReplied:       svgOpen + `<path d="m3.5 8.5 3 3 6-7"/></svg>`,
 	InboxDone:          svgOpen + `<path d="m3.5 8.5 3 3 6-7"/></svg>`,
@@ -223,7 +232,7 @@ func (r *renderer) inboxRow(row InboxRow, waits bool) string {
 	}
 	fmt.Fprintf(&b, `<span class="why" data-reason="%s"><span class="ig" aria-hidden="true">%s</span>%s</span>`, esc(row.Reason), inboxShapes[row.Reason], esc(inboxWords[row.Reason]))
 	if row.Note != "" {
-		b.WriteString(`<span class="inote">` + esc(plainLine(row.Note)) + `</span>`)
+		b.WriteString(`<span class="inote">` + esc(row.NoteLine()) + `</span>`)
 	}
 	if when := r.when(row.When); when != "" {
 		b.WriteString(`<span class="when">` + esc(when) + `</span>`)

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"regexp"
 	"slices"
@@ -55,13 +56,31 @@ func (f *fakeInbox) InboxDone(team string) ([]core.InboxDone, error) {
 	return slices.Clone(f.done), nil
 }
 
-func (f *fakeInbox) MarkInboxDone(team, channel, thread, ask string) error {
+func (f *fakeInbox) MarkInboxDone(team, channel, thread, ask string) (*core.InboxDone, error) {
 	if f.markErr != nil {
-		return f.markErr
+		return nil, f.markErr
 	}
 	f.marks = append(f.marks, channel+"/"+thread+" "+ask)
-	f.done = slices.DeleteFunc(f.done, func(d core.InboxDone) bool { return d.ChannelID == channel && d.ThreadTS == thread })
+	var replaced *core.InboxDone
+	if i := slices.IndexFunc(f.done, func(d core.InboxDone) bool { return d.ChannelID == channel && d.ThreadTS == thread }); i >= 0 {
+		replaced = &core.InboxDone{}
+		*replaced = f.done[i]
+		f.done = slices.Delete(f.done, i, i+1)
+	}
 	f.done = append(f.done, core.InboxDone{ChannelID: channel, ThreadTS: thread, AskTS: ask, DoneAt: time.Now().Unix()})
+	return replaced, nil
+}
+
+func (f *fakeInbox) UnmarkInboxDone(team, channel, thread, ask string, replaced *core.InboxDone) error {
+	i := slices.IndexFunc(f.done, func(d core.InboxDone) bool { return d.ChannelID == channel && d.ThreadTS == thread && d.AskTS == ask })
+	if i < 0 {
+		return nil
+	}
+	if replaced == nil {
+		f.done = slices.Delete(f.done, i, i+1)
+	} else {
+		f.done[i] = *replaced
+	}
 	return nil
 }
 
@@ -408,6 +427,203 @@ func TestInbox_DoneByHandAndANewAsk(t *testing.T) {
 	}
 	if row := inboxRowHTML(t, app, "C2/"); !strings.Contains(row, "and the pier names?") {
 		t.Errorf("the row shows the old ask:\n%s", row)
+	}
+}
+
+// A row marked done says so in the sidebar's notice, with the row's name
+// and Undo; Undo takes the mark out of the cache and the row waits
+// again, and the notice goes. A second Undo of the same notice is
+// refused.
+func TestInbox_DoneByHandShowsANoticeWhoseUndoTakesTheMarkBack(t *testing.T) {
+	ask := ago(2*time.Hour, 1)
+	store := &fakeInbox{asks: []core.InboxMessage{{ChannelID: "C2", TS: ask, UserID: "U1", Text: "check the labels?"}}}
+	app, pageURL := inboxApp(t, store, &listReads{})
+	app.setChannelLookupFuncForTest(func(id ids.ChannelID) (string, string, bool) { return "launch-checklist", "channel", true })
+	refreshInbox(app)
+	update(app, pageAct(t, app, doneAct(app, "C2", "")))
+	n := app.threadPage.pinned.notice
+	if n == nil || n.What != "Marked done" || n.Title != "#"+app.threadPage.inbox.rows["C2/"].Conv || !n.Undo || n.Ring != "C2/" {
+		t.Fatalf("notice %+v", n)
+	}
+	undo := gui.Action{Type: gui.ActionUndoThreadMove, ID: "u1", Target: gui.Target{TeamID: "T1", ChannelID: "C2"}, Args: &gui.UndoThreadMove{Move: n.ID}}
+	update(app, pageAct(t, app, undo))
+	if got := pageOutcomeOf(t, pageURL, "u1"); got != "done " {
+		t.Fatalf("undo: outcome %q", got)
+	}
+	if len(store.done) != 0 {
+		t.Errorf("the mark stays: %v", store.done)
+	}
+	if got := inboxGroups(t, app); !slices.Equal(got["waiting"], []string{"C2/ mention"}) || len(got["earlier"]) != 0 {
+		t.Errorf("undone, groups %v", got)
+	}
+	if app.threadPage.pinned.notice != nil {
+		t.Errorf("the notice stays: %+v", app.threadPage.pinned.notice)
+	}
+	undo.ID = "u2"
+	update(app, pageAct(t, app, undo))
+	if got := pageOutcomeOf(t, pageURL, "u2"); !strings.HasPrefix(got, "refused ") {
+		t.Errorf("a second undo: outcome %q", got)
+	}
+}
+
+// The notice of a row marked done and the Inbox without that row reach
+// the page in one commit, which the page draws in one pass: the commit
+// that brings "Marked done" brings the Inbox with the row out of Waiting
+// and the list with its Inbox count one less, so no frame shows the
+// notice beside a row that still waits.
+func TestInbox_DoneByHandNoticeComesWithTheRowGone(t *testing.T) {
+	ask := ago(2*time.Hour, 1)
+	store := &fakeInbox{asks: []core.InboxMessage{{ChannelID: "C2", TS: ask, UserID: "U1", Text: "check the labels?"}}}
+	app, pageURL := inboxApp(t, store, &listReads{})
+	svc := newFakePinned() // the sidebar draws the notice once the pins are loaded
+	app.pinnedThreads.after = func(time.Duration, func(time.Time) tea.Msg) tea.Cmd { return nil }
+	app.SetPinnedThreadService(svc)
+	loadPins(t, app, svc)
+	refreshInbox(app)
+	inboxCount := func(list string) string {
+		return regexp.MustCompile(`data-view="inbox".*?</button>`).FindString(list)
+	}
+	list, _, _ := app.threadPage.store.Part("list")
+	before := inboxCount(list)
+	// The sidebar's Slack row counts the same rows (slackCount).
+	slackRow := func(pinned string) string {
+		return regexp.MustCompile(`data-nav="slack".*?</div>`).FindString(pinned)
+	}
+	pinnedBefore, _, _ := app.threadPage.store.Part("pinned")
+	if !strings.Contains(slackRow(pinnedBefore), "1 new in the Inbox") {
+		t.Fatalf("before the mark the sidebar's Slack row does not count the ask: %q", slackRow(pinnedBefore))
+	}
+	v := app.threadPage.store.Version()
+	update(app, pageAct(t, app, doneAct(app, "C2", "")))
+	waits := func(inbox string) bool {
+		waiting, _, _ := strings.Cut(inbox, `data-group="earlier"`)
+		return strings.Contains(waiting, `data-key="C2/"`)
+	}
+	for _, c := range fetchCommits(t, pageURL, v).Commits {
+		inbox, hasInbox := c.Parts["inbox"]
+		if !strings.Contains(c.Parts["pinned"], "Marked done") {
+			if hasInbox && !waits(inbox) {
+				t.Errorf("commit %d takes the row out of Waiting before the notice comes", c.Version)
+			}
+			continue
+		}
+		if !hasInbox || waits(inbox) || !strings.Contains(inbox, `data-key="C2/"`) {
+			t.Errorf("commit %d brings the notice with the row still in Waiting (the Inbox part in it: %v)", c.Version, hasInbox)
+		}
+		if after := inboxCount(c.Parts["list"]); before == "" || after == before {
+			t.Errorf("commit %d brings the notice with the list's Inbox row as it was: before %q, in the commit %q", c.Version, before, after)
+		}
+		if row := slackRow(c.Parts["pinned"]); row == "" || strings.Contains(row, "new in the Inbox") {
+			t.Errorf("commit %d brings the notice with the sidebar's Slack row still counting the ask: %q", c.Version, row)
+		}
+		return
+	}
+	t.Fatal("no commit brought the notice")
+}
+
+// Undo of the mark on an agent's finished row has it wait again, named
+// in the notice by the agent's task.
+func TestInbox_UndoOfDoneOnAFinishedAgent(t *testing.T) {
+	store := &fakeInbox{}
+	app, pageURL := inboxApp(t, store, &listReads{})
+	reply := ago(5*time.Minute, 1)
+	trackAgent(app, ago(time.Hour, 1), AgentIdle, agentLastMsg{ts: reply, authorID: "UBOT", text: "Done: the labels fit."}, reply)
+	refreshInbox(app)
+	thread := app.agentSidebar.thread.threadTS
+	key := "C1/" + thread
+	row := app.threadPage.inbox.rows[key]
+	update(app, pageAct(t, app, doneAct(app, "C1", thread)))
+	if got := inboxGroups(t, app)["waiting"]; len(got) != 0 {
+		t.Fatalf("done, waiting %v", got)
+	}
+	n := app.threadPage.pinned.notice
+	if n == nil || n.Title != cmp.Or(row.Note, "#"+row.Conv) {
+		t.Fatalf("notice %+v, row %+v", n, row)
+	}
+	app.markAgentThreadRead("T1", "C1", thread)
+	update(app, pageAct(t, app, gui.Action{Type: gui.ActionUndoThreadMove, ID: "u1", Target: gui.Target{TeamID: "T1", ChannelID: "C1", ThreadTS: thread}, Args: &gui.UndoThreadMove{Move: n.ID}}))
+	if got := pageOutcomeOf(t, pageURL, "u1"); got != "done " {
+		t.Fatalf("undo: outcome %q", got)
+	}
+	if got := inboxGroups(t, app)["waiting"]; !slices.Equal(got, []string{key + " agent-finished"}) {
+		t.Errorf("undone, waiting %v", got)
+	}
+}
+
+// Undo of a mark puts back the mark it replaced. A thread's mention was
+// marked done earlier and its agent has finished since, so the row waits
+// for the agent's reply; it is marked done and the mark taken back. The
+// row waits as it did before that mark, for the reply and not for the
+// mention again, and the cache holds the earlier mark as it was.
+func TestInbox_UndoOfDonePutsBackTheMarkItReplaced(t *testing.T) {
+	thread, mention := ago(time.Hour, 1), ago(30*time.Minute, 1)
+	store := &fakeInbox{asks: []core.InboxMessage{{ChannelID: "C1", TS: mention, ThreadTS: thread, UserID: "U1", Text: "can you look?"}}}
+	app, pageURL := inboxApp(t, store, &listReads{})
+	trackAgent(app, thread, AgentWorking, agentLastMsg{ts: mention, authorID: "UBOT", text: "on it"})
+	refreshInbox(app)
+	update(app, pageAct(t, app, doneAct(app, "C1", thread)))
+	reply := ago(5*time.Minute, 1)
+	trackAgent(app, thread, AgentIdle, agentLastMsg{ts: reply, authorID: "UBOT", text: "Done: the labels fit."}, reply)
+	refreshInbox(app)
+	key := "C1/" + thread
+	before, marks := inboxGroups(t, app)["waiting"], slices.Clone(store.done)
+	if !slices.Equal(before, []string{key + " agent-finished"}) || len(marks) != 1 || marks[0].AskTS != mention {
+		t.Fatalf("before the second mark: waiting %v, marks %+v", before, marks)
+	}
+	again := doneAct(app, "C1", thread)
+	again.ID = "again" // a second act of the page's, not the first sent twice
+	update(app, pageAct(t, app, again))
+	n := app.threadPage.pinned.notice
+	if got := inboxGroups(t, app)["waiting"]; n == nil || len(got) != 0 {
+		t.Fatalf("marked done: notice %+v, waiting %v", n, got)
+	}
+	undo := gui.Action{Type: gui.ActionUndoThreadMove, ID: "u1", Target: gui.Target{TeamID: "T1", ChannelID: "C1", ThreadTS: thread}, Args: &gui.UndoThreadMove{Move: n.ID}}
+	update(app, pageAct(t, app, undo))
+	if got := pageOutcomeOf(t, pageURL, "u1"); got != "done " {
+		t.Fatalf("undo: outcome %q", got)
+	}
+	if got := inboxGroups(t, app)["waiting"]; !slices.Equal(got, before) {
+		t.Errorf("after Undo the row waits as %v, before the mark it waited as %v", got, before)
+	}
+	if !slices.Equal(store.done, marks) {
+		t.Errorf("after Undo the marks are %+v, before the mark they were %+v", store.done, marks)
+	}
+}
+
+// Undo of a mark takes down its own notice only: another move's notice
+// that shows by then stays.
+func TestInbox_UndoOfDoneLeavesAnotherMovesNotice(t *testing.T) {
+	store := &fakeInbox{asks: []core.InboxMessage{{ChannelID: "C2", TS: ago(2*time.Hour, 1), UserID: "U1", Text: "check the labels?"}}}
+	app, pageURL := inboxApp(t, store, &listReads{})
+	refreshInbox(app)
+	update(app, pageAct(t, app, doneAct(app, "C2", "")))
+	id := app.threadPage.pinned.notice.ID
+	app.showPinnedNotice(gui.PinnedNotice{ID: id + 1, What: "Settled", Title: "Van rota", Ring: "C9/1.1", Undo: true})
+	undo := gui.Action{Type: gui.ActionUndoThreadMove, ID: "u1", Target: gui.Target{TeamID: "T1", ChannelID: "C2"}, Args: &gui.UndoThreadMove{Move: id}}
+	update(app, pageAct(t, app, undo))
+	if got := pageOutcomeOf(t, pageURL, "u1"); got != "done " {
+		t.Fatalf("undo: outcome %q", got)
+	}
+	if n := app.threadPage.pinned.notice; n == nil || n.ID != id+1 {
+		t.Errorf("the Undo of notice %d left the notice %+v, where notice %d (another move's) showed", id, n, id+1)
+	}
+}
+
+// The notice names an agent's row by its task as the Inbox draws it: one
+// line of text, with no mrkdwn marker.
+func TestInbox_DoneNoticeNamesAnAgentsTaskAsTheInboxDrawsIt(t *testing.T) {
+	store := &fakeInbox{}
+	app, _ := inboxApp(t, store, &listReads{})
+	reply := ago(5*time.Minute, 1)
+	trackAgent(app, ago(time.Hour, 1), AgentIdle, agentLastMsg{ts: reply, authorID: "UBOT", text: "Done: the labels fit."}, reply)
+	app.agentSidebar.thread.title = "#kiosk-app **New skill: `kiosk-label-wrap`** for _tiny_ kiosks"
+	refreshInbox(app)
+	thread := app.agentSidebar.thread.threadTS
+	row := app.threadPage.inbox.rows["C1/"+thread]
+	update(app, pageAct(t, app, doneAct(app, "C1", thread)))
+	n := app.threadPage.pinned.notice
+	if want := "New skill: kiosk-label-wrap for tiny kiosks"; n == nil || n.Title != want {
+		t.Errorf("notice %+v, want its title %q (the row's note is %q)", n, want, row.Note)
 	}
 }
 

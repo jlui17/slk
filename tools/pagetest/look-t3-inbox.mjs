@@ -139,8 +139,17 @@ for (theme of ['light', 'dark']) {
     const why = await js(`[...document.querySelectorAll('.ilist .why')].map((w) => ({ r: w.dataset.reason, word: w.lastChild.textContent, shape: !!w.querySelector('.ig svg, .ig b'), color: getComputedStyle(w).color }))`);
     const amber = await colour('--amber');
     const blue = await colour('--blue');
-    check(`${tag}: every reason is a word beside a shape; what waits amber, working blue, nothing else either`,
-      why.length === 10 && why.every((x) => x.word && x.shape && (['agent-waits', 'mention', 'dm', 'agent-finished'].includes(x.r) ? x.color === amber : x.r === 'working' ? x.color === blue : x.color !== amber && x.color !== blue)), why);
+    check(`${tag}: every reason is a word beside a shape; what asks something of the reader amber, working blue, nothing else either`,
+      why.length === 10 && why.every((x) => x.word && x.shape && (['agent-waits', 'mention', 'dm'].includes(x.r) ? x.color === amber : x.r === 'working' ? x.color === blue : x.color !== amber && x.color !== blue)), why);
+    // One state, one drawing: an agent's Done and Working here are its
+    // pinned row's (the sidebar beside the Inbox), Done in the ink New has.
+    const same = await js(`(() => { const side = (word) => [...document.querySelectorAll('#pinned .pn-row .st')].find((e) => e.lastChild.textContent === word)?.querySelector('svg');
+      const pair = (word, r) => { const a = side(word), b = document.querySelector('.ilist .why[data-reason="' + r + '"] svg'); return { side: a?.innerHTML || '', inbox: b?.innerHTML || '', turns: b ? getComputedStyle(b).animationName : '' }; };
+      return { done: pair('Done', 'agent-finished'), working: pair('Working', 'working') }; })()`);
+    const inkOf = (r) => why.find((x) => x.r === r)?.color;
+    check(`${tag}: an agent's Done is the bare check in the ink and Working the arc that turns, as its pinned row draws them`,
+      same.done.side !== '' && same.done.inbox === same.done.side && same.working.side !== '' && same.working.inbox === same.working.side && same.working.turns === 'pn-spin' && inkOf('agent-finished') === inkOf('new'),
+      { same, done: inkOf('agent-finished'), fresh: inkOf('new') });
     const line = await js(`(() => { const r = document.querySelector('.ilist [data-group="waiting"] .irow .where'); const k = (s) => r.querySelector(s).getBoundingClientRect(); return { conv: k('.conv').left, note: k('.inote').left, why: k('.why').left, when: k('.when').right, row: r.getBoundingClientRect().right, h: r.getBoundingClientRect().height }; })()`);
     check(`${tag}: a row's first line is where, its note, then why and when at the right, on one line`, line.conv < line.note && line.note < line.why && Math.abs(line.when - line.row) < 1 && line.h <= 21, line);
     const listRow = await styleOf('#list .lrow[data-view="inbox"]', 'backgroundColor');

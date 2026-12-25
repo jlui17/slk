@@ -100,6 +100,41 @@ check('a title that lands changes the row\'s text in place: the same element, no
   landed.row?.text === 'Helmet stock sync between kiosks' && landed.same && !landed.moved && landed.row.cut === 'ellipsis' && landed.row.lineH <= 21, landed);
 await page.shot('titles-landed-1440.png');
 
+// ---------- an Auto rename that is asked ----------
+// slk draws the row busy from the press until the title or the failure
+// lands (pinnedTitleItems): the row's slot says "Naming…" beside an arc
+// that turns, where its state stood, the row says aria-busy, and neither
+// the title nor any row moves or grows.
+await show('titles.html');
+const restRects = await rects();
+const busyOf = (k) => js(`(() => { const r = document.querySelector(${JSON.stringify(rowSel(k))}); const t = r.querySelector('.ttl'), st = r.querySelector('.top .st'); const a = st.querySelector('svg.spin'); const tb = t.getBoundingClientRect(); return { busy: r.getAttribute('aria-busy'), text: t.textContent, titleHas: t.children.length, titleAt: [Math.round(tb.left), Math.round(tb.top)], slot: st.textContent, arc: !!a, spins: a ? getComputedStyle(a).animationName : '', size: a ? parseFloat(getComputedStyle(a).width) : null, busyRows: document.querySelectorAll('#pinned .pn-row[aria-busy="true"]').length }; })()`);
+const restRow = await busyOf(untitled);
+await show('titles-asked.html');
+const askedRow = await busyOf(untitled);
+const askedMoved = restRects !== (await rects());
+await page.shot('titles-asked-1440.png');
+// Under the pointer the row shows its buttons where the slot stood: the
+// arc stays alone, turning, with "Naming…" as its tooltip (pinned.css).
+const overAsked = await js(`(() => { const r = document.querySelector(${JSON.stringify(rowSel(untitled))}).getBoundingClientRect(); return [Math.round(r.left + 40), Math.round(r.top + 10)]; })()`);
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: overAsked[0], y: overAsked[1] });
+await page.eased(); // the row's buttons fade in (motion.css)
+// (The arc turns, so its own box grows and shrinks: its size is its
+// style's, and its place its slot's, which holds nothing else.)
+const hoveredAsked = await js(`(() => { const r = document.querySelector(${JSON.stringify(rowSel(untitled))}), st = r.querySelector('.top .st'), a = st.querySelector('svg.spin'), sb = st.getBoundingClientRect();
+  const acts = [...r.querySelectorAll('.pn-act')].filter((b) => getComputedStyle(b).opacity === '1').map((b) => b.getBoundingClientRect());
+  return { buttons: acts.length, tip: st.title, letters: parseFloat(getComputedStyle(st).fontSize), arc: a ? parseFloat(getComputedStyle(a).width) : 0, slot: sb.width, spins: a ? getComputedStyle(a).animationName : '', gap: acts.length ? Math.round((Math.min(...acts.map((b) => b.left)) - sb.right) * 10) / 10 : null }; })()`);
+await page.shot('titles-asked-hovered-1440.png');
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1100, y: 450 });
+await sleep(80);
+check('under the pointer the asked row shows its buttons and, of "Naming…", the turning arc alone, 6 px left of them, with the words as its tooltip',
+  hoveredAsked.buttons === 2 && hoveredAsked.tip === 'Naming…' && hoveredAsked.letters === 0 && hoveredAsked.arc === 12 && hoveredAsked.slot === 12 && hoveredAsked.spins === 'pn-spin' && hoveredAsked.gap === 6, hoveredAsked);
+await show('titles-landed.html');
+const answeredRow = await busyOf(untitled);
+check('a row whose Auto rename slk is asking about says so in its state\'s slot: aria-busy, and "Naming…" beside a spinning arc where the state stood, on that row alone; the title holds its text alone and did not move, no row moved or grew; both go when the title lands',
+  askedRow.busy === 'true' && askedRow.slot === 'Naming…' && askedRow.arc && askedRow.spins === 'pn-spin' && askedRow.size === 12 && askedRow.text === 'Inventory sync for helmets' && askedRow.titleHas === 0
+  && String(askedRow.titleAt) === String(restRow.titleAt) && askedRow.busyRows === 1 && !askedMoved && restRow.slot !== 'Naming…'
+  && answeredRow.busy === null && answeredRow.slot !== 'Naming…' && answeredRow.text === 'Helmet stock sync between kiosks' && answeredRow.busyRows === 0, { restRow, askedRow, askedMoved, answeredRow });
+
 // A press on its way: the button goes down on the untitled row, the
 // title lands, the button comes up: the click opens that thread.
 await show('titles.html');

@@ -67,9 +67,9 @@
    half: at the half's edge it reads as the line between the halves. */
 .has-keys:not(#pinned, #list, .colbody, #col-side, #session) .sp-mc:nth-of-type(n+3) .sp-oi.at { background-position: 3px 50%, 0 0; }
 /* A sidebar card that needs the reader keeps its amber ground under the
-   bar, and while it is the open one; where a card has an amber outline
-   (halted, or open) the bar stands inside it. */
-#pinned .pn-row[data-rank="needs"]:is(.at, [aria-current="true"]) { background: var(--pn-amber-row); }
+   bar; where a card has an amber outline (halted, or the open one with
+   the keys on it) the bar stands inside it. */
+#pinned .pn-row[data-rank="needs"].at { background: var(--pn-amber-row); }
 #pinned.has-keys .pn-row:is([data-halted], [data-rank="needs"][aria-current="true"]).at::before { left: 2px; }
 
 /* A row selected where the keys are not: no bar, half of the fill, and no
@@ -85,11 +85,13 @@
 /* The open conversation's row (the Inbox's row while the Inbox covers
    it), the open thread's card and the open view's row keep a fill, as
    Slack's do: the same half, and no outline, unless the keys are on
-   them. */
+   them. The open thread's card is drawn so whatever its state: one that
+   needs the reader keeps its amber word, and "open" looks the same on
+   every card. */
 #list :is(.frame:not(.covered) .lrow[aria-current], .frame.covered .lrow[data-view="inbox"][data-shown]):not(.kb),
 #list:not(.has-keys) :is(.frame:not(.covered) .lrow[aria-current], .frame.covered .lrow[data-view="inbox"][data-shown]),
-#pinned :is(.pn-row:not([data-rank="needs"]), .pn-nav)[aria-current="true"]:not(.at),
-#pinned:not(.has-keys) :is(.pn-row:not([data-rank="needs"]), .pn-nav)[aria-current="true"] { background: var(--keys-quiet); border-color: transparent; }
+#pinned :is(.pn-row, .pn-nav)[aria-current="true"]:not(.at),
+#pinned:not(.has-keys) :is(.pn-row, .pn-nav)[aria-current="true"] { background: var(--keys-quiet); border-color: transparent; }
 
 /* ---------- A layer: an edge all round, the same for every layer ---------- */
 /* All keys' search field with the cursor has the edge, as the list's

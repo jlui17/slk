@@ -178,10 +178,18 @@
     else close();
     return true;
   };
-  // For tools/pagetest and the snooze menu (threadstate.js).
+  // For tools/pagetest and the list of actions' words for Ctrl+B (page.js).
   slk.sidebarClosed = () => sidebarShows() && closed();
 
   opener.addEventListener('click', open);
+  // The open sidebar's own button closes it (slk draws it at the top of
+  // its part, internal/gui/pinned.go). Its tooltip names Ctrl+B in the
+  // thread view, where that key is the sidebar's.
+  pinned.addEventListener('click', (e) => e.target.closest('.pn-shut') && close());
+  pinned.addEventListener('mouseover', (e) => {
+    const b = e.target.closest('.pn-shut');
+    if (b) b.title = frameEl.dataset.view === 'thread' ? 'Close the sidebar   Ctrl+B' : 'Close the sidebar';
+  });
   // A press on it takes no cursor: the keyboard stays where it was.
   opener.addEventListener('mousedown', (e) => e.preventDefault());
 

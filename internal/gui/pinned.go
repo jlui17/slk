@@ -130,6 +130,11 @@ type PinnedRow struct {
 	// none: the list draws a group's rows under its header, a shelf names
 	// it on the row.
 	ThreadGroup pinned.ThreadGroup
+	// Retitling says slk is asking the model for the thread's title
+	// because the reader chose Auto rename: the row is busy and its slot
+	// says "Naming…" beside an arc that turns, in its state's place,
+	// until the title or the failure lands.
+	Retitling bool
 }
 
 // PinnedMenuItem is one item of a row's "…" menu: the action it sends
@@ -198,6 +203,10 @@ var pinnedShapes = map[string]string{
 	"chevron":                       `<path d="m6 3.5 4.5 4.5L6 12.5"/>`,
 	"group":                         `<rect x="2.5" y="3" width="11" height="10" rx="2"/><path d="M2.5 6.5h11"/>`,
 	"order":                         `<path d="M2.5 4.5h7M2.5 8h5M2.5 11.5h3M12 3.5v9M9.8 10.3l2.2 2.2 2.2-2.2"/>`,
+	"face":                          `<circle cx="8" cy="8" r="5.5"/><path d="M5.8 9.4c.5.9 1.3 1.3 2.2 1.3s1.7-.4 2.2-1.3M6.3 6.5v.1M9.7 6.5v.1"/>`,
+	"pencil":                        `<path d="M11.2 2.6a1.5 1.5 0 0 1 2.2 2.2L5.5 12.7l-3 .8.8-3z"/><path d="m9.8 4 2.2 2.2"/>`,
+	"ungroup":                       `<rect x="2.5" y="2.5" width="5" height="5" rx="1"/><rect x="8.5" y="8.5" width="5" height="5" rx="1"/><path d="M10.5 2.5h3v3M5.5 13.5h-3v-3"/>`,
+	"shut":                          `<rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11M10 6.5 8.5 8l1.5 1.5"/>`,
 	"more":                          `<circle cx="3.5" cy="8" r="1" class="fill"/><circle cx="8" cy="8" r="1" class="fill"/><circle cx="12.5" cy="8" r="1" class="fill"/>`,
 	"offline":                       `<path d="M2.5 6.5a8 8 0 0 1 11 0M4.7 9a5 5 0 0 1 6.6 0M8 12v.1M2.5 2.5l11 11"/>`,
 	"wake":                          `<circle cx="8" cy="9" r="4.5"/><path d="M8 6.6V9l1.6 1.1M3 3.9 5 2.4M13 3.9 11 2.4"/>`,
@@ -238,7 +247,10 @@ func renderPinned(v PinnedSidebar) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, `<div class="pn" data-team="%s" data-open="%s" data-title-thread="%s" data-title-slack="%s" data-title-pick="%s">`,
 		esc(v.TeamID), esc(v.Open), esc(v.Titles.Thread), esc(v.Titles.Slack), esc(v.Titles.Pick))
-	b.WriteString(`<div class="pn-ws">` + t3slackMark + `<span class="pn-app">T3Slack</span><span class="pn-wsn">` + esc(v.Workspace) + `</span></div>`)
+	// The sidebar's own button closes it, as the rail's opens it
+	// (resize.js): the mouse's way to close it at every width.
+	b.WriteString(`<div class="pn-ws">` + t3slackMark + `<span class="pn-app">T3Slack</span><span class="pn-wsn">` + esc(v.Workspace) + `</span>` +
+		`<button type="button" class="pn-shut" tabindex="-1" aria-label="Close the sidebar" title="Close the sidebar">` + pinnedIcon("shut", "") + `</button></div>`)
 	b.WriteString(`<nav class="pn-navs">`)
 	b.WriteString(`<div class="pn-nav pn-stop" role="button" data-nav="new">` + pinnedIcon("pen", "") + `<span class="nm">New thread</span><span class="r"><kbd>n</kbd></span></div>`)
 	b.WriteString(`<div class="pn-nav pn-stop jump" role="button" data-nav="jump">` + pinnedIcon("search", "") + `<span class="nm">Jump to…</span><span class="r"><kbd>Ctrl+P</kbd></span></div>`)
@@ -325,13 +337,16 @@ func pinnedRowHTML(r PinnedRow, open string, tag bool) string {
 	if r.ThreadGroup.ID != 0 {
 		attrs += fmt.Sprintf(` data-group="%d"`, r.ThreadGroup.ID)
 	}
+	if r.Retitling {
+		attrs += ` aria-busy="true"`
+	}
 	fmt.Fprintf(&b, `<div class="pn-row pn-stop" role="button" data-key="%s" data-channel="%s" data-thread="%s" data-rank="%s" data-kind="%s"%s title="%s">`,
 		esc(key), esc(r.Key.Channel), esc(r.Key.Thread), esc(r.Rank), esc(string(r.Word.Kind)), attrs, esc(cmp.Or(r.Root, r.Title)))
 	gtag := ""
 	if tag && r.ThreadGroup.ID != 0 {
 		gtag = `<span class="pn-gtag">` + pinnedGroupMark(r.ThreadGroup) + `</span>`
 	}
-	b.WriteString(`<span class="top">` + pinnedIcon(r.Glyph, "g") + `<span class="ch">` + esc(r.Where) + `</span>` + gtag + pinnedWordHTML(r.Word) + `</span>`)
+	b.WriteString(`<span class="top">` + pinnedIcon(r.Glyph, "g") + `<span class="ch">` + esc(r.Where) + `</span>` + gtag + pinnedRowSlotHTML(r) + `</span>`)
 	b.WriteString(`<span class="ttl">` + esc(r.Title) + `</span>`)
 	// A halted session's "Continue" is stage 3's (the session panel), as
 	// is the row menu's "Continue its session": stage 1 has no session.
@@ -346,7 +361,7 @@ func pinnedRowHTML(r PinnedRow, open string, tag bool) string {
 		b.WriteString(esc(t.Text) + `</span>`)
 	}
 	if len(r.Menu) > 0 {
-		b.WriteString(pinnedRowActsHTML(r.Menu))
+		b.WriteString(pinnedRowActsHTML(r.Menu, pinnedWakeTip(r.Word)))
 		b.WriteString(`<button type="button" class="pn-more" tabindex="-1" aria-label="More for this thread" title="Snooze, settle, unpin">` + pinnedIcon("more", "") + `</button>`)
 		b.WriteString(`<span class="pn-rowmenu" hidden>`)
 		for _, it := range r.Menu {
@@ -376,8 +391,12 @@ var pinnedRowActIcons = map[string]string{
 // pinnedRowActsHTML is a row's own buttons, beside its "…" (as T3 Code's
 // sidebar shows them on a hovered row): one per menu item in
 // pinnedRowActIcons, in the menu's order, named with the item's words.
-// pinned.js adds its key to its name and sends what its menu item sends.
-func pinnedRowActsHTML(menu []PinnedMenuItem) string {
+// Wake and Un-settle carry the icon of the move they take back, so they
+// are drawn pressed (aria-pressed), as the open thread's header draws
+// them. pinned.js adds its key to its name and sends what its menu item
+// sends. A snoozed row's Wake carries wakeTip, which pinned.js adds to
+// its name: the row's buttons hide the wake time its slot says at rest.
+func pinnedRowActsHTML(menu []PinnedMenuItem, wakeTip string) string {
 	var b strings.Builder
 	b.WriteString(`<span class="pn-acts">`)
 	for _, it := range menu {
@@ -385,11 +404,53 @@ func pinnedRowActsHTML(menu []PinnedMenuItem) string {
 		if !ok {
 			continue
 		}
-		fmt.Fprintf(&b, `<button type="button" class="pn-act" tabindex="-1" data-act="%s" aria-label="%s">%s</button>`,
-			esc(it.Action), esc(strings.TrimSuffix(it.Label, "…")), pinnedIcon(icon, ""))
+		pressed := ""
+		if it.Action == ActionWakeThread || it.Action == ActionUnsettleThread {
+			pressed = ` aria-pressed="true"`
+		}
+		if it.Action == ActionWakeThread && wakeTip != "" {
+			pressed += ` data-tip="` + esc(wakeTip) + `"`
+		}
+		fmt.Fprintf(&b, `<button type="button" class="pn-act" tabindex="-1" data-act="%s" aria-label="%s"%s>%s</button>`,
+			esc(it.Action), esc(strings.TrimSuffix(it.Label, "…")), pressed, pinnedIcon(icon, ""))
 	}
 	b.WriteString(`</span>`)
 	return b.String()
+}
+
+// pinnedWakeTip is what a snoozed row's Wake button says after its name:
+// "snoozed until 1:02 PM", from the wake time in the row's slot
+// (pinned.snoozeLabel's words, inside a sentence).
+func pinnedWakeTip(w pinned.Word) string {
+	if w.Kind != pinned.KindSnoozed {
+		return ""
+	}
+	switch w.Text {
+	case "Until you wake it":
+		return "snoozed until you wake it"
+	case "Tomorrow":
+		return "snoozed until tomorrow"
+	}
+	return "snoozed until " + w.Text
+}
+
+// pinnedRowSlotHTML is a row's slot: its word, or "Naming…" while slk
+// asks the model for its title. While the row shows its buttons the page
+// hides the slot whole (pinned.css), but for a word that asks for the
+// reader (the amber ones) and for "Naming…": those keep their icon alone
+// (class keep), with the words as its tooltip.
+func pinnedRowSlotHTML(r PinnedRow) string {
+	slot, tip := pinnedWordHTML(r.Word), ""
+	if r.Word.Tone == pinned.ToneAmber {
+		tip = r.Word.Text
+	}
+	if r.Retitling {
+		slot, tip = pinnedNamingHTML, "Naming…"
+	}
+	if tip == "" {
+		return slot
+	}
+	return strings.Replace(slot, `<span class="st"`, `<span class="st keep" title="`+esc(tip)+`"`, 1)
 }
 
 // pinnedWordHTML is the row's one slot: the word with its shape (the
@@ -407,6 +468,11 @@ func pinnedWordHTML(w pinned.Word) string {
 	}
 	return fmt.Sprintf(`<span class="st" data-tone="%s" data-weight="%d">%s%s</span>`, esc(string(w.Tone)), w.Weight, pinnedIcon(string(w.Shape), cls), esc(w.Text))
 }
+
+// pinnedNamingHTML stands in a row's slot while slk asks the model for
+// its title (PinnedRow.Retitling): the arc that turns and "Naming…", in
+// the state's place, so the title under it does not move.
+var pinnedNamingHTML = `<span class="st" data-tone="grey" data-weight="500">` + pinnedIcon(string(pinned.ShapeArc), "spin") + `Naming…</span>`
 
 // pinnedChipHTML is the halted chip: amber on amber wash, its triangle
 // and its word.

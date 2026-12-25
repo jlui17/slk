@@ -11071,9 +11071,14 @@ The Inbox, and the agent's state on a thread (`threadpage_inbox_fork.go`,
   amber pill counts the rows that wait. The Inbox shows the workspace slk
   shows, in four groups, each conversation or thread in one group only:
   Waiting for you, Agents working, New in Slack, Earlier today. A row
-  says where, why (a word beside its own shape: amber for what waits,
-  blue for an agent at work, the ink's colours for the rest), when, and
-  who wrote what.
+  says where, why (a word beside its own shape: amber for what asks
+  something of the reader, blue for an agent at work, the ink's colours
+  for the rest), when, and who wrote what. An agent's three states are
+  drawn as its pinned row draws them, from the same table
+  (`pinnedShapes`): Waits for you the amber pause bars, Working the blue
+  arc that turns, Done the bare check in the ink. Before, Done was an
+  amber circled check, which is the sidebar's Settle, and Working a blue
+  dot.
 - **Where each reason comes from.**
   - *Mentioned you*: the cache's `counted_mentions` (the mentions slk
     counted as they arrived, joined with the message for its author and
@@ -11119,7 +11124,28 @@ The Inbox, and the agent's state on a thread (`threadpage_inbox_fork.go`,
   read in Slack once slk's rule marks it (a row that waits stays: the
   Inbox does not close a row for being read). `e`
   marks the selected row done (not refused while busy: it moves nothing
-  in the terminal). A key that names a row no longer fed, or another
+  in the terminal), and a row that waits has a button for it ("Mark
+  done (e)"), in room the row keeps at the right of its message, shown
+  while the row is selected or under the mouse. It is drawn as a pinned
+  row's own buttons are (24 px square, a 1 px edge, the open row's
+  fill, the bold ink under the mouse): with no edge and no fill its
+  check read as the row's state. slk answers a mark with the
+  sidebar's notice ("Marked done", the row's name, Undo; an agent's row
+  is named by its task as the Inbox draws it, `InboxRow.NoteLine`: one
+  plain line, never its mrkdwn markers), in the commit
+  that takes the row out of Waiting and one off each count, so the page
+  draws the notice and the list together (`inbox.mjs` reads every frame;
+  `TestInbox_DoneByHandNoticeComesWithTheRowGone`), and its Undo
+  or `u` takes the mark back (`undo-thread-move` with the notice's id,
+  `undoInboxDone`: the mark leaves `inbox_done` only while it still
+  records that ask, an earlier mark of the row that it replaced is put
+  back with its ask and its time (`MarkInboxDone` returns it), so a
+  mention marked done before does not wait again, and an agent's
+  finished reply it closed waits again), as `e` and `u` do on a pinned
+  thread. With no pinned sidebar
+  (the slk look, or the pins not read) there is no notice and no Undo.
+  The keyboard coming into the Inbox with no row selected starts on the
+  first row, so Enter has a row to open. A key that names a row no longer fed, or another
   conversation or thread than the row's, is refused. All keys has an
   Inbox group. `a` and `A` are the terminal's here too, the next and
   previous unread conversation; the Inbox's keys stand aside while any
@@ -13953,16 +13979,39 @@ click runs the path of the key the menu item names (`w`, `e`), so
 Undo, the notice and slk's refusals are the same; it opens no thread.
 Unpin stays in the menu and on `f`: it is the move that loses
 something. Each is named with its key ("Settle (e)") in its aria-label
-and title, and takes no Tab stop. They sit on the title's line, which
-gives them its room, so a needs row's word on the top line stays
-readable. Like the "…" they are in the page all along, unseen and not
+and title, and takes no Tab stop. The three buttons (the two and the
+"…") are 24 px square, 4 px apart, in the right corner of the row's
+first line and centred on it, as T3 Code has them, so the title keeps
+its whole line (it was cut to make them room: at 760 px the keyboard's
+row read "Kiosk 4 c…"). They stand where the row's slot stood, and the
+rule is that no part of a state is drawn: while a row shows its buttons
+its slot (word, time or count) is hidden whole and the conversation's
+name ends in an ellipsis 6 px before them. A word that asks for the
+reader (the amber ones: Halted, Waits for you, Mentioned you) and
+"Naming…" keep their icon alone, as large and in the colour it rests
+in, 6 px left of Snooze, with the words as its tooltip
+(`pinnedRowSlotHTML`, class `keep`); the halted chip keeps its triangle
+without the pill. A snoozed row's wake time goes into its Wake button's
+name ("Wake (w) · snoozed until 1:02 PM", `pinnedWakeTip`). The cost is
+the word of the row under the keys, which shows its buttons all the
+time: its ground and weight still say its rank, the icon says a state
+that asks for him, and the word shows again when the keys move on.
+Like the "…"
+they are in the page all along, unseen and not
 pressable until shown, so the still rule treats them as it treats the
 "…": a click at once after the hover acts, and one on a button slk
 moved under the pointer (a reorder, the row above leaving after a
 settle) is refused for the still time (`row-actions.mjs`). Rejected:
-the buttons in the top line's time slot, as T3 Code has them (on a row
-that needs the reader they would cover its word); buttons put in the
-page on hover (each would be a new control to the still rule).
+the buttons over the word and the end of the name, which faded under
+them by a mask on the line (built and dropped: the fade left parts of a
+state beside the buttons, "(⚠", "@ M", two pause bars); the buttons
+left of the word, each row's by its word's width, so the
+word stays readable (built and dropped: they stand in the middle of the
+line, at a place that changes from row to row, and a click on the
+middle of a row met Snooze or Settle where it meant to open the
+thread); the buttons on the title's line, as before (they took 78 px of
+the title); buttons put in the page on hover (each would be a new
+control to the still rule).
 
 The menus (Snooze until, a row's "…", the sessions list, a thread's
 group menu, a group's menu) are `slk.layer`s of rank menu
@@ -13972,7 +14021,16 @@ drawn in `body`, placed by `placePinnedMenu(el, anchor)` in
 has its row in `outsidePress` (`page.js`): a click outside one closes it
 and does nothing else, as for every menu. `placePinnedMenu` is one
 of the placers still to fold into `slk.placeLayer({ beside })`
-(`tools/pagetest/placers/table.mjs`).
+(`tools/pagetest/placers/table.mjs`). A menu taller than the window fits it, 8 px clear of both
+edges, and scrolls inside. A thread's group menu, the one that grows
+with the workspace, scrolls its groups alone (`.pn-mlist`): its label
+at the top, and "New group…" and "Remove from group" at the end, stay
+where they are, each behind a 1 px line, so the two moves that need no
+group to exist are never scrolled away. The groups that scroll end half
+way down a row (`halfRow`, `pinned.js`), so the row the edge cuts says
+more groups are beyond it: a part that ended on a whole row read as all
+the groups there are. The cut row fades over 12 px as the pinned list's
+cut rows do (`markCut`), and the keyboard's group is shown clear of it.
 
 The notice of a move (settle, snooze, wake, unpin, pin) is a toast in
 the window's top right corner, 12 px under the column headers and the
@@ -14121,8 +14179,21 @@ back is one class).
 
 The list scrolls only to bring a row into view, by the smallest move
 (`reveal`), so a row that shows never moves it; slk drawing the part
-again keeps the reader's scroll. Scrolled from its top, the list draws
-a hairline under the "Pinned" label, over the row it cuts.
+again keeps the reader's scroll. A row the list's top or bottom edge
+cuts fades out over 12 px, as messages fade above the box, and so does
+one an open shelf's edge cuts: a mask on the scroller, on the edges
+that have rows beyond them (`markCut`, after each draw, fold, scroll
+and resize), so a list with nothing to scroll to fades nowhere. A row
+the keyboard or an open goes to is brought 12 px clear of such an
+edge, so the fade is never over it. A shelf's first row stands 4 px
+under its header. With a shelf open the list keeps a third of the
+window, 240 px at most, less the 44 px the Settings row stands on
+under the foot: the open shelf gives way under that, and the row's
+room would else come out of the shelf, which at 600 px tall then
+showed two cut rows and no whole one. Before, the scrolled list drew a hairline under the
+"Pinned" label and cut the row there, and cut rows at its bottom edge
+and in an open shelf with no mark at all: at 600 px tall a half row
+read as a row that ended there.
 
 For P1.5 and P1.6: `slk.pinnedList.enter(key, since)` puts the
 keyboard on the row "C/ts" (no key: the open row, which is how Esc in
@@ -14130,7 +14201,8 @@ the open thread comes back to it), `leave()`, `active()` and
 `shown()`; `slk.pinnedList.snooze(key, anchor)` opens the snooze menu
 for the row "C/ts" placed under `anchor`, an element outside the
 sidebar (the open thread's header, P1.6), and the menu snoozes that
-row's thread whatever slk opens meanwhile; the open row is slk's (`data-open` on `.pn`, `aria-current`
+row's thread whatever slk opens meanwhile, whether or not the row
+shows; the open row is slk's (`data-open` on `.pn`, `aria-current`
 on the row; Go sets it from the thread panel); a notice goes through
 `showPinnedNotice(gui.PinnedNotice)`, its `What` and `Title` from
 `pinned.Notice`, and draws as the toast `#pn-toast`; a new frame
@@ -14144,9 +14216,9 @@ disagree; `pinned.mjs` fails a script that reorders); a time from the
 page for a snooze (the page's clock and slk's could differ); a notice
 over the list (it covered the row it was about); the frame's first
 view set by a script at load (a write outside the one way to change
-it; the markup sets it before any script runs); a fade under the label
-for a scrolled list (with the smallest move, it faded the top of the
-row the keyboard was just brought to).
+it; the markup sets it before any script runs); a fade at the list's
+edge with the smallest move left as it was (it faded the top of the
+row the keyboard was just brought to: the move now stops 12 px clear).
 
 Limits: the row menu opens from "…" only, not a key; the snoozed and
 settled moves from the open thread's own keys, and "the same key
@@ -14173,8 +14245,21 @@ on a row opens its group menu (the workspace's
 other groups, New group…, Remove from group; also "Add to group…" or
 "Move to group…" in the row's "…"); `T` on a header, or its "…", opens
 the group's menu (Rename…, Icon…, Ungroup…, which asks first in the
-menu's place, `y` / `n`). New group…, Rename… and Icon… open a one-line
-field; a typed name that matches a group (case ignored) joins it. A row
+menu's place, `y` / `n`). Its items read as a thread's menu's do: an
+icon each, and `r` and `i` beside Rename… and Icon…, which choose them
+while the menu is open. Rename… edits the name where it stands: the
+thread's title field (`pinnedtitle.js`) opens in the group's header
+with the name selected, its text where the name's was, in the name's
+size and weight, as tall as the header and running to its right edge,
+so it covers the name, the count and the "…" and leaves the chevron
+and the icon. It has no box round it and no hint under it: the key
+line names it "Group name" and says "↵ Save" and "Esc Cancel". New
+group… and Icon… open a one-line field under the row or header, whose
+hints name their keys; a typed name that matches a group (case ignored)
+joins it. Before, a group was renamed in a labelled popup over its
+first row, hinted "Enter saves", then in the title's box laid over the
+header from its left edge, with a hint floating under it that the key
+line repeated. A row
 of the list and a group's header drag with the mouse to a place the
 reader picks ("A place given by hand" below). The slk look and the
 terminal show no groups.
@@ -14230,7 +14315,9 @@ terminal show no groups.
   refuses every group action.
 - **The page** (`pinned.js`, `internal/gui/pinnedgroups.go`). Whether a
   group is folded is the page's own, kept in a cookie by workspace and
-  group, as the look is. The field's keys are its own (no letter is a
+  group, as the look is; the shelf that is open (Working, Snoozed,
+  Settled) is kept the same way, by workspace, so a reload shows the
+  sidebar as he left it. The field's keys are its own (no letter is a
   sidebar key), and the Enter that ends an input method's word saves
   nothing. A header or row slk draws in a new place is refused for
   400 ms, and a group menu or the field that closes uncovers what it
@@ -14321,12 +14408,20 @@ terminal show no groups.
     edge (to its left near the window's right edge). The slot is a blue line
     with a ring at its left end, inset when it is inside a group; a
     group that would take the row has a 2 px blue box, the same open or
-    folded. Where a release would do nothing the pointer is the no-drop
+    folded. The line stays inside the list he sees: a slot whose edge
+    lies past the list's visible part (the row under the pointer is cut
+    by the list's edge, as while the list scrolls under a row held
+    there) has its line at that edge, where before it showed no line.
+    Where a release would do nothing the pointer is the no-drop
     sign and the chip is at half strength. Letting go among the rows
     that need the reader says why nothing moved, in the refusal's place
     and words; over a shelf or off the sidebar, and on Esc, nothing is
     said. While a row is held the key line names Esc Cancel alone (what
-    it still said of an earlier move goes when the drag starts), the
+    it still said of an earlier move goes when the drag starts), after
+    "Sidebar": the drag takes every key, so the sidebar has the keys
+    and wears their mark until the release, wherever the keyboard was
+    (`haskeys.js`; before, the line named the thread, whose keys did
+    nothing and whose Esc this was not). The
     keys of the sidebar and of the columns do nothing, and no row or
     header shows its hover buttons, so every title keeps its resting
     width. After a drop into
@@ -14441,7 +14536,20 @@ draft row, "New thread · Picking", titled from the preview. Enter pins
 the thread and opens it (Open, if it is pinned); `f` pins it and stays
 (Unpin, if it is pinned); Esc pins nothing and goes back to the view it
 came from; Undo in the pin's notice unpins it and brings the picker
-back on the same row. The plain Slack view is the same columns without
+back on the same row. While the picker is open, a press of New thread
+(a click or Enter on the sidebar's row, or `n` with the keyboard in the
+sidebar) puts the keyboard back in the picker's list, and the
+sidebar's key line offers neither "↵ Open" on that row nor "n New
+thread": before, both were offered and neither did anything. With the
+keyboard in the sidebar while picking, Enter opens the sidebar's row
+and Esc goes back to the picker, as the key line says, so the bar reads
+only "Pick the Slack thread to pin.", and its Cancel button and the
+preview's main button show no key cap (both buttons stay, for a click):
+a key the screen names twice with two effects reads as one. All of it
+comes back with the keyboard in the picker. Under 900 px, where the
+bar's words wrap, what the bar drops keeps its room unseen, so the bar
+keeps its height: a bar that lost a line moved the conversation under
+it off its newest message. The plain Slack view is the same columns without
 the bar, where Enter opens a thread as Slack does and `f` pins the
 message's thread. The keyboard in the thread column is P1.6's, `f`
 there too, and so is every control in `#head`.
@@ -17447,7 +17555,10 @@ T3 Code titles its threads and as slk titles a herdr tab. Owns
   request wins, as `:retitle`. A thread slk has not cached is read from
   Slack first; an Auto rename that ends with no title, or with nothing
   to send, says "Auto rename failed. The title stays." in the sidebar's
-  notice. For the still time after the field closes a key is not the
+  notice. Until the title or that notice lands the row is busy
+  (`PinnedRow.Retitling`): its state's slot says "Naming…" beside an arc
+  that turns, so a slow request and a press that did not register look
+  different, and the title under it does not move. For the still time after the field closes a key is not the
   row's: a second Enter does not open the thread.
 - **In place.** A thread's row is applied in place (`pinned.js`,
   `holdsRows`): a title that lands changes its `.ttl` alone, the row
@@ -17560,7 +17671,11 @@ slk's layout allows (its `threadSidebarWidth.ts`, `sidebar.tsx`,
   does not show) and `Ctrl+.` anywhere open it at the default width:
   closing forgets the width (T3 Code reopens at the stored width; the
   reader asked for the default). Under 900 px the narrow layout's 200 px
-  stands and no divider shows; closed is closed at every width.
+  stands and no divider shows; closed is closed at every width. The
+  open sidebar has a Close button at the right of its top row, at the
+  height of the rail's Open button (slk draws it in the pinned part,
+  `resize.js` acts on it): the mouse's way to close it at every width,
+  also under 900 px. Its tooltip names `Ctrl+B` in the thread view.
 - The panel keeps today's share (44% of the column, half from 1500 px)
   until dragged; then it keeps a width in px, as T3 Code's right panel
   does, from 360 px (T3 Code's minimum; the composer row needs less) to
@@ -17598,9 +17713,12 @@ shows none. The still rule is unchanged: what a drag moved is new to a
 press for the still time after its last frame, and the Open button,
 new under the pointer that closed the sidebar, refuses a click until
 it has been still. Closing moves the keyboard out of the sidebar, as
-Esc there does, and a closed sidebar has no rows the keys reach; the
-open thread's snooze menu, which opens from its row, says to open the
-sidebar first.
+Esc there does, and a closed sidebar has no rows the keys reach. The
+open thread's snooze menu needs no open sidebar: the header's Snooze,
+or `w`, opens it under that button for the thread's row whether the
+row shows or not (the sidebar closed, full screen, a folded shelf).
+Before, it was refused with "Open it first: Ctrl+B" while the key line
+went on offering `w Snooze`.
 
 `slk.onWidths` lists functions run after each change of a width or of
 the sidebar's being closed (every frame of a drag), for a part placed
@@ -20305,8 +20423,10 @@ the places of `columns.js` (`slk.columns.at()`): the sidebar of threads
 (`#col-chan > .colbody`: a conversation, a view or the Inbox), the
 thread (`#col-main > .colbody`), the picker's preview (`#col-side`) and
 the Claude Code panel (`#session`). A box with the cursor is in its
-part. A layer that draws nothing (the wait for a mark letter) leaves the
-class on the part. The class follows every draw of the key line and
+part. While the mouse holds a row of the sidebar the sidebar is the
+part: the drag takes every key (Esc cancels it, no other acts), wherever
+the keyboard was and goes back to at the release. A layer that draws
+nothing (the wait for a mark letter) leaves the class on the part. The class follows every draw of the key line and
 every batch of parts. No other script writes it and `haskeys.css` alone
 draws by it (`tools/pagetest/static.mjs`); the frame's older classes
 (`pinned-keys`, `list-keys`, `view-keys`, `inbox-keys`, `session-keys`)
@@ -20356,11 +20476,17 @@ still say which rows take keys, and draw no part's mark.
   to be a white outlined card. Half is by measure: at 70% the dark
   sidebar showed five filled blocks that only the bar told apart.
 - **The amber cards.** A sidebar card that needs the reader keeps its
-  amber ground with the keys on it and while it is the open one; the
-  open one and a halted one have a 1 px amber outline, the same on all
-  four sides, and the bar stands inside it. No card has a thick left
-  edge of its own: a halted card had one, 3 px of amber, which read as
-  the cursor's bar.
+  amber ground with the keys on it. The open thread's card is drawn as
+  any open row whatever its state: half of the fill, no outline, and a
+  card that needs the reader keeps its amber word. With the keys on it,
+  it takes its amber ground back, with a 1 px amber outline. Amber is
+  for a row that needs him, and "open" looks the same on every card
+  (the owner's pick in the audit): before, an open card that needed him
+  and a halted card were both amber with an amber outline, and the chip
+  alone told them apart. A halted card has a 1 px amber outline, the
+  same on all four sides, and the bar stands inside an outline. No card
+  has a thick left edge of its own: a halted card had one, 3 px of
+  amber, which read as the cursor's bar.
 - **A layer.** A 1 px edge in the mark's colour all round, the same for
   every layer, and the part under it has no line: one mark on the page.
   The message a layer was opened for (`keys-target`) keeps its buttons,
@@ -20396,8 +20522,10 @@ layer, one element has the class and it is the right one, one line is on
 the page (none under a layer, which has the edge), the key line names
 it and names Esc once at most, one row has the bar (a layer's own row
 with it and with the selection's fill), every open row that is not the
-cursor's has half the fill and no outline; an amber card keeps its
-ground and the bar stands inside a halted card's outline; every part,
+cursor's has half the fill and no outline, the open thread's card that
+needs the reader among them, which keeps its amber word; an amber card
+keeps its ground under the keys and the bar stands inside a halted
+card's outline; every part,
 header and row is where it was and as big when the keys move; and the
 line stands at 3:1 in the built-in themes, the fixture's theme files,
 and themes whose blue is nearly their ground.

@@ -353,9 +353,20 @@ await section("the sidebar's keys while closed", async () => {
   const moved = { active: await js('slk.pinnedList.active()'), col: await js('slk.col?.id') };
   const n4 = s.posts.length;
   await js('(window.__toasts = [], 1)');
+  let byW = null;
   for (const k of ['e', 'w', 'f', 'T', 'Enter']) {
     await page.key(k);
     await sleep(150);
+    // w is the open thread's Snooze: its menu opens under the header's
+    // button, for the open thread, though the sidebar is closed.
+    if (k === 'w') {
+      byW = await js(`(() => { const m = document.querySelector('.pn-menu[data-menu="snooze"]'), c = document.querySelector('#head .ts-controls [data-action="snooze"]'); if (!m || m.hidden || !c) return null; const r = m.getBoundingClientRect(), b = c.getBoundingClientRect(); return { items: m.querySelectorAll('.pn-si').length, under: r.top >= b.bottom && r.top - b.bottom < 12 && r.right > b.left && r.left < b.right, closed: frameEl.classList.contains('pinned-closed') }; })()`);
+      await page.shot('resize-closed-snooze-menu-1440.png');
+      const n5 = s.posts.length;
+      await page.key('Enter');
+      await sleep(150);
+      if (byW) byW.sent = posts(n5);
+    }
     await page.key('Escape');
   }
   const toasts = await js('window.__toasts');
@@ -364,7 +375,8 @@ await section("the sidebar's keys while closed", async () => {
   check('control: with the sidebar open, e on another pinned row settles that row', inSide && settledOpen.some((p) => p.at === OTHER), settledOpen);
   check('Ctrl+B with the keyboard in the sidebar closes it and puts the keyboard on the open thread', moved.active === false && moved.col === 'thread', moved);
   check('with the sidebar closed, e, w, f, T and Enter act on no row of it: nothing names the row the keyboard was on, no sidebar menu opens', !deadPosts.some((p) => p.at === OTHER) && menus === 0, { deadPosts, menus });
-  check('w on the open thread with the sidebar closed says where the snooze menu is', toasts.some((t) => /Open it first: Ctrl\+B/.test(t)), toasts);
+  check('w on the open thread with the sidebar closed opens the snooze menu under the header\'s Snooze, refuses nothing, and Enter on its first item snoozes the open thread',
+    byW?.items > 0 && byW.under && byW.closed && byW.sent?.length === 1 && byW.sent[0].type === 'snooze-thread' && byW.sent[0].at === OPEN && !toasts.some((t) => /snooze menu|sidebar/i.test(t)), { byW, toasts });
   check('h from the thread does not reach a closed sidebar', await (async () => {
     await page.key('h');
     return !(await js('slk.pinnedList.active()'));
@@ -478,6 +490,44 @@ await section('the frame time', async () => {
   console.log(`INFO frames while dragging the sidebar's edge (a 36-message thread and a long session open): ${dragging}`);
   console.log(`INFO style and layout of one width change, flushed at once: median ${flush} ms`);
   check(`one width change costs ${flush} ms of style and layout (median; under 16 ms, one frame)`, flush < 16, { flush, rest, dragging });
+});
+
+// ---------- The sidebar's own button closes it ----------
+
+// The open sidebar has a button at its top that closes it, as the rail's
+// button opens it: the mouse's way, also under 900 px, where no divider
+// shows. Its tooltip names Ctrl+B in the thread view, where that key is
+// the sidebar's.
+await section("the sidebar's Close button", async () => {
+  const shutButton = () => js(`(() => { const b = document.querySelector('#pinned .pn-ws .pn-shut'); if (!b || !b.getClientRects().length) return null; const r = b.getBoundingClientRect(), side = document.getElementById('pinned').getBoundingClientRect(); return { tag: b.tagName, label: b.getAttribute('aria-label'), title: b.title, size: [r.width, r.height], inside: r.left >= side.left && r.right <= side.right, mid: Math.round(r.top + r.height / 2), at: [Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)] }; })()`);
+  const cells = [];
+  for (const [view, w] of [['thread', 1440], ['thread', 760], ['slack', 1440]]) {
+    await fresh(view, w, { session: false });
+    const n0 = s.posts.length;
+    let b = await shutButton();
+    const cell = { view, w, button: b };
+    if (b) {
+      await page.mouse(b.at[0], b.at[1]);
+      await sleep(80);
+      b = cell.button = await shutButton();
+      if (view === 'thread' && w === 1440) await page.shot('resize-close-button-1440.png');
+      if (w === 760) await page.shot('resize-close-button-760.png');
+      await page.mouse(b.at[0], b.at[1], true);
+      await sleep(150);
+    }
+    const open = await box('.rz-open');
+    Object.assign(cell, { closed: await js("frameEl.classList.contains('pinned-closed')"), pinned: await box('#pinned'), rail: !!(await box('.rz-rail')), openMid: open && Math.round((open[1] + open[3]) / 2) });
+    if (open) {
+      await page.click('.rz-open');
+      await sleep(150);
+    }
+    Object.assign(cell, { again: !(await js("frameEl.classList.contains('pinned-closed')")) && !!(await box('#pinned')), posts: posts(n0) });
+    cells.push(cell);
+  }
+  check('the open sidebar has a Close button at its top right, 24 px square, inside the sidebar (thread view at 1440 and 760 px, Slack view at 1440): a click closes the sidebar to the rail, whose Open button sits at the same height and opens it again; nothing goes to slk',
+    cells.every((c) => c.button?.tag === 'BUTTON' && c.button.label === 'Close the sidebar' && c.button.size[0] === 24 && c.button.size[1] === 24 && c.button.inside && c.closed && !c.pinned && c.rail && c.openMid === c.button.mid && c.again && !c.posts.length), cells);
+  check('its tooltip names Ctrl+B in the thread view, where that key closes the sidebar, and no key in the Slack view, where Ctrl+B is the channel list\'s',
+    cells.filter((c) => c.view === 'thread').every((c) => /^Close the sidebar\s+Ctrl\+B$/.test(c.button?.title || '')) && cells.find((c) => c.view === 'slack')?.button?.title === 'Close the sidebar', cells.map((c) => [c.view, c.w, c.button?.title]));
 });
 
 // ---------- Under 900 px, full screen, the slk look ----------

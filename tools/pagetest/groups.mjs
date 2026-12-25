@@ -67,7 +67,31 @@ const show = async (html) => {
 };
 const where = () => js("({ view: frameEl.dataset.view ?? null, inSide: slk.pinnedList.active(), at: slk.rows.lists.find((l) => l.name === 'pinned').key(), cursor: document.activeElement?.className || document.activeElement?.tagName, top: slk.top()?.name || '' })");
 const menu = (name) => js(`(() => { const m = document.querySelector('.pn-menu[data-menu="${name}"]'); if (!m || m.hidden) return null; const r = m.getBoundingClientRect(); return { box: [r.left, r.top, r.right, r.bottom], lab: [...m.querySelectorAll('.lab')].map((l) => l.textContent), items: [...m.querySelectorAll('.pn-ri')].map((i) => i.textContent), html: m.innerHTML, at: m.querySelector('.at')?.textContent || '' }; })()`);
-const field = () => js("(() => { const f = document.querySelector('.pn-field'); return f && !f.hidden ? { value: f.querySelector('input').value, label: f.querySelector('.lab').textContent, focused: document.activeElement === f.querySelector('input') } : null; })()");
+// field is the group field that is open: the popup (New group, Group
+// icon), or the title field in place over a group's name (Rename…).
+const field = () => js(`(() => {
+  const f = document.querySelector('.pn-field');
+  if (f && !f.hidden) return { value: f.querySelector('input').value, label: f.querySelector('.lab').textContent, hint: f.querySelector('.fn').textContent, focused: document.activeElement === f.querySelector('input') };
+  const b = document.querySelector('.pn-rename-box');
+  if (!b || b.hidden) return null;
+  const i = b.querySelector('input'), r = i.getBoundingClientRect(), ic = getComputedStyle(i), bc = getComputedStyle(b);
+  // The header it stands in: the one whose row it shares.
+  const head = [...document.querySelectorAll('#pinned .pn-ghead')].find((h) => { const x = h.getBoundingClientRect(); return x.height > 0 && Math.abs(x.top - r.top) < 2; });
+  const box = (sel) => { const e = head?.querySelector(sel); return e && e.getClientRects().length ? e.getBoundingClientRect() : null; };
+  const hb = head?.getBoundingClientRect(), nm = box(':scope > .nm'), nc = head && getComputedStyle(head.querySelector(':scope > .nm'));
+  const covers = (x) => !!x && r.left <= x.left + 0.5 && r.right >= x.right - 0.5 && r.top <= x.top + 0.5 && r.bottom >= x.bottom - 0.5;
+  const clear = (x) => !!x && x.right <= r.left + 0.5;
+  const hintEl = b.querySelector('.fn');
+  return { value: i.value, label: i.getAttribute('aria-label'), hint: hintEl.getClientRects().length ? hintEl.textContent : '', focused: document.activeElement === i, inPlace: true, overName: covers(nm), all: i.selectionStart === 0 && i.selectionEnd === i.value.length,
+    // Its text starts where the name's did, in the name's size and weight; it is the header's height.
+    textAt: nm ? Math.round((r.left + parseFloat(ic.borderLeftWidth) + parseFloat(ic.paddingLeft) - nm.left) * 10) / 10 : null,
+    font: [ic.fontSize, ic.fontWeight, ic.fontFamily].join(' '), nameFont: nc ? [nc.fontSize, nc.fontWeight, nc.fontFamily].join(' ') : '',
+    tall: hb ? [Math.round((r.top - hb.top) * 10) / 10, Math.round((r.bottom - hb.bottom) * 10) / 10] : null, toEdge: hb ? Math.round((hb.right - r.right) * 10) / 10 : null,
+    // What it leaves: the chevron and the icon; what it covers: the count (or a folded group's word) and the "…".
+    leaves: clear(box('.chev')) && clear(box('.gi')), hides: [box('.pn-count') || box('.st'), box('.pn-more')].every(covers),
+    bare: bc.borderTopWidth === '0px' && bc.boxShadow === 'none' && bc.backgroundColor === 'rgba(0, 0, 0, 0)',
+    part: document.getElementById('keys-part')?.textContent || '', keys: [...document.querySelectorAll('#hints > *')].map((h) => h.textContent.trim().replace(/\\s+/g, ' ')) };
+})()`);
 const leaveAll = async () => {
   for (let i = 0; i < 3; i++) await page.key('Escape');
   await page.endHold();
@@ -310,16 +334,26 @@ await sleep(450);
 await enterAt('group:1');
 await page.key('T');
 const hm = await menu('group');
-check('T on a header opens the group\'s menu: Rename…, Icon…, Ungroup…', hm && JSON.stringify(hm.items) === JSON.stringify(['Rename…', 'Icon…', 'Ungroup…']), hm);
+check('T on a header opens the group\'s menu: Rename…, Icon…, Ungroup…', hm && JSON.stringify(hm.items) === JSON.stringify(['Rename…r', 'Icon…i', 'Ungroup…']), hm);
 await page.key('Enter');
 const rf = await field();
+await page.shot('groups-rename-in-place-1440.png');
 await page.type('Dock & yard');
 from = s.posts.length;
 await page.key('Enter');
 await sleep(150);
 const renamed = posted(from, 'edit-thread-group')[0];
-check('Rename… opens the field with the name, all of it selected; Enter sends edit-thread-group with the group and the new name only',
-  rf && rf.label === 'Rename group' && rf.value === 'Kiosk launch' && renamed && renamed.group === 1 && renamed.name === 'Dock & yard' && !('icon' in renamed) && renamed.channel === '' && renamed.thread === '', { rf, renamed });
+check('Rename… opens the name\'s field in the group\'s header, no popup: the name in it, all of it selected; Enter sends edit-thread-group with the group and the new name only',
+  rf && rf.inPlace && rf.overName && rf.all && rf.focused && rf.label === 'Name of this group' && rf.value === 'Kiosk launch' && renamed && renamed.group === 1 && renamed.name === 'Dock & yard' && !('icon' in renamed) && renamed.channel === '' && renamed.thread === '', { rf, renamed });
+// The field is the name, being typed: its text starts where the name's
+// did, in the name's size and weight, in a field as tall as the header
+// that runs to the header's right edge, over the count and the "…" and
+// beside the chevron and the icon. It has no box of its own round it and
+// no hint under it: the key line names it and its keys.
+const inHead = (f) => !!f && Math.abs(f.textAt) <= 0.5 && f.font === f.nameFont && f.tall.every((d) => Math.abs(d) <= 0.5) && Math.abs(f.toEdge) <= 0.5 && f.leaves && f.hides && f.bare && f.hint === '';
+check('the group\'s name field starts its text at the name\'s left edge in the name\'s size and weight, is the header\'s height, covers the name, the count and the "…" and leaves the chevron and the icon; no box round it, no hint under it',
+  inHead(rf), rf);
+check('... and the key line names it "Group name" with "↵ Save" and "Esc Cancel"', rf?.part === 'Group name' && rf.keys.includes('↵ Save') && rf.keys.includes('Esc Cancel'), { part: rf?.part, keys: rf?.keys });
 await sleep(450);
 await page.key('T');
 await page.key('j');
@@ -332,6 +366,47 @@ await sleep(150);
 const iconed = posted(from, 'edit-thread-group')[0];
 check('Icon… opens the field with the icon; Enter sends edit-thread-group with the icon only', icf && icf.value === '🚀' && iconed && iconed.group === 1 && iconed.icon === 'KL' && !('name' in iconed), { icf, iconed });
 await sleep(450);
+
+// A group's menu reads and takes keys as a thread's menu does: an icon
+// on every item, and r for Rename…, i for Icon….
+await page.key('T');
+const gItems = await js(`[...document.querySelectorAll('.pn-menu[data-menu="group"] .pn-ri')].map((i) => [i.querySelector('.nm').textContent, !!i.querySelector('svg.i'), i.querySelector('.r')?.textContent || ''])`);
+await page.shot('groups-group-menu-keys-1440.png');
+await page.key('r');
+const byR = await field();
+await page.key('Escape');
+await sleep(450);
+await page.key('T');
+await page.key('i');
+const byI = await field();
+await page.key('Escape');
+await sleep(450);
+check('a group\'s menu shows an icon on every item and r and i beside Rename… and Icon…; r opens the name field and i the icon field, whose hint names its keys, as r renames from a thread\'s menu',
+  JSON.stringify(gItems) === JSON.stringify([['Rename…', true, 'r'], ['Icon…', true, 'i'], ['Ungroup…', true, '']]) && byR?.label === 'Name of this group' && byI?.label === 'Group icon' && / ↵ saves, Esc cancels\.$/.test(byI.hint), { gItems, byR, byI });
+// The name's field at 760 px, and with a name longer than the header:
+// the same place and size, the name's end scrolled inside it.
+const LONG = 'Kiosk launch and the autumn warehouse inventory';
+const renameAt = async (width, html, name) => {
+  await show(html);
+  await until(async () => (await js("document.querySelector('#pinned .pn-ghead[data-key=\"group:1\"] > .nm').textContent")) === (name === 'long-name' ? LONG : 'Kiosk launch'));
+  await page.size(width, 900);
+  await sleep(200);
+  await enterAt('group:1');
+  await page.key('T');
+  await page.key('r');
+  await sleep(80);
+  const f = await field();
+  await page.shot(`groups-rename-${name}-${width}.png`);
+  await page.key('Escape');
+  await sleep(450);
+  return f;
+};
+const narrowField = await renameAt(760, fx('groups.html'), 'in-place');
+const longFields = [await renameAt(1440, fx('groups.html').replaceAll('Kiosk launch', LONG), 'long-name'), await renameAt(760, fx('groups.html').replaceAll('Kiosk launch', LONG), 'long-name')];
+await page.size(1440, 900);
+await show(fx('groups.html'));
+check('at 760 px, and with a name longer than the header at 1440 and 760, the group\'s name field stands the same way: its text at the name\'s left edge, the header\'s height, to the header\'s right edge, beside the chevron and the icon, with the whole name in it',
+  inHead(narrowField) && narrowField.value === 'Kiosk launch' && longFields.every((f) => inHead(f) && f.value === LONG), { narrowField, longFields });
 // Ungroup… asks first, in the menu's place; n keeps, y ungroups.
 await enterAt('group:2');
 await page.key('T');
@@ -468,6 +543,90 @@ await show(wideIcon);
 const giBox = await js("(() => { const h = document.querySelector('#pinned .pn-ghead[data-group=\"1\"]'); const gi = h.querySelector('.gi').getBoundingClientRect(), nm = h.querySelector('.nm').getBoundingClientRect(); return { gi: Math.round(gi.width), nm: Math.round(nm.width), changed: h.querySelector('.gi').textContent.length } })()");
 check('a long icon is clipped to 28 px in the header and the name keeps its room', giBox.changed === 16 && giBox.gi <= 28 && giBox.nm >= 60, giBox);
 await show(groups);
+
+// ---------- a group menu taller than the window ----------
+// With 24 groups in a window 600 px tall the menu fits the window and
+// its groups scroll inside it, between two 1 px lines: its label stays
+// at its top and "New group…" and "Remove from group" at its end. The
+// keyboard's item is always in view: k from the first item wraps to the
+// last, "Remove from group".
+await leaveAll();
+const manyGroups = Array.from({ length: 22 }, (_, i) => `<span class="pn-gi" role="menuitem" data-group="${100 + i}" data-name="Project ${i + 1}" data-icon=""><span class="nm"><bdi>Project ${i + 1}</bdi></span></span>`).join('');
+await show(fx('groups.html').replace('<div class="pn-groups" hidden>', `<div class="pn-groups" hidden>${manyGroups}`));
+await page.endHold();
+await page.size(1440, 600);
+await page.asReader("slk.pinned.view('thread')");
+await enterAt(await js("document.querySelector('#pinned .pn-group[data-group=\"1\"] .pn-row').dataset.key"));
+// A picture is taken at twice the scale, and Chrome then sends a
+// mouseover at half the pointer's place, which a menu takes for the
+// pointer moving onto an item: the pointer rests where neither place is
+// in the menu, nor on a message.
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1300, y: 40 });
+// What the key line said about the group that went (above) has gone by
+// now, or is waited out: the pictures show the menu and nothing else.
+for (let i = 0; i < 50 && await toastNow(); i++) await sleep(100);
+await page.key('T');
+await sleep(150);
+const longMenu = () => js(`(() => { const m = document.querySelector('.pn-menu[data-menu="groups"]'); const r = m.getBoundingClientRect(); const list = m.querySelector('.pn-mlist'), lr = list.getBoundingClientRect();
+  const at = m.querySelector('.at'), a = at?.getBoundingClientRect(), box = at && list.contains(at) ? lr : r; const lab = m.querySelector('.lab').getBoundingClientRect();
+  // The share of a group's row that shows where the list's top edge and its bottom edge cut one (null: the edge cuts none).
+  const cut = (edge) => { const b = [...list.querySelectorAll('.pn-ri')].map((i) => i.getBoundingClientRect()).find((b) => b.top < edge - 0.5 && b.bottom > edge + 0.5); return b ? Math.round((edge === lr.top ? b.bottom - edge : edge - b.top) / b.height * 100) / 100 : null; };
+  return { box: [Math.round(r.top), Math.round(r.bottom)], innerHeight, items: m.querySelectorAll('.pn-ri').length, scrolls: list.scrollHeight > list.clientHeight, menuScrolls: m.scrollHeight > m.clientHeight, listTop: Math.round(list.scrollTop), listMax: Math.round(list.scrollHeight - list.clientHeight), cutTop: cut(lr.top), cutEnd: cut(lr.bottom), fades: ['cut-top', 'cut-end'].filter((c) => list.classList.contains(c)).join(' '),
+    at: at?.textContent || '', atShows: !!a && a.top >= box.top - 0.5 && a.bottom <= box.bottom + 0.5 && a.top >= 0 && a.bottom <= innerHeight,
+    // What stays: the label over the list, the last two items under it, a 1 px line on each side of the list.
+    labShows: lab.top >= r.top && lab.bottom <= lr.top, labTop: Math.round(lab.top - r.top),
+    foot: [...m.querySelectorAll(':scope > .pn-ri')].map((i) => { const b = i.getBoundingClientRect(); return i.textContent + (b.top >= lr.bottom && b.bottom <= r.bottom ? '' : ' (cut)'); }).join('|'),
+    parts: [...m.children].map((c) => c.className.split(' ')[0] + (c.classList.contains('rule') ? ':' + c.getBoundingClientRect().height : '')).join(' ') }; })()`);
+const longTop = await longMenu();
+await page.shot('groups-long-menu-1440x600.png');
+await page.key('k');
+const longLast = await longMenu();
+await page.shot('groups-long-menu-last-item-1440x600.png');
+const upSeq = [];
+for (let i = 0; i < 12; i++) {
+  await page.key('k');
+  upSeq.push(await js("document.querySelector('.pn-menu[data-menu=\"groups\"] .at')?.textContent || ''"));
+}
+const longMid = await longMenu();
+await page.shot('groups-long-menu-scrolled-1440x600.png');
+for (let i = 0; i < 13; i++) await page.key('j');
+const longWrapped = await longMenu();
+const longAll = [longTop, longLast, longMid, longWrapped];
+check('a group menu with 24 groups in a 600 px window fits the window (8 px clear above and below) and its groups scroll inside it; the keyboard\'s item is in view on the first item, after k wraps to "Remove from group", twelve k further, and back on the first',
+  longTop.items === 25 && longTop.scrolls && longAll.every((m) => m.box[0] >= 8 && m.box[1] <= m.innerHeight - 8 && m.atShows)
+  && longLast.at === 'Remove from group' && longMid.at === 'Project 13' && longWrapped.at === longTop.at, { longTop, longLast, longMid, longWrapped, upSeq });
+check('... its label stays at its top and "New group…" and "Remove from group" at its end, outside the part that scrolls and each behind a 1 px line, with the groups at their top, at their end and between',
+  longAll.every((m) => !m.menuScrolls && m.labShows && m.labTop === longTop.labTop && m.foot === 'New group…|Remove from group' && m.parts === 'lab rule:1 pn-mlist rule:1 pn-ri pn-ri')
+  && longTop.listTop === 0 && longMid.listTop > 0 && longWrapped.listTop === 0, longAll.map(({ listTop, labShows, labTop, foot, parts, menuScrolls }) => ({ listTop, labShows, labTop, foot, parts, menuScrolls })));
+// The groups' part ends half way down a row, so the row its edge cuts
+// says more groups are beyond it: a part that ended on a whole row read
+// as all the groups there are.
+const half = (x) => x !== null && Math.abs(x - 0.5) <= 0.15;
+check('the groups that scroll end half way down a row, and the cut row fades as the pinned list\'s do: at their top the bottom edge cuts a group\'s row in half and fades it, and the top edge cuts none; at their end the top edge cuts one in half and fades it, and the bottom edge none',
+  longTop.listTop === 0 && longTop.cutTop === null && half(longTop.cutEnd) && longTop.fades === 'cut-end' && longMid.listTop === longMid.listMax && half(longMid.cutTop) && longMid.cutEnd === null && longMid.fades === 'cut-top',
+  [longTop, longMid].map(({ listTop, listMax, cutTop, cutEnd, fades, at }) => ({ listTop, listMax, cutTop, cutEnd, fades, at })));
+await page.key('Escape');
+await page.size(1440, 900);
+await show(fx('groups.html'));
+await page.endHold();
+
+// ---------- a right-click on a group's header ----------
+// It opens the group's menu at the pointer, as a thread's row opens its
+// own (row-actions.mjs), and folds nothing.
+await leaveAll();
+await page.asReader("slk.pinned.view('thread')");
+const headAt = await pointAt('#pinned .pn-ghead[data-group="2"]');
+const foldedBefore = await js("document.querySelector('#pinned .pn-group[data-group=\"2\"]').classList.contains('folded')");
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: headAt[0], y: headAt[1] });
+from = s.posts.length;
+await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: headAt[0], y: headAt[1], button: 'right', clickCount: 1 });
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: headAt[0], y: headAt[1], button: 'right', clickCount: 1 });
+await sleep(200);
+const rcHead = await menu('group');
+check('a right-click on a group\'s header opens the group\'s menu at the pointer (Rename…, Icon…, Ungroup…); the group stays as it was and nothing is sent',
+  rcHead && ['Rename…', 'Icon…', 'Ungroup…'].every((w) => rcHead.items.some((i) => i.startsWith(w))) && Math.abs(rcHead.box[0] - headAt[0]) <= 1 && rcHead.box[1] >= headAt[1] && rcHead.box[1] <= headAt[1] + 8
+  && (await js("document.querySelector('#pinned .pn-group[data-group=\"2\"]').classList.contains('folded')")) === foldedBefore && !posted(from).length, { rcHead, headAt });
+await page.key('Escape');
 
 // ---------- the press rule ----------
 // pressAfter rests the pointer at pt, has slk send html, and clicks ms
@@ -662,9 +821,11 @@ const actsLayout = (key) => js(`(() => {
     shown: shown.length, acts: row.querySelectorAll('.pn-act').length,
     inside: shown.every((b) => b.left >= rb.left && b.right <= rb.right && b.top >= rb.top && b.bottom <= rb.bottom),
     apart: shown.every((a, i) => shown.every((b, j) => i === j || !hits(a, b))),
-    titleClear: shown.every((b) => textRight <= b.left + 0.5),
+    // On the first line, in its right corner (pinned.css): none reaches
+    // the title's letters, and the last ends 6 px inside the row's edge.
+    titleClear: shown.every((b) => b.bottom <= tb.top + 3),
     titleRoom: Math.round(textRight - tb.left),
-    wordClear: !sb || shown.every((b) => !hits(b, sb)),
+    corner: Math.round(rb.right - parseFloat(getComputedStyle(row).borderRightWidth) - Math.max(...shown.map((b) => b.right))),
   };
 })()`);
 const headActs = await js("({ acts: document.querySelectorAll('#pinned .pn-ghead .pn-act, #pinned .pn-ghead .pn-acts').length, menu: [...document.querySelectorAll('#pinned .pn-ghead .pn-rowmenu .pn-ri')].map((i) => i.dataset.action) })");
@@ -694,9 +855,9 @@ for (const at of sides) {
   await page.shot(`groups-member-buttons-${w}.png`);
 }
 await sideAt([1440, 0]);
-check('a hovered member row shows its Snooze and Settle beside its "⋯", inside its indented box, apart, clear of its title and word, in the 256 px, 240 px and 200 px sidebar',
-  memberActs.length === members.length * 3 && [256, 240, 200].every((px) => memberActs.some((l) => l.side === px)) && memberActs.every((l) => l.acts === 2 && l.shown === 3 && l.inside && l.apart && l.titleClear && l.wordClear && l.titleRoom > 0),
-  memberActs.map(({ w, side, key, shown, inside, apart, titleClear, titleRoom, wordClear }) => ({ w, side, key: key.slice(-17, -7), shown, inside, apart, titleClear, titleRoom, wordClear })));
+check('a hovered member row shows its Snooze and Settle beside its "⋯", inside its indented box, apart, in its first line\'s right corner and clear of its title, in the 256 px, 240 px and 200 px sidebar',
+  memberActs.length === members.length * 3 && [256, 240, 200].every((px) => memberActs.some((l) => l.side === px)) && memberActs.every((l) => l.acts === 2 && l.shown === 3 && l.inside && l.apart && l.titleClear && l.corner === 6 && l.titleRoom > 0),
+  memberActs.map(({ w, side, key, shown, inside, apart, titleClear, titleRoom, corner }) => ({ w, side, key: key.slice(-17, -7), shown, inside, apart, titleClear, titleRoom, corner })));
 
 // ---------- a row's identity holds its thread ----------
 // The press rule names a row by what it carries (page.js, slk.identity),

@@ -25,7 +25,7 @@ func TestServerServesTheMarkAsTheTabsIcon(t *testing.T) {
 }
 
 // The sidebar's top draws the same file inline, then the name and the
-// workspace.
+// workspace, then the button that closes the sidebar.
 func TestPinnedTopDrawsTheMarkTheNameAndTheWorkspace(t *testing.T) {
 	file, err := assets.ReadFile("assets/t3slack.svg")
 	if err != nil {
@@ -33,8 +33,9 @@ func TestPinnedTopDrawsTheMarkTheNameAndTheWorkspace(t *testing.T) {
 	}
 	got := renderPinned(PinnedSidebar{TeamID: "T1", Workspace: "Tidewater <Bikes>"})
 	want := `<div class="pn-ws"><svg class="pn-mark" aria-hidden="true" ` + strings.TrimPrefix(strings.TrimSpace(string(file)), "<svg ") +
-		`<span class="pn-app">T3Slack</span><span class="pn-wsn">Tidewater &lt;Bikes&gt;</span></div>`
+		`<span class="pn-app">T3Slack</span><span class="pn-wsn">Tidewater &lt;Bikes&gt;</span>` +
+		`<button type="button" class="pn-shut" tabindex="-1" aria-label="Close the sidebar" title="Close the sidebar">`
 	if !strings.Contains(got, want) {
-		t.Errorf("the sidebar's top is not the mark, the name and the workspace:\n%.900s", got)
+		t.Errorf("the sidebar's top is not the mark, the name, the workspace and the Close button:\n%.900s", got)
 	}
 }

@@ -930,8 +930,10 @@ const scrollWriters = [
   ['folddialog.js', "slk.ownScroll($('.fd-body'), (b) => { b.scrollTop = 0; });", 'the rule dialog: its own body, at its top as it opens'],
   ['pinned.js', 'if (list) slk.ownScroll(list, (l) => { l.scrollTop = listTop; });', "the pinned sidebar's list: the place it had, given back after slk draws it again"],
   ['pinned.js', 'if (shelf) slk.ownScroll(shelf, (l) => { l.scrollTop = shelfTop; });', "the pinned sidebar's open shelf: the same"],
-  ['pinned.js', 'if (r.top < b.top) slk.ownScroll(box, (x) => { x.scrollTop -= b.top - r.top; });', "the pinned sidebar: the smallest scroll that shows the row the keyboard or an open went to"],
-  ['pinned.js', 'else if (r.bottom > b.bottom) slk.ownScroll(box, (x) => { x.scrollTop += r.bottom - b.bottom; });', 'the pinned sidebar: the same'],
+  ['pinned.js', 'if (r.top < b.top + pad) slk.ownScroll(box, (x) => { x.scrollTop -= b.top + pad - r.top; });', "the pinned sidebar: the smallest scroll that shows the row the keyboard or an open went to, clear of the fade at the list's edge"],
+  ['pinned.js', 'else if (r.bottom > b.bottom - pad) slk.ownScroll(box, (x) => { x.scrollTop += r.bottom - b.bottom + pad; });', 'the pinned sidebar: the same'],
+  ['pinned.js', 'if (it === items[0]) slk.ownScroll(box, (x) => { x.scrollTop = 0; });', "a sidebar menu taller than the window, or its list of groups: its top, with its label, while the keyboard is on its first item"],
+  ['pinned.js', 'else if (it === items.at(-1)) slk.ownScroll(box, (x) => { x.scrollTop = x.scrollHeight; });', 'a sidebar menu taller than the window, or its list of groups: its end, while the keyboard is on its last item'],
   ['pinneddrag.js', 'if (by) slk.ownScroll(list, (l) => { l.scrollTop += by; });', "the pinned sidebar's list: a row held near its top or bottom edge scrolls it, a few pixels a frame"],
   ['picker.js', 'if (s) slk.ownScroll(s, (x) => { x.scrollTop = top; });', "the picker's preview: the place it had, given back when slk draws the same thread again"],
   ['richview.js', 'if (layer.scrollTop !== area.scrollTop) slk.ownScroll(layer, (l) => { l.scrollTop = area.scrollTop; });', "a box's drawn text (the layer over its textarea): where the textarea's own scroll is, which is his or the browser's"],
@@ -1371,7 +1373,7 @@ rule('a tap\'s click on the element at its point, its pointerdown put on a contr
     ['views.js', 'if (vin.firstElementChild !== cover.body) vin.replaceChildren(cover.body);', "a cover of the page's own put in when it opens (search, the Inbox, pins)"],
     ['views.js', 'vhead.replaceChildren();', 'no view shows: the column goes back to the conversation'],
     ['views.js', 'vin.replaceChildren();', 'no view shows: the column goes back to the conversation'],
-    ['views.js', "for (const el of vin.querySelectorAll('.vacts')) el.remove();", "no view shows: the rows' buttons go with it"],
+    ['views.js', "if (!cover) for (const el of vin.querySelectorAll('.vacts')) el.remove();", "no view shows and no cover: the rows' buttons go with it (a cover's rows keep their own: the Inbox's Mark done)"],
   ];
   const hits = find(holder).filter((h) => {
     const [, f, l] = h.match(/^([^:]+):\d+: (.*)$/);

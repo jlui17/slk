@@ -353,8 +353,15 @@ const inShelf = await rowOf(QUIET);
 check('the open Working shelf lists it among the threads whose Slack agent works, by each unit\'s newest activity (its turn began after one thread\'s newest message and before the other\'s), saying "Working" with its arc',
   JSON.stringify(working.rows) === JSON.stringify(['Move rental bookings to the new calendar', QUIET, 'Draft the March newsletter']) && inShelf?.kind === 'working' && inShelf.shelf === 'working' && inShelf.word === 'Working' && inShelf.wordShape === SHAPES.Working, { working, inShelf });
 // Every arc that shows turns at one angle: the three rows' and the
-// sessions line's.
-const angles = await js(`[...document.querySelectorAll('#pinned .spin')].filter((e) => e.getClientRects().length).map((e) => getComputedStyle(e).transform)`);
+// sessions line's. The pointer goes back to the shelf's head first: the
+// shelf opened under it, and the row under the pointer shows its buttons
+// in place of its status. That row's arc is drawn again when the pointer
+// leaves, and joins the others at its first frame (spin.js).
+const head = await js(`(() => { const r = document.querySelector('#pinned .pn-shelf[data-shelf="working"] .pn-shead').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+await page.mouse(head[0], head[1]);
+const turning = () => js(`[...document.querySelectorAll('#pinned .spin')].filter((e) => e.getClientRects().length).map((e) => getComputedStyle(e).transform)`);
+await until(async () => { const a = await turning(); return a.length >= 4 && new Set(a).size === 1; }, 2000);
+const angles = await turning();
 check('the arcs of the three working rows and the sessions line turn in step', angles.length >= 4 && new Set(angles).size === 1 && angles[0] !== 'none', angles);
 await page.shot('unit-status-08-other-thread-working-shelf-open-1440.png');
 await toggleShelf('working');

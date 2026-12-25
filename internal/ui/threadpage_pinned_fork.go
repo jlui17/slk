@@ -99,7 +99,7 @@ func (a *App) buildPinned(now time.Time) gui.PinnedSidebar {
 		v.Open = gui.PinnedKey(open)
 	}
 	v.Titles.Thread = pinned.TabTitle(slices.Collect(maps.Values(threads)), a.pinnedThreadViewName(threads), now)
-	pinnedTitleItems(&v, a.pinnedTitles.ask != nil) // pinnedthreads_titles_fork.go
+	pinnedTitleItems(&v, a.pinnedTitles.ask != nil, a.pinnedTitles.autoRenames()...) // pinnedthreads_titles_fork.go
 	return v
 }
 
@@ -305,9 +305,17 @@ var errPinnedUndoOther = errors.New("that notice is about another thread, so not
 
 // pageUndoThreadMove takes back the move whose notice's Undo was
 // pressed, only for the thread that notice named and only while its row
-// is still as the move left it (undoPinnedMove). The notice goes.
+// is still as the move left it (undoPinnedMove). Its notice goes, and
+// no other move's that shows by then. The Inbox's mark of a row done
+// shows in the same notice, and its Undo comes here too.
 func (a *App) pageUndoThreadMove(act gui.Action) (tea.Cmd, pageOutcome) {
 	id := act.Args.(*gui.UndoThreadMove).Move
+	if out, ok := a.undoInboxDone(id); ok { // threadpage_inbox_fork.go
+		if out.State == gui.Done {
+			a.dropPinnedNotice(id)
+		}
+		return nil, out
+	}
 	k := pinnedKeyOf(act.Target)
 	for _, r := range a.pinnedThreads.moves {
 		if r.id == id && r.key != k {
@@ -318,9 +326,15 @@ func (a *App) pageUndoThreadMove(act gui.Action) (tea.Cmd, pageOutcome) {
 	if err != nil {
 		return nil, refused(pinnedRefusal(err))
 	}
+	a.dropPinnedNotice(id)
+	return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
+}
+
+// dropPinnedNotice takes down the notice of move id, if it is the one
+// that shows.
+func (a *App) dropPinnedNotice(id int) {
 	if n := a.threadPage.pinned.notice; n != nil && n.ID == id {
 		a.threadPage.pinned.notice = nil
 		a.threadPage.pinned.noticeGen++
 	}
-	return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
 }

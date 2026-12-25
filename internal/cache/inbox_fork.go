@@ -1,6 +1,8 @@
 package cache
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -111,18 +113,59 @@ func scanInboxMessages(rows interface {
 }
 
 // MarkInboxDone records that the reader marked the conversation (threadTS
-// "") or thread done with askTS the newest ask it held, replacing an
-// earlier mark of it, and forgets marks older than inboxDoneKeep.
-func (db *DB) MarkInboxDone(workspaceID, channelID, threadTS, askTS string) error {
+// "") or thread done with askTS the newest ask it held, and forgets
+// marks older than inboxDoneKeep. It replaces an earlier mark of the
+// same conversation or thread and returns that one (nil for none), for
+// UnmarkInboxDone to put back. The transaction forgets first, so it
+// takes the write lock before it reads, as writePinnedThreads does:
+// under another slk's write it waits the busy timeout, where one that
+// read first fails at once when it comes to write.
+func (db *DB) MarkInboxDone(workspaceID, channelID, threadTS, askTS string) (*core.InboxDone, error) {
+	tx, err := db.conn.Begin()
+	if err != nil {
+		return nil, fmt.Errorf("marking an inbox row done: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck
 	now := time.Now().Unix()
-	if _, err := db.conn.Exec(`
+	if _, err := tx.Exec(`DELETE FROM inbox_done WHERE done_at < ?`, now-inboxDoneKeep); err != nil {
+		return nil, fmt.Errorf("forgetting old inbox marks: %w", err)
+	}
+	replaced := &core.InboxDone{ChannelID: channelID, ThreadTS: threadTS}
+	err = tx.QueryRow(`SELECT ask_ts, done_at FROM inbox_done WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
+		workspaceID, channelID, threadTS).Scan(&replaced.AskTS, &replaced.DoneAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		replaced = nil
+	} else if err != nil {
+		return nil, fmt.Errorf("reading the inbox mark to replace: %w", err)
+	}
+	if _, err := tx.Exec(`
 		INSERT INTO inbox_done (workspace_id, channel_id, thread_ts, ask_ts, done_at) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (workspace_id, channel_id, thread_ts) DO UPDATE SET ask_ts = excluded.ask_ts, done_at = excluded.done_at`,
 		workspaceID, channelID, threadTS, askTS, now); err != nil {
-		return fmt.Errorf("marking an inbox row done: %w", err)
+		return nil, fmt.Errorf("marking an inbox row done: %w", err)
 	}
-	if _, err := db.conn.Exec(`DELETE FROM inbox_done WHERE done_at < ?`, now-inboxDoneKeep); err != nil {
-		return fmt.Errorf("forgetting old inbox marks: %w", err)
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("marking an inbox row done: %w", err)
+	}
+	return replaced, nil
+}
+
+// UnmarkInboxDone takes back the mark of the conversation or thread
+// done, only while it records askTS: a mark made since for a newer ask
+// stays. replaced is the mark that one replaced (MarkInboxDone), which
+// is put back with the ask and the time it recorded; with nil the
+// conversation or thread is left with no mark.
+func (db *DB) UnmarkInboxDone(workspaceID, channelID, threadTS, askTS string, replaced *core.InboxDone) error {
+	var err error
+	if replaced == nil {
+		_, err = db.conn.Exec(`DELETE FROM inbox_done WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ? AND ask_ts = ?`,
+			workspaceID, channelID, threadTS, askTS)
+	} else {
+		_, err = db.conn.Exec(`UPDATE inbox_done SET ask_ts = ?, done_at = ? WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ? AND ask_ts = ?`,
+			replaced.AskTS, replaced.DoneAt, workspaceID, channelID, threadTS, askTS)
+	}
+	if err != nil {
+		return fmt.Errorf("taking back an inbox mark: %w", err)
 	}
 	return nil
 }

@@ -73,6 +73,20 @@ type PinnedTitleMsg struct {
 	Err            error
 }
 
+// autoRenames is the threads whose Auto rename has no answer yet: the one
+// waiting for the request in flight, and the one in flight when the
+// reader asked for it and nothing newer dropped it.
+func (t *pinnedTitles) autoRenames() []pinned.Key {
+	var out []pinned.Key
+	if t.wanted != (pinned.Key{}) {
+		out = append(out, t.wanted)
+	}
+	if t.asking != (pinned.Key{}) && t.byName && !t.dropped {
+		out = append(out, t.asking)
+	}
+	return out
+}
+
 // SetPinnedTitler installs the model's titles. Unset (no
 // herdr.tab_name_model, no key and no login), slk asks nothing and the
 // row menu has no Auto rename.
@@ -304,6 +318,9 @@ func (a *App) pinnedTitleEnded(k pinned.Key, why string) tea.Cmd {
 // asking for k by itself again within pinnedTitleWait.
 func (a *App) endPinnedTitle(k pinned.Key, skip bool) {
 	t := &a.pinnedTitles
+	if t.byName {
+		a.pinnedThreads.changed() // the row no longer shows it is asked
+	}
 	t.asking, t.byName, t.dropped = pinned.Key{}, false, false
 	if skip {
 		if t.skip == nil {
@@ -374,10 +391,12 @@ func (a *App) notePinnedTitleFromTab(m AgentTabRelabelMsg, label string) tea.Cmd
 }
 
 // pinnedTitleItems adds Rename… and, when the model's titles are on,
-// Auto rename to every row's "…" menu, before Unpin.
-func pinnedTitleItems(v *gui.PinnedSidebar, auto bool) {
+// Auto rename to every row's "…" menu, before Unpin, and marks the rows
+// of asked, the threads an Auto rename is asking the model about.
+func pinnedTitleItems(v *gui.PinnedSidebar, auto bool, asked ...pinned.Key) {
 	add := func(rows []gui.PinnedRow) {
 		for i := range rows {
+			rows[i].Retitling = slices.Contains(asked, rows[i].Key)
 			items := []gui.PinnedMenuItem{{Action: gui.ActionRenameThread, Label: "Rename…"}}
 			if auto {
 				items = append(items, gui.PinnedMenuItem{Action: gui.ActionAutoRenameThread, Label: "Auto rename"})
@@ -442,5 +461,6 @@ func (a *App) pageAutoRenameThread(act gui.Action) (tea.Cmd, pageOutcome) {
 		t.dropped = true
 	}
 	t.wanted = k
+	a.pinnedThreads.changed() // the row shows it is asked
 	return a.askPinnedTitle(), pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
 }

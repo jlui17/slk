@@ -127,11 +127,16 @@
     mark(t?.on, 'pn-droptarget');
     document.documentElement.classList.toggle('pn-nodrop', !t);
     const box = listEl()?.getBoundingClientRect();
-    line.hidden = !t || !!t.on || !box || t.y === undefined || t.y < box.top - 1 || t.y > box.bottom + 1;
+    line.hidden = !t || !!t.on || !box || t.y === undefined;
     if (!line.hidden) {
+      // A slot whose edge is past the list's visible part (the row under
+      // the pointer is cut by the list's edge, as while the list scrolls
+      // under a row held there) has its line at that edge: the line
+      // stays inside the list he sees.
+      const y = Math.min(Math.max(t.y, box.top + 1), box.bottom - 1);
       line.style.left = `${Math.round(t.left)}px`;
       line.style.width = `${Math.round(t.right - t.left)}px`;
-      line.style.top = `${Math.round(t.y) - 1}px`;
+      line.style.top = `${Math.round(y) - 1}px`;
     }
     // The chip is at the pointer's height, beside the sidebar's edge
     // while the pointer is over the sidebar, so it covers nothing of the

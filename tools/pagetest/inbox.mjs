@@ -15,9 +15,23 @@ const fx = (name) => fs.readFileSync(fixture('inbox', name), 'utf8');
 
 // ---------- the stub slk ----------
 const TURN = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 3v4.5a2 2 0 0 0 2 2h7M9.5 6.5l3 3-3 3"/></svg>';
+// The sidebar's notice of a row marked done and its Slack row, which
+// counts one fewer, as slk renders them (pinned-done.html), in the
+// stub's day of pinned threads.
+const pinnedDay = fs.readFileSync(fixture('pinned', 'day.html'), 'utf8');
+const doneNotice = fx('pinned-done.html').match(/<div class="pn-notice".*?<\/button><\/div>/)[0];
+const slackRow = /<div class="pn-nav pn-stop" role="button" data-nav="slack"[^]*?<\/div>/;
+const pinnedDone = pinnedDay.replace(slackRow, fx('pinned-done.html').match(slackRow)[0]).replace('<div class="pn-snooze"', doneNotice + '<div class="pn-snooze"');
+// What slk commits with that notice (its pageInboxDone): the Inbox with
+// the row out of Waiting and done in Earlier, and the list and the
+// sidebar's Slack row with one fewer waiting. The notice names "Dario, Soren", so the stand-in marks
+// that row and no other.
+const DONE = 'G1/';
 const state = {
   inbox: fx('inbox.html'),
+  list: fx('list.html'),
   agents: fx('agents.html'),
+  pinned: undefined, // the stub's day of pinned threads (lib.mjs), until a row is marked done
   thread: null, // [channel, ts] of the thread open in slk
   outcomes: [],
   refuse: '', // the reason the next action is refused with, if any
@@ -32,9 +46,10 @@ const chanMsgs = [
 const msg = ([ts, who, t, body, rep], prefix) => `<article class="msg" id="${prefix}${esc(ts)}"><time class="time">${t}<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">${esc(who)}</span></div>`
   + `<div class="body"><p>${body}</p>${rep && prefix === 'c-' ? `<button type="button" class="replies">${TURN}<span>${rep}</span></button>` : ''}</div></div></article>`;
 const parts = {
-  list: () => fx('list.html'),
+  list: () => state.list,
   inbox: () => state.inbox,
   agents: () => state.agents,
+  pinned: () => state.pinned,
   'channel-head': () => '<div class="head-in" data-title="#kiosk-app"><span class="chan"><span class="hash">#</span>kiosk-app</span></div>',
   channel: () => '<div class="msgs" data-team="T1" data-thread="C1/"><div class="day" id="cd-10.0">Today</div>' + chanMsgs.map((m) => msg(m, 'c-')).join('') + '</div>',
   'channel-box': () => '<div data-team="T1" data-thread="C1/" data-draft="" data-blocked="" data-placeholder="Message #kiosk-app"></div>',
@@ -68,6 +83,8 @@ const s = await stub({
     state.outcomes.push([b.id, 'done', '']);
     if (b.type === 'inbox-open' && b.thread) state.thread = [b.channel, b.thread];
     if (b.type === 'close-thread') state.thread = null;
+    if (b.type === 'inbox-done' && b.key === DONE) Object.assign(state, { pinned: pinnedDone, inbox: fx('inbox-done.html'), list: fx('list-done.html') });
+    if (b.type === 'undo-thread-move') Object.assign(state, { pinned: undefined, inbox: fx('inbox.html'), list: fx('list.html') });
     setTimeout(() => s.push(...all), 30);
   },
 });
@@ -75,6 +92,7 @@ const s = await stub({
 const page = await browser({ width: 1440, height: 900 });
 await page.open(s.url);
 await sleep(500);
+const t3 = (await lookOf(page)).look === 't3';
 
 const q = (sel) => page.js(`!!document.querySelector(${JSON.stringify(sel)})`);
 const text = (sel) => page.js(`document.querySelector(${JSON.stringify(sel)})?.textContent ?? null`);
@@ -140,17 +158,19 @@ await page.js("document.querySelector('.vstream').scrollTop = 0");
 
 // ---------- its keys ----------
 await page.key('l');
-await page.key('j');
 const k = await keys();
 const w = await waits();
-check('j selects the first row', await picked() === k[0], await picked());
 // The Inbox takes the plain keys ahead of the page and leaves it a few
 // (a and A among them): the list of actions shows a row of Everywhere
 // its key only where pressing the key runs the row.
 const everyKeys = await page.js("Object.fromEntries(slk.runnable().at(-1).rows.map((r) => [r.label, r.keys.join()]))");
 check('with the keyboard in the Inbox the list of actions shows a on Go to next unread conversation, which the Inbox leaves to the page, and no : on Open slk\'s command line, which does nothing there',
   everyKeys['Go to next unread conversation'] === 'a' && everyKeys["Open slk's command line"] === '', everyKeys);
+// The keyboard coming into the Inbox starts on its first row, as it
+// does in the sidebar: Enter has a row to open.
 const line = await keyline();
+await page.shot('inbox-keyboard-enters-1440.png');
+check('the keyboard moving into the Inbox selects its first row, and the key line offers Open', await picked() === k[0] && /↵\s*Open/.test(line), { picked: await picked(), line });
 check('the key line names Move, Open and Mark done', ['Move', 'Open', 'Mark done'].every((x) => line.includes(x)) && !line.includes('Next that waits'), line);
 await page.key('j');
 await page.key('k');
@@ -178,13 +198,138 @@ check('All keys lists the Inbox\'s keys', JSON.stringify(allInbox) === JSON.stri
 check('Esc on All keys leaves the Inbox up', await visible('.ibox'));
 
 from = s.posts.length;
+// Each frame from the press on says what it shows: the notice, whether
+// the row still waits, and the four counts of what waits (the Inbox's
+// header, its Waiting group, the list's Inbox row, the sidebar's Slack
+// row: none of the four that wait is a pinned thread).
+const shownNow = `({ notice: (() => { const t = document.getElementById('pn-toast'); return !!t && !t.hidden ? t.querySelector('.t b')?.textContent + ' · ' + t.querySelector('.tt')?.textContent : ''; })(),
+  waits: !!document.querySelector('.igroup[data-group="waiting"] .irow[data-key="${DONE}"]'), earlier: !!document.querySelector('.igroup[data-group="earlier"] .irow[data-key="${DONE}"]'),
+  counts: [document.querySelector('.vhead .count')?.textContent.match(/^\\d+/)?.[0], document.querySelector('.igroup[data-group="waiting"] .n')?.textContent, document.querySelector('#list .lrow[data-view="inbox"] .pill')?.textContent, document.querySelector('#pinned .pn-nav[data-nav="slack"] .pn-count')?.textContent].join(' ') })`;
+const watchFrames = () => page.js(`(window.__frames = [], window.__watch = true, (function tick() { if (!window.__watch) return; window.__frames.push(${shownNow}); requestAnimationFrame(tick); })(), 0)`);
+const framesSeen = () => page.js('(window.__watch = false, window.__frames)');
+const restShown = await page.js(shownNow);
+const doneRow = w[2];
+// The ask the row shows, read while it waits: a row marked done shows none.
+const doneAsk = await page.js(`document.querySelector('.ilist .irow[data-key="${doneRow}"]').dataset.ask`);
+await watchFrames();
 await page.key('e');
 await settle();
-const doneRow = w[2];
-const doneAsk = await page.js(`document.querySelector('.ilist .irow[data-key="${doneRow}"]').dataset.ask`);
+const doneFrames = await framesSeen();
 check('e asks slk to mark the selected row done, naming it and the ask it shows, and sends nothing else', s.posts.length === from + 1 && lastPost().type === 'inbox-done' && lastPost().key === doneRow && lastPost().team === 'T1' && lastPost().channel === doneRow.split('/')[0]
   && !!doneAsk && lastPost().ask === doneAsk, { posts: s.posts.slice(from), doneAsk });
 check('... and the selection goes on to the next that waits', await picked() === w[3], await picked());
+
+// slk says the row was marked done in the sidebar's notice, which names
+// it, and u (or its Undo) takes the mark back, as e and u do on a pinned
+// thread.
+const toast = () => page.js("(() => { const t = document.getElementById('pn-toast'); return !t || t.hidden ? null : { what: t.querySelector('.t b')?.textContent, title: t.querySelector('.tt')?.textContent, undo: t.querySelector('.pn-undo')?.textContent || '' }; })()");
+// The notice and the list agree in every frame: once "Marked done ·
+// Dario, Soren" shows, that row has left Waiting for Earlier and each
+// count is one less.
+const withNotice = doneFrames.filter((f) => f.notice);
+const agrees = (f) => f.notice === 'Marked done · Dario, Soren' && !f.waits && f.earlier && f.counts === '3 3 3 3';
+check('the notice and the list agree in every frame: before it the row waits and the counts say 4; from the first frame that shows "Marked done · Dario, Soren" the row is out of Waiting, in Earlier, and the header, the group, the list and the sidebar\'s Slack row each say 3',
+  doneRow === DONE && restShown.waits && restShown.counts === '4 4 4 4' && withNotice.length > 0 && withNotice.every(agrees) && doneFrames.filter((f) => !f.notice).every((f) => f.waits && f.counts === '4 4 4 4'),
+  { restShown, frames: doneFrames.length, withNotice: withNotice.length, firstWithNotice: withNotice[0], disagree: doneFrames.filter((f) => (f.notice ? !agrees(f) : !f.waits || f.counts !== '4 4 4 4')).slice(0, 3) });
+check('a row marked done shows the notice: "Marked done", the row\'s name, and Undo with its key', JSON.stringify(await toast()) === JSON.stringify({ what: 'Marked done', title: 'Dario, Soren', undo: 'Undou' }), await toast());
+// The notice shows for five seconds, and on a busy machine the picture
+// alone can take longer: the pointer rests on the notice's words, which
+// holds it (pinned.js, holdToast), until u is pressed. After a picture
+// Chrome acts as if the pointer stood at half its place, so it is put
+// back.
+const restOnNotice = async () => {
+  const [x, y] = await page.js("(() => { const r = document.querySelector('#pn-toast .t b').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()");
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+};
+await restOnNotice();
+await page.shot('inbox-marked-done-notice-1440.png');
+await restOnNotice();
+// u acts once a click on the notice's Undo would (pinned.js, slk.keyStill).
+const untilUndoActs = async () => page.untilClickActs(await page.js("(() => { const r = document.querySelector('#pn-toast .pn-undo').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()"));
+await untilUndoActs();
+const undoRow = await page.js("slk.runnable().at(-1).rows.find((r) => r.label === 'Undo the move')?.keys.join() ?? null");
+check('while the notice shows, with the keyboard in the Inbox, the list of actions has u on Undo the move, which the Inbox leaves to the page then', undoRow === 'u', undoRow);
+from = s.posts.length;
+await page.key('u');
+await settle();
+const undo = posts('undo-thread-move', from)[0];
+const undone = await page.js(shownNow);
+await page.shot('inbox-after-undo-1440.png');
+check('after Undo the row waits again where it was, the four counts say 4 and the notice is gone', undone.notice === '' && undone.waits && !undone.earlier && undone.counts === '4 4 4 4' && JSON.stringify(await waits()) === JSON.stringify(w), { undone, waits: await waits() });
+check('u asks slk to take the mark back, naming the notice and its row', s.posts.length === from + 1 && undo?.move === 1 && undo?.channel === 'G1' && undo?.thread === '' && undo?.team === 'T1', s.posts.slice(from));
+check('... and the notice goes once slk has', await toast() === null, await toast());
+
+// A row that waits has a Mark done button while the mouse is on it: it
+// stands in room the row keeps for it, over no text, and a click on it
+// marks that row, as e does.
+const rowBox = (key) => page.js(`(() => { const r = document.querySelector('.ilist .irow[data-key="${key}"]'); const b = r.querySelector(':scope > .vacts'); const box = (e) => { const x = e.getBoundingClientRect(); return [x.left, x.top, x.right, x.bottom].map(Math.round); };
+  const text = (e) => { const g = document.createRange(); g.selectNodeContents(e); return [...g.getClientRects()].map((x) => [x.left, x.top, x.right, x.bottom].map(Math.round)); };
+  return { row: box(r), bar: b && getComputedStyle(b).display !== 'none' ? box(b) : null, title: b?.querySelector('.vact')?.title || '', name: b?.querySelector('.vact')?.getAttribute('aria-label') || '', texts: [...r.querySelectorAll('.where, .body')].flatMap(text) }; })()`);
+const meet = (a, b) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+const byMouse = DONE; // the row the stand-in's notice names
+const before = await rowBox(byMouse);
+await page.mouse((before.row[0] + before.row[2]) / 2, (before.row[1] + before.row[3]) / 2, false);
+await settle();
+const hovered = await rowBox(byMouse);
+// It is drawn as a pinned row's own buttons are: 24 px square, a 1 px
+// edge, a fill, the radius 6, and the bold ink under the pointer.
+const drawn = () => page.js(`(() => { const b = document.querySelector('.ilist .irow[data-key="${byMouse}"] > .vacts .vact'), c = getComputedStyle(b), r = b.getBoundingClientRect(), i = b.querySelector('svg').getBoundingClientRect();
+  return { size: [r.width, r.height].join('x'), radius: c.borderRadius, edge: c.boxShadow, fill: c.backgroundColor, ink: c.color, icon: [i.width, i.height].join('x') }; })()`);
+const likeRow = await page.js(`(() => { const e = document.createElement('i'); document.body.append(e); const v = (p) => { e.style.color = 'var(' + p + ')'; return getComputedStyle(e).color; }; const o = { fill: v('--pn-open'), line: v('--line-strong'), muted: v('--ink-muted'), bold: v('--ink-bold') }; e.remove(); return o; })()`);
+const btnRest = await drawn();
+const [bx, by] = await page.js(`(() => { const r = document.querySelector('.ilist .irow[data-key="${byMouse}"] > .vacts .vact').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: bx, y: by });
+await sleep(80);
+const btnOver = await drawn();
+check('a row that waits shows a Mark done button under the mouse, named with its key ("Mark done (e)") in its tooltip and its name', !!hovered.bar && hovered.title === 'Mark done (e)' && hovered.name === 'Mark done (e)', hovered);
+if (t3) {
+  check('the button is drawn as the sidebar\'s row buttons are: 24 px square, radius 6, a 1 px edge in the strong line, the open row\'s fill, a 14 px icon in the muted ink; under the pointer the fill stays and the icon takes the bold ink',
+    btnRest.size === '24x24' && btnRest.radius === '6px' && btnRest.edge === `${likeRow.line} 0px 0px 0px 1px` && btnRest.fill === likeRow.fill && btnRest.ink === likeRow.muted && btnRest.icon === '14x14' && btnOver.fill === likeRow.fill && btnOver.ink === likeRow.bold, { btnRest, btnOver, likeRow });
+} else {
+  check('the button is 24 px square with a 1 px edge and a fill, so it reads as a button', btnRest.size === '24x24' && btnRest.edge !== 'none' && btnRest.fill !== 'rgba(0, 0, 0, 0)', btnRest);
+}
+check('... inside the row and over none of its text', !!hovered.bar && hovered.bar[0] >= hovered.row[0] && hovered.bar[2] <= hovered.row[2] && hovered.bar[1] >= hovered.row[1] && hovered.bar[3] <= hovered.row[3] && !hovered.texts.some((t) => meet(t, hovered.bar)), hovered);
+check('a row that does not wait has no such button', !await q('.ilist .irow:not([data-waits]) .vacts'));
+await page.shot('inbox-mark-done-button-1440.png');
+// After a picture Chrome acts as if the pointer stood at half its place,
+// off this row, and the button shows only on a row under the pointer:
+// the pointer comes back onto the row before the click.
+await page.mouse((before.row[0] + before.row[2]) / 2, (before.row[1] + before.row[3]) / 2, false);
+await settle();
+const aimed = await rowBox(byMouse);
+from = s.posts.length;
+await page.click(`.ilist .irow[data-key="${byMouse}"] > .vacts .vact`);
+await settle();
+check('a click on it marks that row done and opens nothing', s.posts.length === from + 1 && lastPost().type === 'inbox-done' && lastPost().key === byMouse && await visible('.ibox'), { posts: s.posts.slice(from), bar: aimed.bar });
+// The press left the cursor where it was, not on the button, which goes
+// with its row: u takes the mark back, as above, and no key is held.
+await page.mouse(5, 5, false);
+await restOnNotice();
+await untilUndoActs();
+from = s.posts.length;
+await page.key('u');
+await settle();
+check('... and holds no key after it: u takes the mark back, and the page holds nothing', posts('undo-thread-move', from).length === 1 && !(await page.js('slk.holding()')), { posts: s.posts.slice(from), held: await page.banner() });
+// The second click of a double-click on the button marks nothing more:
+// slk would refuse it over a row the first click marked ("That row does
+// not wait for you…"), and the page would print that above the Inbox.
+await page.mouse((before.row[0] + before.row[2]) / 2, (before.row[1] + before.row[3]) / 2, false);
+await settle();
+const [dx, dy] = await page.js(`(() => { const r = document.querySelector('.ilist .irow[data-key="${byMouse}"] > .vacts .vact').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dx, y: dy });
+from = s.posts.length;
+await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: dx, y: dy, button: 'left', clickCount: 1 });
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dx, y: dy, button: 'left', clickCount: 1 });
+page.refusedPress('the second click of a double-click: judged by the cell');
+await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: dx, y: dy, button: 'left', clickCount: 2 });
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dx, y: dy, button: 'left', clickCount: 2 });
+await settle();
+check('a double-click on the Mark done button marks the row done once', posts('inbox-done', from).length === 1, s.posts.slice(from).map((p) => p.type));
+await page.mouse(5, 5, false);
+await restOnNotice();
+await untilUndoActs();
+await page.key('u');
+await settle();
 await page.key('G');
 from = s.posts.length;
 await page.key('e');
@@ -361,7 +506,7 @@ await page.key('Escape');
 await settle();
 // In the t3 look the pinned sidebar's rule titles the Slack view (slk's
 // pinned.TabTitle, lib.mjs's stub serving a day of pinned threads).
-const convTitle = (await lookOf(page)).look === 't3' ? await page.js("document.querySelector('#pinned .pn')?.dataset.titleSlack") : '#kiosk-app';
+const convTitle = t3 ? await page.js("document.querySelector('#pinned .pn')?.dataset.titleSlack") : '#kiosk-app';
 check('Esc goes back to the conversation, and the page is titled for it again', !await visible('.ibox') && await visible('#chan-stream') && await page.js('document.title') === convTitle, await page.js('document.title'));
 
 check('no script errors', page.scriptErrors().length === 0, page.scriptErrors());

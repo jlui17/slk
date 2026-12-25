@@ -228,7 +228,34 @@ const ranks = await js(`(() => {
 check('the row that needs the user is bold, on a ground of its own, with a shape beside its word; one with news is bold; a quiet one is regular; a shelf\'s is smaller',
   ranks.needs?.weight >= 650 && ranks.needs.ground !== ranks.side && ranks.needs.ground !== 'rgba(0, 0, 0, 0)' && ranks.needs.shape
   && ranks.news?.weight >= 650 && ranks.quiet?.weight <= 400 && ranks.shelf?.size < ranks.quiet.size, ranks);
+// The open row at rest, in a picture: the keyboard's row and a hovered
+// one have their own fill.
+await leaveAll();
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 700, y: 500 });
+await sleep(150);
+await page.shot('pinned-open-row-at-rest-1440.png');
+await enterFromList();
 await shotAll('day');
+
+// The Esc hint names where Esc goes: the conversation in the Slack view,
+// the thread in the thread view (picker.mjs has the picker's).
+const escFrom = async (view, col) => {
+  await page.asReader(`(slk.pinnedList.leave(), slk.list.leave(), slk.pinned.view(${JSON.stringify(view)}), slk.focusColumn(document.getElementById(${JSON.stringify(col)})), slk.pinnedList.enter(), true)`);
+  await sleep(100);
+  const hint = await js("[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' ')).find((h) => h.startsWith('Esc')) || ''");
+  if (view === 'slack') await page.shot('pinned-esc-hint-slack-view-1440.png');
+  await page.key('Escape');
+  await sleep(100);
+  const w = await where();
+  return { hint, view: w.view, col: w.col, inSide: w.inSide };
+};
+const escSlack = await escFrom('slack', 'channel');
+const escThread = await escFrom('thread', 'thread');
+check('the sidebar\'s Esc hint names where Esc goes: "Back to the conversation" in the Slack view, where Esc lands in the conversation, and "Back to the thread" in the thread view',
+  escSlack.hint === 'Esc Back to the conversation' && escSlack.view === 'slack' && escSlack.col === 'channel' && !escSlack.inSide
+  && escThread.hint === 'Esc Back to the thread' && escThread.view === 'thread' && escThread.col === 'thread' && !escThread.inSide, { escSlack, escThread });
+await leaveAll();
+await enterFromList();
 
 // ---------- the keyboard in the sidebar ----------
 await page.key('g');
@@ -240,16 +267,55 @@ await page.key('G');
 const last = (await where()).at;
 check('g g, j and G move the keyboard over the nav rows, the rows and the shelf headers', first === 'nav:new' && second === 'nav:jump' && last === 'shelf:settled', { first, second, last });
 
+// Home and End move as g g and G do, the page keys move a page, and
+// Space opens what Enter opens.
+await page.key('Home');
+const atHome = (await where()).at;
+// g g puts the keyboard on the first row whether or not Home did, so the
+// picture after End shows End's move alone.
+await page.key('g');
+await page.key('g');
+await page.key('End');
+const atEnd = (await where()).at;
+await page.shot('pinned-end-key-1440.png');
+// A page is what the list holds: in a window 600 px tall, a few rows.
+await page.key('Home');
+await page.size(1440, 600);
+await sleep(150);
+await page.key('PageDown');
+const stopsNow = await js("[...document.querySelectorAll('#pinned .pn-stop')].filter((e) => e.getClientRects().length).map((e) => e.dataset.key || 'nav:' + e.dataset.nav)");
+const atPage = (await where()).at;
+await page.key('PageUp');
+const atPageUp = (await where()).at;
+await page.size(1440, 900);
+await sleep(150);
+check('Home and End move the keyboard to the first and the last row, as g g and G; Page Down moves it several rows down and Page Up back',
+  atHome === first && atEnd === last && stopsNow.indexOf(atPage) > 1 && stopsNow.indexOf(atPage) < stopsNow.length - 1 && atPageUp === first, { atHome, atEnd, atPage, at: stopsNow.indexOf(atPage), atPageUp });
+const spaceRow = (await js("document.querySelector('#pinned .pn-list .pn-row:not([aria-current])').dataset.key"));
+await page.asReader(`slk.pinnedList.enter(${JSON.stringify(spaceRow)})`);
+const spaceFrom = s.posts.length;
+await page.key(' ');
+await sleep(200);
+const bySpace = posted(spaceFrom, 'open-pinned-thread').map((p) => `${p.channel}/${p.thread}`);
+check('Space on a row opens its thread, as Enter does', JSON.stringify(bySpace) === JSON.stringify([spaceRow]), { bySpace, spaceRow });
+await leaveAll();
+await enterFromList();
+
 // ---------- shelves ----------
 const shelfState = () => js(`[...document.querySelectorAll('#pinned .pn-shelf')].map((s) => { const r = s.querySelector('.pn-srows'); return { shelf: s.dataset.shelf, open: s.classList.contains('open'), rows: [...s.querySelectorAll('.pn-row')].filter((x) => x.getClientRects().length).length, height: r.getBoundingClientRect().height, scrolls: r.scrollHeight > r.clientHeight + 1 }; })`);
+// shelfGap is how far under its header a shelf's first shown row stands.
+const shelfGap = (name) => js(`(() => { const s = document.querySelector('#pinned .pn-shelf[data-shelf="${name}"]'); const row = [...s.querySelectorAll('.pn-row')].find((r) => r.getClientRects().length); return row ? Math.round((row.getBoundingClientRect().top - s.querySelector('.pn-shead').getBoundingClientRect().bottom) * 10) / 10 : null; })()`);
 await page.click('#pinned .pn-shelf[data-shelf="working"] .pn-shead');
 const working = await shelfState();
+const gaps = { working: await shelfGap('working') };
 await shotAll('shelf-working');
 await page.click('#pinned .pn-shelf[data-shelf="snoozed"] .pn-shead');
 const snoozed = await shelfState();
+gaps.snoozed = await shelfGap('snoozed');
 await shotAll('shelf-snoozed');
 await page.click('#pinned .pn-shelf[data-shelf="settled"] .pn-shead');
 const settled = await shelfState();
+gaps.settled = await shelfGap('settled');
 const cap = await js('Math.min(236, innerHeight * 0.3)');
 await shotAll('shelf-settled');
 check('one shelf is open at a time', working.filter((x) => x.open).map((x) => x.shelf).join() === 'working' && snoozed.filter((x) => x.open).map((x) => x.shelf).join() === 'snoozed' && settled.filter((x) => x.open).map((x) => x.shelf).join() === 'settled', { working, snoozed, settled });
@@ -258,18 +324,58 @@ check('an open shelf is at most min(236px, 30vh) and scrolls inside; Settled sho
 await page.click('#pinned .pn-shelf[data-shelf="settled"] .pn-showmore:not([hidden])', { scroll: true });
 const more = (await shelfState()).find((x) => x.shelf === 'settled');
 check('"Show 2 more" shows the rest of Settled', more.rows === 12, more);
-await page.size(1440, 600);
-const short = (await shelfState()).find((x) => x.shelf === 'settled');
-const listH = await js("document.querySelector('#pinned .pn-list').getBoundingClientRect().height");
-check('in a short window the open shelf takes at most 30vh and the list keeps the rest', short.height <= 180 + 1 && listH > 100, { short, listH });
+// In a window 600 px tall the list keeps a third of the window, less
+// the room the Settings row takes under the foot (its height and
+// margins, read from the page), with a shelf open, at every width: the
+// open shelf gives way, scrolls inside what it has left with at least
+// one whole row in view, and the foot ends inside the sidebar.
+await page.asReader("slk.pinned.view('thread')");
+const shortAt = [];
+for (const w of [1440, 1100, 760]) {
+  await page.size(w, 600);
+  await sleep(150);
+  const sh = (await shelfState()).find((x) => x.shelf === 'settled');
+  shortAt.push({ w, shelf: Math.round(sh.height), scrolls: sh.scrolls, ...(await js(`(() => {
+    const side = document.getElementById('pinned').getBoundingClientRect(), list = document.querySelector('#pinned .pn-list').getBoundingClientRect(), foot = document.querySelector('#pinned .pn-foot').getBoundingClientRect();
+    const box = document.querySelector('#pinned .pn-shelf.open .pn-srows').getBoundingClientRect();
+    const whole = [...document.querySelectorAll('#pinned .pn-shelf.open .pn-row')].filter((r) => { const b = r.getBoundingClientRect(); return b.height > 0 && b.top >= box.top - 1 && b.bottom <= box.bottom + 1; }).length;
+    const way = document.querySelector('#pinned .pn-settings'), ws = getComputedStyle(way);
+    const settingsRow = way.getBoundingClientRect().height + parseFloat(ws.marginTop) + parseFloat(ws.marginBottom);
+    return { list: Math.round(list.height), settingsRow, least: Math.round(Math.min(240, innerHeight * 0.33) - settingsRow), footInside: foot.bottom <= side.bottom + 0.5, wholeShelfRows: whole };
+  })()`)) });
+  await page.shot(`pinned-shelf-settled-open-${w}x600.png`);
+}
+check('in a window 600 px tall, at 1440, 1100 and 760 wide, the list keeps a third of the window less the Settings row\'s 44 px with Settled open; the shelf takes at most 30vh, scrolls inside and shows at least one whole row at each width, and the foot ends inside the sidebar',
+  shortAt.every((x) => x.settingsRow === 44 && x.list >= x.least - 1 && x.shelf <= 180 + 1 && x.scrolls && x.wholeShelfRows >= 1 && x.footInside), shortAt);
 await page.size(1440, 900);
+await page.asReader("slk.pinned.view('slack')");
 await page.click('#pinned .pn-shelf[data-shelf="settled"] .pn-shead');
+
+// What the reader opened in the sidebar is still so after a reload, as a
+// folded group is (groups.mjs): the open shelf is kept in a cookie, by
+// workspace, and a shelf he folded again stays folded.
+const openShelves = async () => (await shelfState()).filter((x) => x.open).map((x) => x.shelf).join();
+const reloaded = async () => {
+  await page.open(s.url);
+  await until(() => js("!!document.querySelector('#pinned .pn-shelf')"));
+  await sleep(200);
+  return openShelves();
+};
+await page.click('#pinned .pn-shelf[data-shelf="snoozed"] .pn-shead');
+const shelfBefore = await openShelves();
+const shelfAfter = await reloaded();
+await page.shot('pinned-shelf-after-reload-1440.png');
+await page.click('#pinned .pn-shelf[data-shelf="snoozed"] .pn-shead');
+const shelfFolded = await reloaded();
+check('the shelf the reader opened is open again after a reload, and one he folded stays folded', shelfBefore === 'snoozed' && shelfAfter === 'snoozed' && shelfFolded === '', { shelfBefore, shelfAfter, shelfFolded });
 
 // A folded shelf shows the open thread's row, and only that row.
 await show('day-open-shelf.html');
 const folded = await shelfState();
 const openShown = await js("[...document.querySelectorAll('#pinned .pn-shelf[data-shelf=\"snoozed\"] .pn-row')].filter((r) => r.getClientRects().length).map((r) => r.getAttribute('aria-current'))");
 check('a folded shelf shows only the open thread\'s row', folded.every((x) => !x.open) && JSON.stringify(openShown) === '["true"]' && folded.find((x) => x.shelf === 'working').rows === 0, { folded, openShown });
+gaps.folded = await shelfGap('snoozed');
+check('a shelf\'s first row stands 4 px under its header: each open shelf\'s, and the open thread\'s row a folded shelf shows', Object.values(gaps).every((g) => g === 4), gaps);
 await shotAll('open-in-folded-shelf');
 
 // ---------- the notice ----------
@@ -303,13 +409,18 @@ check('a notice about a row in a folded shelf rings the shelf\'s header', shelfR
 await shotAll('notice-shelf', [1440, 1100, 760]);
 let from = s.posts.length;
 await page.click('#pn-toast .pn-undo');
-await sleep(150);
+// The page posts after his click in its own time: the row waits for the
+// post it reads.
+await until(() => posted(from, 'undo-thread-move').length > 0);
 const undoPost = posted(from, 'undo-thread-move')[0];
 const ring = fx('notice-shelf.html').match(/data-ring="C(\d+)\/([^"]+)"/);
 check('Undo names the move and its thread', undoPost && undoPost.move === 7 && undoPost.channel === `C${ring[1]}` && undoPost.thread === ring[2], undoPost);
 // Off the toast: the pointer on it holds it.
 await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 700, y: 500 });
 await show('notice-row.html');
+// The 5 seconds count from when the toast shows, which the page draws in
+// its own time after slk's part.
+await until(() => js("!document.getElementById('pn-toast').hidden"));
 const goneFrom = Date.now();
 const gone = await until(() => js("document.getElementById('pn-toast').hidden"), 7000);
 check('the notice\'s toast goes after 5 seconds', gone && Date.now() - goneFrom >= 4000, Date.now() - goneFrom);
@@ -339,20 +450,51 @@ const prev = posted(from, 'open-pinned-thread')[0];
 const shelfKeys = keysOf(day).filter((k) => fx('day.html').indexOf(`data-key="${k}"`) > fx('day.html').indexOf('pn-foot'));
 check('[ with no thread open opens the last row that shows: folded shelves\' rows are skipped', prev && `${prev.channel}/${prev.thread}` === (await visibleKeys()).at(-1) && !shelfKeys.includes(`${prev.channel}/${prev.thread}`), { prev, shelfKeys: shelfKeys.length });
 
+// A double-click on a row opens its thread once: the second click of
+// the pair sends no second open.
+await show('day.html');
+await page.endHold(); // the [ above asked slk for a thread: no hold of it stands under the clicks
+await leaveAll();
+// A row whose title is under the pointer there: the [ above scrolled the
+// list, and its first rows are behind the list's label.
+const dbl = await js(`(() => { for (const t of document.querySelectorAll('#pinned .pn-list .pn-row:not([aria-current]) .ttl')) { const r = t.getBoundingClientRect(); const at = [Math.round(r.left + 30), Math.round(r.top + r.height / 2)]; if (document.elementFromPoint(at[0], at[1])?.closest('.ttl') === t) return at; } return null; })()`);
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: dbl[0], y: dbl[1] });
+from = s.posts.length;
+await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: dbl[0], y: dbl[1], button: 'left', clickCount: 1 });
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dbl[0], y: dbl[1], button: 'left', clickCount: 1 });
+page.refusedPress('the second click of a double-click: judged by the cell');
+await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: dbl[0], y: dbl[1], button: 'left', clickCount: 2 });
+await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: dbl[0], y: dbl[1], button: 'left', clickCount: 2 });
+await sleep(250);
+const dblOpens = posted(from, 'open-pinned-thread').length;
+await page.shot('pinned-double-click-1440.png');
+check('a double-click on a row sends open-pinned-thread once', dblOpens === 1, { dblOpens, posts: posted(from).map((p) => p.type), dbl });
+await page.endHold();
+await leaveAll();
+
 // ---------- the list's scroll ----------
-// The list scrolls only to bring a row into view, by the smallest move;
-// scrolled from its top, it draws a hairline under the "Pinned" label.
+// The list scrolls only to bring a row into view, by the smallest move
+// that shows it clear of the list's fade: an edge with rows beyond it
+// fades what it cuts over 12 px (a mask), and an edge with none does
+// not.
+const RAMP = 12;
 const listAt = () => js(`(() => {
   const l = document.querySelector('#pinned .pn-list'), b = l.getBoundingClientRect();
   const rows = [...l.querySelectorAll('.pn-row')].filter((r) => r.getClientRects().length).map((r) => { const x = r.getBoundingClientRect(); return { key: r.dataset.key, top: x.top - b.top, bottom: x.bottom - b.bottom }; });
-  return { top: l.scrollTop, hair: l.classList.contains('scrolled') && getComputedStyle(l, '::before').backgroundColor !== 'rgba(0, 0, 0, 0)', rows };
+  const cs = getComputedStyle(l), mask = cs.maskImage && cs.maskImage !== 'none' ? cs.maskImage : cs.webkitMaskImage || 'none';
+  // fades: which edges the mask fades, from its gradient as Chrome
+  // gives it back ("to bottom" left out): clear at its start, and clear
+  // at its end or, turned to run upwards, at its start.
+  const clear = 'rgba(0, 0, 0, 0)', g = mask.replace('linear-gradient(', '').replace(/^to bottom, /, '');
+  const fades = mask === 'none' ? '' : [g.startsWith(clear) && 'top', (g.startsWith('to top, ' + clear) || g.endsWith(clear + ')')) && 'end'].filter(Boolean).join(' ');
+  return { top: l.scrollTop, max: l.scrollHeight - l.clientHeight, fades, ramp: (mask.match(/(\\d+)px/) || [])[1] || '', mask, rows };
 })()`);
 const scrollList = (y) => js(`(() => { const l = document.querySelector('#pinned .pn-list'); l.scrollTop = ${y}; l.dispatchEvent(new Event('scroll')); return l.scrollTop; })()`);
 await show('day.html');
 await leaveAll();
 await scrollList(0);
 const flat = await listAt();
-const inView = flat.rows.filter((r) => r.top >= 0 && r.bottom <= 0).map((r) => r.key);
+const inView = flat.rows.filter((r) => r.top >= 0 && r.bottom <= -RAMP).map((r) => r.key);
 const outside = flat.rows.find((r) => r.bottom > 0);
 // slk opens another thread whose row shows, then the reader walks the
 // rows that show and opens one: the list does not move.
@@ -367,18 +509,37 @@ for (const _ of inView) {
 await page.key('Enter');
 await sleep(250);
 const afterEnter = await listAt();
-check('a row that is in view does not scroll the list', inView.length > 2 && afterSlkOpens === 0 && walked.every((t) => t === 0) && afterEnter.top === 0 && !afterEnter.hair, { inView, afterSlkOpens, walked, afterEnter: afterEnter.top });
-// A row cut at the bottom comes into view by exactly what was cut.
+check('a row that is in view, clear of the fade, does not scroll the list; at its top with rows beyond its bottom edge the list fades that edge alone, over 12 px',
+  inView.length > 2 && afterSlkOpens === 0 && walked.every((t) => t === 0) && afterEnter.top === 0 && flat.max > 0 && flat.fades === 'end' && flat.ramp === String(RAMP) && afterEnter.fades === 'end', { inView, afterSlkOpens, walked, afterEnter: afterEnter.top, max: flat.max, mask: flat.mask });
+await shotAll('list-cut-at-its-end', [1440]);
+// A row cut at the bottom comes into view by what was cut and the fade's
+// height more, or to the list's end.
 await show('day.html');
 await enterFromList();
 await page.asReader(`(slk.pinnedList.enter(${JSON.stringify(outside.key)}), true)`);
 const shown1 = await listAt();
 const row1 = shown1.rows.find((r) => r.key === outside.key);
-check('a row outside the list comes into view by the smallest move, and the scrolled list draws a hairline under its label', outside && Math.abs(shown1.top - outside.bottom) < 1 && Math.abs(row1.bottom) < 1 && shown1.hair, { outside, top: shown1.top, row1, hair: shown1.hair });
+const wantTop = Math.min(outside.bottom + RAMP, flat.max);
+check('a row outside the list comes into view by the smallest move that shows it clear of the fade, and the scrolled list fades the row its top edge cuts',
+  outside && Math.abs(shown1.top - wantTop) < 1 && row1.bottom <= 0.5 && (row1.bottom <= -RAMP + 0.5 || shown1.top >= shown1.max - 1) && /top/.test(shown1.fades) && (shown1.fades === 'top end') === (shown1.top < shown1.max - 1),
+  { outside, top: shown1.top, wantTop, max: shown1.max, row1, fades: shown1.fades, mask: shown1.mask });
 await shotAll('list-scrolled');
+await scrollList(Math.round(flat.max / 2));
+const midway = await listAt();
+await page.shot('pinned-list-cut-at-both-edges-1440.png');
+await scrollList(flat.max);
+const atEndOfList = await listAt();
 await leaveAll();
 await scrollList(0);
-check('back at its top, the list draws no hairline', !(await listAt()).hair, null);
+const backAtTop = await listAt();
+// A window tall enough for every row: nothing to scroll to, no fade.
+await page.size(1440, 2000);
+await sleep(200);
+const roomy = await listAt();
+await page.size(1440, 900);
+await sleep(150);
+check('scrolled midway the list fades at both edges, at its end at its top alone, back at its top at its end alone; a list with every row in view fades nowhere',
+  midway.fades === 'top end' && atEndOfList.fades === 'top' && backAtTop.fades === 'end' && roomy.max <= 0 && roomy.fades === '', { midway: [midway.top, midway.fades], atEnd: [atEndOfList.top, atEndOfList.fades], backAtTop: backAtTop.fades, roomy: [roomy.max, roomy.fades, roomy.mask] });
 
 // Enter opens the row's thread; the keyboard goes to the thread.
 await show('day.html');

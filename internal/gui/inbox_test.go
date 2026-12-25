@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/gammons/slk/internal/pinned"
 )
 
 // inboxOf is an Inbox with a row in each group, invented.
@@ -49,7 +51,7 @@ func TestRenderInbox(t *testing.T) {
 		`<span class="g" role="img" aria-label="group of 2"><span class="grp">2</span></span>`,
 		`&lt;script&gt;x&lt;/script&gt;`,
 		`<section class="igroup" data-group="working">`,
-		`data-reason="working"><span class="ig" aria-hidden="true"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.5" class="fill"/></svg></span>Working</span><span class="inote">3 min</span>`,
+		`data-reason="working"><span class="ig" aria-hidden="true"><svg class="i spin" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5A5.5 5.5 0 1 0 13.5 8"/></svg></span>Working</span><span class="inote">3 min</span>`,
 		`<section class="igroup" data-group="new">`,
 		`<span class="g" role="img" aria-label="active">`,
 		`New</span><span class="inote">2 new</span>`,
@@ -183,21 +185,58 @@ func TestInboxFixtures(t *testing.T) {
 		{ChannelID: "C1", ThreadTS: "20.0", State: AgentWaits, Agent: "Harbor Loops Kiosk Release Assistant Bot",
 			Title: "**New skill: `kiosk-label-wrap`** (asked by <@U1|rowan>): cut the longest Harbor Loop labels to two lines on tiny kiosks"},
 	}})
-	list := renderList(List{TeamID: "T1", Workspace: "Tidewater Bikes", Views: []ListView{
-		{Name: "inbox", Label: "Inbox", Count: len(full.Waiting), Waits: true},
-		{Name: "threads", Label: "Threads", Count: 1},
-		{Name: "activity", Label: "Activity", Count: 3, Addressed: true},
-	}, Sections: []ListSection{
-		{Key: "S1", Name: "Channels", Rows: []ListRow{
-			{ID: "C1", Name: "kiosk-app", Type: "channel", Open: true},
-			{ID: "C2", Name: "launch-checklist", Type: "private", Unread: true, Mentions: 1},
-			{ID: "C6", Name: "design-crit", Type: "channel", Unread: true},
-		}},
-		{Key: "S2", Name: "Direct messages", Rows: []ListRow{{ID: "D1", Name: "Ines Okafor", Type: "dm", Presence: "active", Unread: true}}},
-	}})
-	for name, html := range map[string]string{"inbox.html": inbox, "inbox-nothing-waits.html": nothingWaits, "inbox-empty.html": empty, "agents.html": agents, "agents-long.html": long, "list.html": list} {
+	listOf := func(waiting int) string {
+		return renderList(List{TeamID: "T1", Workspace: "Tidewater Bikes", Views: []ListView{
+			{Name: "inbox", Label: "Inbox", Count: waiting, Waits: true},
+			{Name: "threads", Label: "Threads", Count: 1},
+			{Name: "activity", Label: "Activity", Count: 3, Addressed: true},
+		}, Sections: []ListSection{
+			{Key: "S1", Name: "Channels", Rows: []ListRow{
+				{ID: "C1", Name: "kiosk-app", Type: "channel", Open: true},
+				{ID: "C2", Name: "launch-checklist", Type: "private", Unread: true, Mentions: 1},
+				{ID: "C6", Name: "design-crit", Type: "channel", Unread: true},
+			}},
+			{Key: "S2", Name: "Direct messages", Rows: []ListRow{{ID: "D1", Name: "Ines Okafor", Type: "dm", Presence: "active", Unread: true}}},
+		}})
+	}
+	list := listOf(len(full.Waiting))
+	// What slk commits when a row is marked done (its pageInboxDone): the
+	// Inbox with that row ("Dario, Soren") out of Waiting and done in
+	// Earlier, the list with one fewer waiting, and the sidebar with its
+	// notice and its Slack row one fewer too. inbox.mjs puts the notice
+	// and the Slack row in the stub's day of pinned threads.
+	marked := full
+	marked.Waiting, marked.Earlier = nil, nil
+	for _, r := range full.Waiting {
+		if r.ChannelID != "G1" {
+			marked.Waiting = append(marked.Waiting, r)
+			continue
+		}
+		r.Reason, r.Ask = InboxDone, ""
+		marked.Earlier = append(marked.Earlier, r)
+	}
+	marked.Earlier = append(marked.Earlier, full.Earlier...)
+	inboxDone, _ := renderInbox(marked)
+	listDone := listOf(len(marked.Waiting))
+	pinnedDone := renderPinned(PinnedSidebar{TeamID: "T1", Workspace: "Tidewater Bikes", SlackCount: len(marked.Waiting),
+		Notice: &PinnedNotice{ID: 1, What: "Marked done", Title: "Dario, Soren", Ring: "G1/", Undo: true}})
+	for name, html := range map[string]string{"inbox.html": inbox, "inbox-nothing-waits.html": nothingWaits, "inbox-empty.html": empty, "agents.html": agents, "agents-long.html": long, "list.html": list, "inbox-done.html": inboxDone, "list-done.html": listDone, "pinned-done.html": pinnedDone} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(html), 0o644); err != nil {
 			t.Fatal(err)
+		}
+	}
+}
+
+// An agent's state is drawn in the Inbox with the shape its pinned row
+// has: the pause bars, the arc that turns, the bare check.
+func TestInboxShapes_AnAgentsStateIsThePinnedRowsShape(t *testing.T) {
+	for reason, want := range map[string]string{
+		InboxAgentWaits:    pinnedIcon(string(pinned.ShapePause), ""),
+		InboxWorking:       pinnedIcon(string(pinned.ShapeArc), "spin"),
+		InboxAgentFinished: pinnedIcon(string(pinned.ShapeCheck), ""),
+	} {
+		if got := inboxShapes[reason]; got != want {
+			t.Errorf("the Inbox's %s is drawn %s, the pinned row %s", reason, got, want)
 		}
 	}
 }

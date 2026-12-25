@@ -89,6 +89,18 @@
   .pickbar .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pickbar .tx kbd { margin: 0 2px; }
   .pickbar .pb-cancel { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; }
+  /* One meaning of Enter, of Esc and of n on the screen. With the
+     keyboard in the sidebar Enter opens the sidebar's row and Esc goes
+     back to the picker, so the bar drops its two sentences about them
+     and its Esc cap, and the preview's button its Enter cap (the button
+     stays, for a click); and while the picker is open n opens no
+     picker, so the New thread row drops its "n" (the key line drops
+     both too). Under 900 px, where the bar's words wrap, the sentences
+     and the cap keep their room unseen (below): a bar that lost a line
+     would move the conversation under it. */
+  .frame.pinned-keys .pv-go kbd { display: none; }
+  @media (min-width: 900px) { .frame.pinned-keys .pickbar :is(.pb-enter, .pb-esc) { display: none; } }
+  .frame[data-view="pick"] .pn-nav[data-nav="new"] .r { display: none; }
 
   /* ---------- The sidebar's draft row ---------- */
   .frame[data-view="pick"] .pn-draft {
@@ -216,6 +228,7 @@
       &[data-view="slack"][data-room="right"]:not(.has-thread) #col-chan { display: block; }
       &[data-view="pick"][data-room="right"] .pv-back { display: inline-flex; }
       .pickbar .tx { white-space: normal; text-wrap: balance; }
+      &.pinned-keys .pickbar :is(.pb-enter, .pb-esc) { visibility: hidden; }
       .pv-head, .pv-meta, .pv-foot { --pad: 16px; }
     }
   }

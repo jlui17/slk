@@ -10,7 +10,8 @@
 // The keyboard is in the sidebar or not, a state of the page's own, as
 // in the channel list (list.js): h at the left edge of the columns moves
 // it here (columns.js), Esc moves it back to the messages. While it is
-// here: j and k (or the arrows), g g and G move its row; Enter opens the
+// here: j and k (or the arrows), g g and G (or Home and End) and the
+// page keys move its row; Enter or Space opens the
 // thread, folds or opens a shelf, does what a nav row says, or on the
 // sessions line (stage 2) opens the sessions list, whose Enter opens a
 // session's thread with its panel; e settles or un-settles, w snoozes
@@ -124,9 +125,9 @@
     nameActs();
     const list = slot.querySelector('.pn-list');
     if (list) slk.ownScroll(list, (l) => { l.scrollTop = listTop; });
-    markScrolled(list);
     const shelf = slot.querySelector('.pn-shelf.open .pn-srows');
     if (shelf) slk.ownScroll(shelf, (l) => { l.scrollTop = shelfTop; });
+    markCuts();
     drawNotice();
     keyToUndone();
     kb.mark();
@@ -148,31 +149,46 @@
   // keeps the look: slk's page server takes a free port each start, and
   // the browser keeps localStorage per port. A group that no longer
   // holds a pinned thread is forgotten at the next fold.
+  // The open shelf is kept beside them, in a cookie of its own, by
+  // workspace: what the reader opened or folded in the sidebar is still
+  // so after a reload.
   const foldKey = 'slk.page.folded';
-  function foldedAll() {
+  const shelfKey = 'slk.page.shelf';
+  function kept(name) {
     try {
-      const v = document.cookie.split('; ').find((c) => c.startsWith(foldKey + '='))?.slice(foldKey.length + 1);
+      const v = document.cookie.split('; ').find((c) => c.startsWith(name + '='))?.slice(name.length + 1);
       const all = v ? JSON.parse(decodeURIComponent(v)) : {};
       return all && typeof all === 'object' ? all : {};
     } catch {
       return {};
     }
   }
+  function keep(name, all) {
+    try {
+      document.cookie = `${name}=${encodeURIComponent(JSON.stringify(all))}; path=/; max-age=${400 * 86400}; samesite=strict`;
+    } catch {}
+  }
   function readFolded(team) {
     if (team === foldedTeam) return;
     foldedTeam = team;
-    const ids = foldedAll()[team];
+    const ids = kept(foldKey)[team];
     folded = new Set(Array.isArray(ids) ? ids.map(String) : []);
+    const shelf = kept(shelfKey)[team];
+    openShelf = typeof shelf === 'string' ? shelf : '';
   }
   function storeFolded() {
-    const all = foldedAll();
+    const all = kept(foldKey);
     const known = new Set([...(root?.querySelectorAll(':scope > .pn-groups > .pn-gi') || [])].map((g) => g.dataset.group));
     folded = new Set([...folded].filter((id) => known.has(id)));
     if (folded.size) all[foldedTeam] = [...folded];
     else delete all[foldedTeam];
-    try {
-      document.cookie = `${foldKey}=${encodeURIComponent(JSON.stringify(all))}; path=/; max-age=${400 * 86400}; samesite=strict`;
-    } catch {}
+    keep(foldKey, all);
+  }
+  function storeShelf() {
+    const all = kept(shelfKey);
+    if (openShelf) all[foldedTeam] = openShelf;
+    else delete all[foldedTeam];
+    keep(shelfKey, all);
   }
 
   // toggleGroup folds sec, a group's block, or unfolds it. A folded
@@ -212,6 +228,7 @@
       if (on) n.setAttribute('aria-current', 'true');
       else n.removeAttribute('aria-current');
     }
+    markCuts(); // a fold, a shelf or a chunk changed what there is to scroll to
   }
 
   // reveal scrolls the list (or the open shelf) that holds el by the
@@ -220,19 +237,32 @@
   function reveal(el) {
     const box = el?.closest('.pn-list, .pn-srows');
     if (!box || !visible(el)) return;
+    showIn(box, el, cutRamp);
+    markCut(box);
+  }
+  // showIn scrolls box by the smallest move that shows el, pad clear of
+  // box's top and bottom edges where there is more to scroll to.
+  function showIn(box, el, pad = 0) {
     const r = el.getBoundingClientRect();
     const b = box.getBoundingClientRect();
-    if (r.top < b.top) slk.ownScroll(box, (x) => { x.scrollTop -= b.top - r.top; });
-    else if (r.bottom > b.bottom) slk.ownScroll(box, (x) => { x.scrollTop += r.bottom - b.bottom; });
-    markScrolled(box);
+    if (r.top < b.top + pad) slk.ownScroll(box, (x) => { x.scrollTop -= b.top + pad - r.top; });
+    else if (r.bottom > b.bottom - pad) slk.ownScroll(box, (x) => { x.scrollTop += r.bottom - b.bottom + pad; });
   }
 
-  // A list scrolled from its top draws a hairline under the "Pinned"
-  // label (pinned.css), so a row cut there reads as scrolled.
-  function markScrolled(el) {
-    if (el?.classList.contains('pn-list')) el.classList.toggle('scrolled', el.scrollTop > 0);
+  // The list, the open shelf and a group menu's groups fade a row their
+  // top or bottom edge cuts over cutRamp px (pinned.css), as messages
+  // fade above the box: markCut says which edges of el have rows beyond
+  // them, after each draw, fold, scroll and resize. A row the keyboard
+  // or an open goes to is shown clear of the fade (reveal, showItem).
+  const cutRamp = 12;
+  function markCut(el) {
+    if (!el?.matches?.('.pn-list, .pn-srows, .pn-mlist')) return;
+    el.classList.toggle('cut-top', el.scrollTop > 0);
+    el.classList.toggle('cut-end', el.scrollTop + el.clientHeight < el.scrollHeight - 1);
   }
-  slot.addEventListener('scroll', (e) => markScrolled(e.target), true);
+  const markCuts = () => slot.querySelectorAll('.pn-list, .pn-srows').forEach(markCut);
+  slot.addEventListener('scroll', (e) => markCut(e.target), true);
+  addEventListener('resize', markCuts);
 
   // ---------- The notice of a move: a toast ----------
 
@@ -398,15 +428,32 @@
 
   // back is Esc in the sidebar: the keyboard goes back to the messages it
   // was in, or to the thread when those are hidden now.
+  const backTo = () => (visible(slk.col) ? slk.col : thread);
   function back() {
     leave();
-    slk.columns.go(visible(slk.col) ? slk.col : thread);
+    slk.columns.go(backTo());
   }
+  // picking says the New thread picker is open (picker.js).
+  const picking = () => frameEl.dataset.view === 'pick';
+  // backWords is the Esc hint: where back goes now.
+  const backWords = () => (backTo() === thread ? 'Back to the thread' : picking() ? 'Back to the picker' : 'Back to the conversation');
 
   function moveTo(el) {
     if (!el) return;
     kb.set(el);
     reveal(el);
+  }
+
+  // pageBy moves the keyboard a page up (-1) or down (1): to the last
+  // stop within the list's height of its row, and one stop at least.
+  function pageBy(d) {
+    const all = stops();
+    const i = Math.max(0, all.indexOf(kb.el()));
+    const page = slot.querySelector('.pn-list')?.clientHeight || 0;
+    const from = all[i].getBoundingClientRect().top;
+    let j = i;
+    while (all[j + d] && Math.abs(all[j + d].getBoundingClientRect().top - from) <= page) j += d;
+    moveTo(all[j === i ? Math.max(0, Math.min(all.length - 1, i + d)) : j]);
   }
 
   // press is Enter on a stop, or a click on it.
@@ -415,7 +462,8 @@
     if (el.classList.contains('pn-shead')) return toggleShelf(el.closest('.pn-shelf'));
     if (el.classList.contains('pn-ghead')) return toggleGroup(el.closest('.pn-group'));
     const nav = el.dataset.nav;
-    if (nav === 'new') slk.pinned.newThread?.(); // the picker's (picker.js)
+    if (nav === 'new' && picking()) back(); // the picker is open: the keyboard goes back into its list
+    else if (nav === 'new') slk.pinned.newThread?.(); // the picker's (picker.js)
     else if (nav === 'jump') slk.jump?.open();
     else if (nav === 'sessions') openMenu('sessions', el, 'row');
     else if (nav === 'slack' && slk.pinned.view('slack')) {
@@ -428,6 +476,7 @@
   function toggleShelf(sec) {
     openShelf = openShelf === sec.dataset.shelf ? '' : sec.dataset.shelf;
     chunksShown = 1;
+    storeShelf();
     applyOwn();
     kb.mark();
   }
@@ -586,14 +635,23 @@
     });
   }
   // The key a row menu's item shows: the sidebar's key for the same move.
-  const itemKeys = { snooze: keys.snooze, 'wake-thread': keys.snooze, 'settle-thread': keys.settle, 'unsettle-thread': keys.settle, group: keys.group, 'unpin-thread': keys.pin };
+  // A group's menu has r for Rename… and i for Icon…, as a thread's has r
+  // for its Rename… (pinnedtitle.js).
+  const itemKeys = { snooze: keys.snooze, 'wake-thread': keys.snooze, 'settle-thread': keys.settle, 'unsettle-thread': keys.settle, group: keys.group, 'unpin-thread': keys.pin, rename: 'r', icon: 'i' };
   slk.pinnedItemKeys = itemKeys; // pinnedtitle.js adds its items' keys
 
   // menuRow is what a menu was opened for: a thread's row, or for the
   // sessions list the sessions line.
   const sessLine = () => [...slot.querySelectorAll('.pn-sessline')].find(visible) || null;
-  const menuRow = (m) => (m === menus.sessions ? sessLine() : stopByKey(m.key));
-  const anchorOf = (m, row) => (m.anchor instanceof Element ? m.anchor : m.anchor === 'more' ? row.querySelector('.pn-more') : m.anchor === 'act' ? snoozeAct(row) : row);
+  // The snooze menu the open thread's header opened (its anchor is the
+  // header's Snooze) is for that thread's row whether it shows or not:
+  // in a folded shelf, with the sidebar closed, in full screen.
+  const anyRow = (key) => rowByKey(key) || [...slot.querySelectorAll('.pn-row')].find((r) => r.dataset.key === key) || null;
+  const menuRow = (m) => (m === menus.sessions ? sessLine() : m.anchor instanceof Element ? anyRow(m.key) : stopByKey(m.key));
+  // A menu's anchor is its row ('row'), the row's "…" ('more') or Snooze
+  // ('act'), an element outside the sidebar, or the point { x, y } of a
+  // right-click.
+  const anchorOf = (m, row) => (m.anchor instanceof Element ? m.anchor : typeof m.anchor === 'object' ? { getBoundingClientRect: () => new DOMRect(m.anchor.x, m.anchor.y, 0, 0) } : m.anchor === 'more' ? row.querySelector('.pn-more') : m.anchor === 'act' ? snoozeAct(row) : row);
 
   function openMenu(name, row, anchor) {
     closeMenus();
@@ -603,6 +661,7 @@
     m.el.hidden = false;
     drawMenu(name);
     m.kb.set(m.el.querySelector(m.item));
+    showItem(m); // its first item, not the one the keyboard was on when it last closed
     slk.keyline();
   }
 
@@ -657,7 +716,35 @@
       row.querySelector('.pn-more')?.setAttribute('aria-expanded', 'true');
     }
     m.kb.mark();
+    if (name === 'groups') halfRow(m.el.querySelector('.pn-mlist'));
     placePinnedMenu(m.el, anchorOf(m, row));
+    showItem(m);
+  }
+  // halfRow ends the groups that scroll half way down a row, so the row
+  // the edge cuts says more groups are beyond it: a part that ended on a
+  // whole row read as all the groups there are.
+  function halfRow(list) {
+    if (!list || list.scrollHeight <= list.clientHeight) return;
+    const [first, second] = [...list.querySelectorAll('.pn-ri')].map((i) => i.getBoundingClientRect());
+    const lead = first.top - list.getBoundingClientRect().top;
+    const pitch = second.top - first.top;
+    const whole = Math.floor((list.clientHeight - lead - first.height / 2) / pitch);
+    if (whole >= 1) list.style.maxHeight = `${lead + whole * pitch + first.height / 2}px`;
+  }
+  // showItem keeps the keyboard's item in view in a menu taller than the
+  // window, which scrolls (pinned.css): the first item shows the menu's
+  // top, with its label, and the last its end. In a thread's group menu
+  // only the groups scroll (.pn-mlist): its first and last group show
+  // that list's top and end.
+  function showItem(m) {
+    const it = m.kb.el();
+    const box = it?.closest('.pn-mlist') || m.el;
+    if (!it || box.scrollHeight <= box.clientHeight) return;
+    const items = [...box.querySelectorAll(m.item)];
+    if (it === items[0]) slk.ownScroll(box, (x) => { x.scrollTop = 0; });
+    else if (it === items.at(-1)) slk.ownScroll(box, (x) => { x.scrollTop = x.scrollHeight; });
+    else showIn(box, it, box === m.el ? 0 : cutRamp);
+    markCut(box);
   }
   function redrawMenus() {
     for (const [name, m] of Object.entries(menus)) if (!m.el.hidden) drawMenu(name);
@@ -677,21 +764,24 @@
   }
   // groupItems is row's group menu: a label, each group of the workspace
   // but its own (slk's list, with their icons and names), New group…,
-  // and Remove from group when it is in one.
+  // and Remove from group when it is in one. The groups are one list
+  // (.pn-mlist) between two lines: it alone scrolls in a menu taller
+  // than the window (pinned.css), so the label and the last two stay.
   function groupItems(row) {
     const cur = row.dataset.group || '';
     const lab = make('div', 'lab');
     lab.textContent = cur ? 'Move to group' : 'Add to group';
-    const out = [lab];
+    const list = make('div', 'pn-mlist');
+    list.addEventListener('scroll', () => markCut(list));
     for (const g of root.querySelectorAll(':scope > .pn-groups > .pn-gi')) {
       if (g.dataset.group === cur) continue;
       const it = menuItem('set', '', g.dataset.group);
       it.replaceChildren(...[...g.childNodes].map((c) => c.cloneNode(true)));
-      out.push(it);
+      list.append(it);
     }
-    out.push(menuItem('new', 'New group…'));
-    if (cur) out.push(menuItem('remove', 'Remove from group'));
-    return out;
+    const foot = [menuItem('new', 'New group…')];
+    if (cur) foot.push(menuItem('remove', 'Remove from group'));
+    return list.childElementCount ? [lab, make('div', 'rule'), list, make('div', 'rule'), ...foot] : [lab, ...foot];
   }
 
   // placePinnedMenu places a menu opened for a row: under what opened it
@@ -749,8 +839,9 @@
     if (action === 'new') return openField('new', row, anchor);
     send('set-thread-group', row.dataset.channel, row.dataset.thread, { group: action === 'set' ? Number(item.dataset.group) : 0 });
   }
-  // chooseGroupMenu acts on a group's menu: the name or icon field, the
-  // Ungroup question in the menu's place, or its answer.
+  // chooseGroupMenu acts on a group's menu: the name's field on the
+  // header, the icon field, the Ungroup question in the menu's place, or
+  // its answer.
   function chooseGroupMenu(head, item, anchor) {
     const m = menus.group;
     const action = item.dataset.action;
@@ -764,12 +855,13 @@
       return;
     }
     closeMenu('group');
-    if (action === 'rename' || action === 'icon') return openField(action, head, anchor);
+    if (action === 'rename') return slk.pinnedTitle?.renameGroup(head); // in place, on the header (pinnedtitle.js)
+    if (action === 'icon') return openField(action, head, anchor);
     if (action === 'order-auto') send('place-thread-group', '', '', { group: Number(head.dataset.group), auto: true });
     if (action === 'ungroup-yes') send('ungroup-threads', '', '', { group: Number(head.dataset.group) });
   }
 
-  // ---------- The group field: a new group's name, a name, an icon ----------
+  // ---------- The group field: a new group's name, an icon ----------
 
   const fieldEl = make('div', 'pn-menu pn-field');
   fieldEl.hidden = true;
@@ -785,18 +877,18 @@
   const fieldFn = make('p', 'fn');
   fieldEl.append(fieldLab, fieldIn, fieldFn);
   document.body.append(fieldEl);
-  // field is what the field is for: its kind ('new', 'rename', 'icon'),
-  // the key of the row or header it was opened for, and its anchor.
+  // field is what the field is for: its kind ('new', 'icon'), the key
+  // of the row or header it was opened for, and its anchor. Its hints
+  // name the keys as the title field's does (pinnedtitle.js).
   const field = { kind: '', key: '', anchor: 'row' };
   const fieldWords = {
-    new: ['New group', 'A name of a group you have joins it. Enter saves, Esc cancels.'],
-    rename: ['Rename group', 'Enter saves, Esc cancels.'],
-    icon: ['Group icon', 'One emoji, or one or two letters or digits; empty for none. Enter saves, Esc cancels.'],
+    new: ['New group', 'A name of a group you have joins it. ↵ saves, Esc cancels.'],
+    icon: ['Group icon', 'One emoji, or one or two letters or digits; empty for none. ↵ saves, Esc cancels.'],
   };
 
   // openField opens the field for el (a thread's row for new, a group's
-  // header for rename and icon), with the group's name or icon in it,
-  // and puts the cursor in it: inside the reader's act.
+  // header for icon), with the group's icon in it, and puts the cursor
+  // in it: inside the reader's act.
   function openField(kind, el, anchor) {
     closeMenus();
     closeField();
@@ -806,7 +898,7 @@
     fieldLab.textContent = fieldWords[kind][0];
     fieldFn.textContent = fieldWords[kind][1];
     fieldEl.dataset.kind = kind;
-    fieldIn.value = kind === 'rename' ? el.querySelector(':scope > .nm')?.textContent || '' : kind === 'icon' ? el.querySelector(':scope > .gi')?.textContent || '' : '';
+    fieldIn.value = kind === 'icon' ? el.querySelector(':scope > .gi')?.textContent || '' : '';
     fieldEl.hidden = false;
     placeField();
     slk.cursor(fieldIn, null, { all: true });
@@ -842,7 +934,7 @@
     if (fieldEl.hidden) return;
     const el = stopByKey(field.key);
     if (!el) {
-      const gone = field.kind === 'rename' || field.kind === 'icon';
+      const gone = field.kind === 'icon';
       closeField();
       if (gone) slk.toast('That group is gone.', 'refused');
       return;
@@ -859,7 +951,7 @@
     closeField(true);
     if (!el) return;
     if (kind === 'new') send('new-thread-group', el.dataset.channel, el.dataset.thread, { name: v });
-    else send('edit-thread-group', '', '', { group: Number(el.dataset.group), [kind === 'rename' ? 'name' : 'icon']: v });
+    else send('edit-thread-group', '', '', { group: Number(el.dataset.group), icon: v });
   }
 
   // Its keys are the field's: Enter saves, Esc cancels, every other key
@@ -909,24 +1001,25 @@
     });
   }
   // A menu's keys, ahead of every other while it is open: ↑ ↓ (or j k)
-  // move, Enter chooses, Esc closes; in the row menu its items' keys
-  // choose them. Any other key closes it and does nothing else; Cmd and
+  // move, Enter chooses, Esc closes; in a thread's menu and a group's
+  // their items' keys choose them. Any other key closes it and does nothing else; Cmd and
   // Alt keys are the browser's and the page's (Alt+W, switch.js).
   addEventListener('keydown', (e) => {
     const name = Object.keys(layers).find((n) => slk.top() === layers[n]);
     if (!name || e.isComposing || e.metaKey || e.altKey || inField()) return;
     if (e.key === 'Tab') return; // a modifier alone never comes (page.js, the gate)
     const m = menus[name];
+    const move = (d) => (m.kb.move(d), showItem(m));
     const own = {
-      ArrowDown: () => m.kb.move(1),
-      j: () => m.kb.move(1),
-      ArrowUp: () => m.kb.move(-1),
-      k: () => m.kb.move(-1),
+      ArrowDown: () => move(1),
+      j: () => move(1),
+      ArrowUp: () => move(-1),
+      k: () => move(-1),
       Enter: () => choose(name, m.kb.el()),
       Escape: () => closeMenu(name),
     };
     const answer = { y: 'ungroup-yes', n: 'keep' }[e.key];
-    const byKey = (name === 'row' && [...m.el.querySelectorAll(m.item)].find((i) => itemKeys[i.dataset.action] === e.key)) || (name === 'group' && m.asking && answer && m.el.querySelector(`[data-action="${answer}"]`));
+    const byKey = ((name === 'row' || (name === 'group' && !m.asking)) && [...m.el.querySelectorAll(m.item)].find((i) => itemKeys[i.dataset.action] === e.key)) || (name === 'group' && m.asking && answer && m.el.querySelector(`[data-action="${answer}"]`));
     const plain = !e.ctrlKey && !e.altKey;
     const fn = (plain && (own[e.key] || (byKey && (() => choose(name, byKey))))) || (() => closeMenu(name));
     e.preventDefault();
@@ -958,10 +1051,11 @@
     else settleKey(row);
   }
   // nameActs names each button slk drew since with its key, as the row
-  // menu's items show theirs: "Settle (e)".
+  // menu's items show theirs: "Settle (e)". A snoozed row's Wake adds
+  // when it wakes (data-tip): the buttons hide the row's wake time.
   function nameActs() {
     for (const b of slot.querySelectorAll('.pn-act:not([title])')) {
-      const name = `${b.getAttribute('aria-label')} (${itemKeys[b.dataset.act]})`;
+      const name = `${b.getAttribute('aria-label')} (${itemKeys[b.dataset.act]})${b.dataset.tip ? ` · ${b.dataset.tip}` : ''}`;
       b.title = name;
       b.setAttribute('aria-label', name);
     }
@@ -989,9 +1083,10 @@
     if (own) return pressAct(own);
     const more = e.target.closest('.pn-more');
     if (more) {
+      // The keyboard stays where it is, as for the row's own buttons: a
+      // menu opened with the mouse gives it back where it was.
       const row = more.closest('.pn-row, .pn-ghead');
       const name = row.classList.contains('pn-ghead') ? 'group' : 'row';
-      enter(stopKey(row));
       if (menus[name].el.hidden || menus[name].key !== stopKey(row)) openMenu(name, row, 'more');
       else closeMenu(name);
       return;
@@ -1000,9 +1095,22 @@
     if (sm) return showMore(sm);
     const el = e.target.closest('.pn-stop');
     if (!el) return;
+    // The second click of a double-click on a thread's row opens it no
+    // second time.
+    if (e.detail > 1 && el.classList.contains('pn-row')) return;
     enter(stopKey(el));
     press(el);
     slk.keyline();
+  });
+
+  // A right-click on a thread's row, or on a group's header, opens its
+  // menu at the pointer, as Slack's sidebar opens a conversation's; with
+  // Shift it is the browser's own menu. The keyboard stays where it is.
+  slot.addEventListener('contextmenu', (e) => {
+    const row = e.target.closest('.pn-row, .pn-ghead');
+    if (!row || e.shiftKey) return;
+    e.preventDefault();
+    openMenu(row.classList.contains('pn-ghead') ? 'group' : 'row', row, { x: e.clientX, y: e.clientY });
   });
 
   // A click elsewhere, or the cursor going into a field, takes the
@@ -1078,11 +1186,12 @@
     const row = el?.classList.contains('pn-row') ? el : null;
     let fn = null;
     if (k === 'g' && !first) chord = true;
-    else if (k === 'g') fn = () => moveTo(stops()[0]);
+    else if (k === 'g' || k === 'Home') fn = () => moveTo(stops()[0]);
     else if (k === 'j' || k === 'ArrowDown') fn = () => reveal(kb.move(1));
     else if (k === 'k' || k === 'ArrowUp') fn = () => reveal(kb.move(-1));
-    else if (k === 'G') fn = () => moveTo(stops().at(-1));
-    else if (k === 'Enter') fn = () => el && press(el);
+    else if (k === 'G' || k === 'End') fn = () => moveTo(stops().at(-1));
+    else if (k === 'PageDown' || k === 'PageUp') fn = () => pageBy(k === 'PageDown' ? 1 : -1);
+    else if (k === 'Enter' || k === ' ') fn = () => el && press(el);
     else if (k === keys.settle) fn = () => row && settleKey(row);
     else if (k === keys.snooze) fn = () => row && snoozeKey(row);
     else if (k === keys.pin) fn = () => row && unpinKey(row);
@@ -1091,6 +1200,9 @@
     else if (k === keys.prevThread) fn = () => stepThread(-1, true);
     else if (k === keys.nextThread) fn = () => stepThread(1, true);
     else if (k === 'Escape') fn = back;
+    // New thread while its picker is open goes back into the picker's
+    // list; else the key is the page's (picker.js opens the picker).
+    else if (k === keys.newThread && picking()) fn = back;
     else if (toPage.includes(k)) return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -1151,7 +1263,7 @@
       { keys: [keys.undo], label: 'Undo the move its notice names, while it shows' },
       { keys: [keys.group], label: "Group a thread… or open a group's menu…" },
       { keys: [keys.prevThread, keys.nextThread], label: 'Previous, next thread' },
-      { keys: ['Esc'], label: 'Back to the thread' },
+      { keys: ['Esc'], label: backWords() },
     ],
     hints: () => {
       const el = kbRow();
@@ -1177,11 +1289,13 @@
         out.push({ keys: [keys.group], label: 'Group', inActions: 'Group…', same: `group ${k}`, run: () => rowNow(el) && groupKey(el) });
       } else if (el?.dataset.nav === 'sessions') {
         out.push({ keys: ['↵'], label: 'Show sessions…', run: () => rowNow(el) && press(el) });
-      } else if (el) {
+      } else if (el && !(el.dataset.nav === 'new' && picking())) {
         out.push({ keys: ['↵'], label: 'Open', run: () => rowNow(el) && press(el) });
       }
-      out.push({ keys: [keys.newThread], label: 'New thread', run: () => slk.pinned.newThread?.() }); // P1.5: the picker (picker.js)
-      out.push({ keys: ['Esc'], label: 'Back to the thread', run: back });
+      // While the picker is open New thread opens nothing: Enter on its
+      // row and n go back into the picker's list, which Esc's hint names.
+      if (!picking()) out.push({ keys: [keys.newThread], label: 'New thread', run: () => slk.pinned.newThread?.() }); // P1.5: the picker (picker.js)
+      out.push({ keys: ['Esc'], label: backWords(), run: back });
       return out;
     },
   });
@@ -1191,9 +1305,10 @@
   // and moving the keyboard in (onto a row, by its key "C/ts") or out.
   // snooze opens the snooze menu for the row key ("C/ts") under anchor,
   // an element outside the sidebar (the open thread's header): the menu
-  // snoozes that row's thread, whatever slk opens meanwhile.
+  // snoozes that row's thread, whatever slk opens meanwhile, and whether
+  // or not the row shows (anyRow).
   const snooze = (key, anchor) => {
-    const row = rowByKey(key);
+    const row = anyRow(key);
     if (!row) return false;
     openMenu('snooze', row, anchor);
     return true;

@@ -2,8 +2,9 @@
 // both looks, asked for under the token path and served as an SVG, with
 // nothing asked of the origin's root; in the t3 look the pinned sidebar's
 // top shows the mark at a fixed 16 px, the name, and the workspace in the
-// quieter ink, clipped at the 200 px sidebar, and none of it is a
-// control; the rows under it sit where they sat before the mark, and a
+// quieter ink, clipped at the 200 px sidebar, and none of them is a
+// control (the top's one control is the sidebar's Close button, at its
+// right end); the rows under it sit where they sat before the mark, and a
 // redraw of the sidebar moves none of them; the mark keeps its own
 // colours in the light and the dark theme while the name follows the
 // theme's ink. Run on lib.mjs's stub with fixture/merged/thread and
@@ -62,7 +63,10 @@ const top = () => js(`(() => {
     name: name && { text: name.textContent, color: getComputedStyle(name).color, clipped: name.scrollWidth > name.clientWidth, right: r(name).right },
     wsn: wsn && { text: wsn.textContent, color: getComputedStyle(wsn).color, clipped: wsn.scrollWidth > wsn.clientWidth, overflow: getComputedStyle(wsn).textOverflow, right: r(wsn).right },
     inkBold: cs.getPropertyValue('--ink-bold').trim(), inkMuted: cs.getPropertyValue('--ink-muted').trim(),
-    controls: [ws, ...ws.querySelectorAll('*')].filter((e) => e.matches('a, button, input, [tabindex], [role], .pn-stop') || getComputedStyle(e).cursor === 'pointer').map((e) => e.outerHTML.slice(0, 60)),
+    // The top's one control is the sidebar's Close button, at its right
+    // end (pinned.go): everything else in it is looked at.
+    controls: [ws, ...ws.querySelectorAll('*')].filter((e) => !e.closest('.pn-shut') && (e.matches('a, button, input, [tabindex], [role], .pn-stop') || getComputedStyle(e).cursor === 'pointer')).map((e) => e.outerHTML.slice(0, 60)),
+    shuts: ws.querySelectorAll('button.pn-shut').length,
   };
 })()`);
 // asColour is a CSS colour as the browser computes it.
@@ -72,7 +76,7 @@ const rgb = (hex) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 1
 let t = await top();
 check('the sidebar\'s top shows the mark at a fixed 16 x 16 px, drawn pixel for pixel (crispEdges)', t?.mark?.w === 16 && t.mark.h === 16 && t.mark.crisp === 'crispEdges', t?.mark);
 check('beside it the name, T3Slack, in the bold ink, then the workspace in the quieter ink', t?.name?.text === 'T3Slack' && t.wsn?.text === 'Tidewater Bikes' && t.name.color === (await asColour(t.inkBold)) && t.wsn.color === (await asColour(t.inkMuted)), t && { name: t.name, wsn: t.wsn });
-check('the sidebar\'s top is no control: no link, button, role, tab stop or pointer in it', t?.controls?.length === 0, t?.controls);
+check('the sidebar\'s top is no control but its Close button: the mark, the name and the workspace are no link, button, role, tab stop or pointer', t?.controls?.length === 0 && t.shuts === 1, t && { controls: t.controls, shuts: t.shuts });
 
 // The rows under the top sit where they sat before the mark: the page
 // at this commit's parent, this stub, 1440 x 900, measured the first nav

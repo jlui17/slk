@@ -18,7 +18,10 @@ import { lookOf, stub, browser, check, done, sleep, esc, fixture } from './lib.m
 
 const base = (n) => fs.readFileSync(path.join(fixture('merged', 'thread'), `${n}.html`), 'utf8');
 const fx = (n) => fs.readFileSync(fixture('picker', n), 'utf8');
-const day = fs.readFileSync(fixture('pinned', 'day.html'), 'utf8');
+// The sidebar's Slack row counts what the list's Inbox row counts, the
+// rows that wait outside the pinned threads: three in this check's list
+// (list.html), where the pinned check's day says four.
+const day = fs.readFileSync(fixture('pinned', 'day.html'), 'utf8').replace('title="4 new in the Inbox">4<', 'title="3 new in the Inbox">3<');
 const tss = [...fx('channel.html').matchAll(/id="c-([0-9.]+)"/g)].map((m) => m[1]);
 const key = (i) => `C1/${tss[i]}`;
 // previews is every preview slk renders here, by the thread it shows.
@@ -245,6 +248,57 @@ check('after 150 ms the preview shows the thread under the cursor, and its draft
 check('the preview takes no keyboard and no cursor', w.col === 'channel' && !w.preview && w.cursor === 'body', w);
 await shotAll('pick-already-pinned');
 
+// From the sidebar, while picking, Esc goes back to the picker, and its
+// hint says so.
+// escShown is each Esc and each Enter the screen shows outside the key
+// line, and the New thread row's key: the bar's two sentences, its
+// Cancel button's cap, the cap of the preview's button.
+const escShown = () => js(`(() => { const v = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden'; const bar = document.querySelector('.pickbar');
+  return { sentence: v(bar.querySelector('.tx .pb-esc')), cap: v(bar.querySelector('.pb-cancel kbd')), cancel: bar.querySelector('.pb-cancel').innerText.replace(/\\s+/g, ' ').trim(), text: bar.querySelector('.tx').innerText.replace(/\\s+/g, ' ').trim(), n: v(document.querySelector('#pinned .pn-nav[data-nav="new"] kbd')),
+    go: document.querySelector('.pv-go')?.innerText.replace(/\\s+/g, ' ').trim() || '', goShows: v(document.querySelector('.pv-go')), goCap: v(document.querySelector('.pv-go kbd')) }; })()`);
+const escInPicker = await escShown();
+await page.asReader("(slk.pinnedList.enter('nav:slack'), true)");
+await sleep(100);
+const escPicking = (await where()).hints.find((h) => h.startsWith('Esc')) || '';
+const escInSidebar = await escShown();
+const waitCounts = await js(`[document.querySelector('#pinned .pn-nav[data-nav="slack"] .pn-count')?.textContent, [...document.querySelectorAll('#list .lrow[data-view="inbox"] .pill')].find((p) => p.getClientRects().length)?.textContent]`);
+check('the stand-in counts the rows that wait once: the sidebar\'s Slack row says what the list\'s Inbox row shows (its count without the pinned threads)', !!waitCounts[0] && waitCounts[0] === waitCounts[1], waitCounts);
+await page.shot('picker-esc-in-the-sidebar-1440.png');
+await page.key('Escape');
+await sleep(100);
+w = await where();
+const escBack = await escShown();
+check('Esc means one thing on the screen: with the keyboard in the picker the bar says "Esc pins nothing." and its Cancel shows the Esc cap; in the sidebar, where the key line says "Esc Back to the picker", the bar shows neither and Cancel stays; back in the picker both show again',
+  escInPicker.sentence && escInPicker.cap && /Esc pins nothing\.$/.test(escInPicker.text) && !escInSidebar.sentence && !escInSidebar.cap && escInSidebar.cancel === 'Cancel' && escBack.sentence && escBack.cap, { escInPicker, escInSidebar, escBack });
+// Enter too: in the sidebar the key line's Enter is the sidebar row's
+// ("↵ Open"), so the bar's sentence about Enter and the cap on the
+// preview's button, which are the picker's, go until the keyboard is
+// back; the button stays, for a click.
+const enterIn = (e) => /↵ pins it and opens it\./.test(e.text);
+check('Enter means one thing on the screen: with the keyboard in the picker the bar says "↵ pins it and opens it." and the preview\'s button shows its ↵ cap; in the sidebar the bar reads only "Pick the Slack thread to pin." and the button stays without the cap; back in the picker both show again',
+  enterIn(escInPicker) && escInPicker.goCap && escInSidebar.text === 'Pick the Slack thread to pin.' && escInSidebar.goShows && escInSidebar.go === 'Open' && !escInSidebar.goCap && enterIn(escBack) && escBack.goCap, { escInPicker, escInSidebar, escBack });
+check('while the picker is open the New thread row shows no "n": the key line has dropped it and n opens no picker', !escInPicker.n && !escInSidebar.n, { escInPicker, escInSidebar });
+check('in the sidebar while picking, the Esc hint reads "Back to the picker" and Esc goes back to its list', escPicking.replace(/\s+/g, ' ') === 'Esc Back to the picker' && w.view === 'pick' && w.col === 'channel' && !w.pinned, { escPicking, w });
+
+// While the picker is open the New thread row offers nothing it cannot
+// do: no "↵ Open" and no "n New thread" on the key line, and a press of
+// New thread (Enter on its row, n, a click) puts the keyboard back in
+// the picker's list, the picker still open.
+const backByNew = async (how) => {
+  await page.asReader("(slk.pinnedList.enter('nav:new'), true)");
+  await sleep(100);
+  const hints = (await where()).hints.map((h) => h.replace(/\s+/g, ' '));
+  if (how === 'Enter') await page.shot('picker-new-thread-row-while-picking-1440.png');
+  if (how === 'click') await page.click('#pinned .pn-nav[data-nav="new"]');
+  else await page.key(how);
+  await sleep(150);
+  const at = await where();
+  return { how, hints, view: at.view, col: at.col, pinned: at.pinned };
+};
+const byNew = [await backByNew('Enter'), await backByNew('n'), await backByNew('click')];
+check('on the New thread row while picking, the key line offers neither "↵ Open" nor "n New thread"', byNew.every((b) => !b.hints.some((h) => /^↵ Open|^n New thread/.test(h)) && b.hints.includes('Esc Back to the picker')), byNew.map((b) => b.hints));
+check('... and Enter on it, n, or a click on it puts the keyboard back in the picker\'s list, the picker still open', byNew.every((b) => b.view === 'pick' && b.col === 'channel' && !b.pinned), byNew.map(({ how, view, col, pinned }) => ({ how, view, col, pinned })));
+
 // The preview rests: k k k fast asks once, for where the cursor stops. On a
 // busy machine this check's keys can come more than 150 ms apart, and the
 // page then rightly asks for a row between: so each ask is held to the rest
@@ -347,6 +401,7 @@ await page.key('Escape');
 await sleep(200);
 w = await where();
 check('Esc pins nothing and goes back to the view the picker opened from', w.view === 'slack' && posted(from, 'pin-thread').length === 0, w);
+check('... and with the picker closed the New thread row shows its "n" again', await js(`document.querySelector('#pinned .pn-nav[data-nav="new"] kbd').getClientRects().length > 0`));
 
 // Pinned and opened, for the shots: the notice's toast shows for 5 s.
 await page.key('n');
@@ -546,6 +601,20 @@ for (const width of [1440, 1100, 760]) {
   await sleep(200);
   cols[`pick mid ${width}`] = await shown();
 }
+// At 760 the bar's words wrap. With the keyboard in the sidebar its
+// sentences about Enter and Esc and its Esc cap are unseen, and they keep
+// their room: the bar keeps its height, and the conversation under it.
+const barAt = async () => ({ ...(await escShown()), ...(await js(`({ bar: Math.round(document.querySelector('.pickbar').getBoundingClientRect().height), stream: chanStream.clientHeight })`)) });
+const barInPicker = await barAt();
+await page.asReader("(slk.pinnedList.enter('nav:slack'), true)");
+await sleep(200);
+const barInSidebar = await barAt();
+await page.key('Escape');
+await sleep(200);
+const barBack = await barAt();
+check('760: the bar keeps its height with the keyboard in the sidebar, where its sentences about Enter and Esc and its Esc cap are unseen, and the conversation under it keeps its height; back in the picker they show again',
+  barInPicker.sentence && barInPicker.cap && !barInSidebar.sentence && !barInSidebar.cap && barInSidebar.text === 'Pick the Slack thread to pin.' && barInSidebar.bar === barInPicker.bar && barInSidebar.stream === barInPicker.stream && barInPicker.stream > 0
+  && barBack.sentence && barBack.cap && barBack.bar === barInPicker.bar && (await where()).col === 'channel', { barInPicker, barInSidebar, barBack });
 // The middle list leaves the page its plain keys, and the preview takes
 // all but a few (h, l, ?, Tab, n): the list of actions shows a row of
 // Everywhere its key only where pressing the key runs the row.
@@ -630,6 +699,13 @@ if (look === 't3') {
   check('Jump beside the pinned sidebar: "Pinned threads" first, four of them each with its row\'s word, then "Slack"', jw.place === 'Jump to a pinned thread, a channel or a person' && JSON.stringify(jw.labs) === '["Pinned threads","Slack"]'
     && JSON.stringify(pins(jw.ids)) === JSON.stringify(jw.ids.slice(0, 4)) && pins(jw.ids).length === 4 && jw.words.length === 4 && jw.words.every(Boolean), jw);
   await shotAll('jump-two-groups');
+  // A picture is taken at twice the scale, and Chrome then sends a
+  // mouseover at half the pointer's place and a later one back at its
+  // place, which Jump takes for the pointer moving onto a row. One that
+  // comes between the typing and its answer makes that row his, the
+  // answer moves the keyboard to its first row, and the page rightly
+  // holds the Enter. The pointer rests where neither place is in Jump.
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1300, y: 40 });
   await page.type('kiosk');
   await until(async () => (await J()).ids.length < 6);
   jw = await J();

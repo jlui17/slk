@@ -26,6 +26,12 @@ export const scrollers = [
   { css: 'picker.css', rule: '.pv-stream', none: PINNED },
   { css: 'pinned.css', rule: '.pn-list', none: PINNED },
   { css: 'pinned.css', rule: '.pn-shelf.open .pn-srows', none: PINNED },
+  // A sidebar menu (pinned.js) scrolls only when it is taller than the
+  // window.
+  { css: 'pinned.css', rule: '.pn-menu', none: "NOT COVERED by a cell: a sidebar menu scrolls only when its items are taller than the window; it holds controls (its items), which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet" },
+  // A thread's group menu scrolls its groups alone, between its label
+  // and its last two items: 24 groups in a window 600 px tall.
+  { css: 'pinned.css', rule: '.pn-menu[data-menu="groups"] > .pn-mlist', none: "NOT COVERED by a cell: a thread's group menu scrolls its groups only when they are taller than the window's room for them; it holds controls (the groups), which the page takes in as it takes in every scroller round a control it measures (scrollersHeld), but no still-scrollers scene shows his wheel there yet" },
   { css: 'people.css', rule: '.card-shade .jump-panel', cells: ['profile'] },
   { css: 'presence.css', rule: '.me-menu', cells: ['presence'] },
   // react.js appends the picker to its message's stream, or to the body

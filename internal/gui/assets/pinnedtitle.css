@@ -1,6 +1,7 @@
 /* A pinned thread's title (pinnedtitle.js; docs/fork.md, "Pinned
    threads", "Titles"): the Rename… field over the row's title, with its
-   hint under it, in a box like the row menu's. A title is text in either
+   hint under it, in a box like the row menu's; a group's name is edited
+   in its header instead (.in-head). A title is text in either
    direction: it never turns the rest of the row around. */
 [data-look="t3"] {
   .pn-row .ttl, .pn-menu .pn-sr .tt, .pn-notice .tt, .jump-row:has(.pin-st) .nm { unicode-bidi: plaintext; }
@@ -15,4 +16,10 @@
     font: 400 14px/20px var(--label-face); color: var(--ink-bold); unicode-bidi: plaintext;
   }
   .pn-rename-box .fn { margin: 0; padding: 4px 6px 2px; font: 400 12px/16px var(--label-face); color: var(--ink-muted); }
+  /* In a group's header: the field alone, the header's height, in the
+     name's size and weight (.pn-ghead, pinned.css), its text where the
+     name's was (pinnedtitle.js places it by this padding and border). */
+  .pn-rename-box.in-head { padding: 0; border: 0; border-radius: 8px; background: none; box-shadow: none; }
+  .pn-rename-box.in-head .pn-rename { height: 30px; padding: 0 3px; border-radius: 8px; font: 600 12.5px/1 var(--label-face); }
+  .pn-rename-box.in-head .fn { display: none; }
 }

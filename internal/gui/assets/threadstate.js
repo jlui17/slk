@@ -203,7 +203,8 @@
 
   // move makes the move control el names on the open thread k, for the
   // key or click that came at t. The snooze menu is the sidebar's, placed
-  // under the header's Snooze.
+  // under the header's Snooze, with the sidebar open, closed or out of
+  // sight in full screen.
   function move(el, k, t) {
     const action = el.dataset.action;
     // Only his own key or click starts a Claude Code session: never a
@@ -227,7 +228,7 @@
     if (action === 'snooze') {
       const at = document.querySelector('#head .ts-controls [data-action="snooze"]');
       if (slk.pinnedList?.snooze(k, at)) menuFor = k;
-      else slk.toast(`The snooze menu opens from the sidebar. ${slk.sidebarClosed?.() ? 'Open it first: Ctrl+B.' : 'Leave full screen first.'}`, 'refused');
+      else slk.toast('slk has not drawn this thread in the sidebar yet. Try again in a moment.', 'refused');
       slk.keyline();
       return;
     }
