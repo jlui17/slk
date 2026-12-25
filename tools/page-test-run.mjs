@@ -5,6 +5,9 @@
 //   tools/page-test.sh --fast           tools/page-test-fast.txt
 //   tools/page-test.sh --area NAME      NAME's checks in tools/page-test-areas.txt
 //   tools/page-test.sh --per-commit     tools/page-test-per-commit.txt
+//   tools/page-test.sh --changed BASE   of those, the ones that reach a
+//                                       file changed since BASE
+//   tools/page-test.sh --dry-run …      the checks it would run; runs none
 //   tools/page-test.sh --all            every check
 //   tools/page-test.sh --lanes 6 NAME…  these, on 6 lanes
 //   tools/page-test.sh --failed-again --fast   and each check that
@@ -69,7 +72,7 @@ import { status as slots, QUIET_OTHERS, QUIET_WAIT_MS, TIMING_ROWS } from './pag
 
 const tools = path.dirname(new URL(import.meta.url).pathname);
 const dir = path.join(tools, 'pagetest');
-const usage = 'usage: tools/page-test.sh [--lanes N] [--failed-again] (--fast | --area NAME | --per-commit | --all | NAME...)';
+const usage = 'usage: tools/page-test.sh [--lanes N] [--failed-again] [--dry-run] (--fast | --area NAME | --per-commit | --changed BASE | --all | NAME...)';
 
 // ---------- what to run ----------
 const argv = process.argv.slice(2);
@@ -81,13 +84,22 @@ let failedAgain = landing;
 const names = [];
 // The checks named on the command line, not by a list.
 const named = new Set();
+// Whether --changed asked: a change no check reaches runs none.
+let changedOnly = false;
+// --dry-run prints the checks the run would run, a line each, and runs none.
+let dryRun = false;
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--lanes' || a === '-j') lanes = Number(argv[++i]);
   else if (a === '--failed-again') failedAgain = true;
+  else if (a === '--dry-run') dryRun = true;
   else if (a === '--fast') names.push(...listFile('page-test-fast.txt'));
   else if (a === '--area') names.push(...areaChecks(argv[++i]));
   else if (a === '--per-commit') names.push(...listFile('page-test-per-commit.txt'));
+  else if (a === '--changed') {
+    names.push(...changedChecks(argv[++i]));
+    changedOnly = true;
+  }
   else if (a === '--all') names.push(...fs.readdirSync(dir).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs' && f !== 'slots.mjs').map((f) => f.slice(0, -4)).sort());
   else if (a.startsWith('-')) die(`unknown flag ${a}\n${usage}`);
   else {
@@ -95,6 +107,7 @@ for (let i = 0; i < argv.length; i++) {
     named.add(names.at(-1));
   }
 }
+if (changedOnly && !names.length) process.exit(0);
 if (!names.length || !(lanes >= 1)) die(usage);
 for (const n of names) if (!fs.existsSync(path.join(dir, `${n}.mjs`))) die(`no check ${n} (tools/pagetest/${n}.mjs)`);
 
@@ -114,6 +127,46 @@ function areaChecks(name) {
   if (!areas.has(name)) die(`no area ${name || '(none named)'}: the areas are ${[...areas.keys()].join(', ')}`);
   return areas.get(name);
 }
+// changedChecks is the per-commit checks that reach a file this tree
+// changed since it left base (page-test-lists.mjs --reaches: a page asset
+// reaches every check), with its changes not committed and the files git
+// does not track yet; a renamed file is its old name and its new one.
+// static, which reads the whole tree, runs always. A change to how the
+// list runs (this runner, page-test.sh, the list, the lists tool) or to a
+// fixture runs the whole list: the lists tool sees a fixture read only in
+// the forms it knows, and every past change to a fixture also changed the
+// page. A name in the list that is no check fails. A line says what it
+// chose.
+function changedChecks(base) {
+  if (!base) die(`--changed needs a commit to compare with, as in --changed main\n${usage}`);
+  const git = (...a) => execFileSync('git', ['-C', tools, ...a], { encoding: 'utf8' });
+  let from;
+  try {
+    from = git('merge-base', base, 'HEAD').trim();
+  } catch {
+    die(`--changed ${base}: git finds no commit this tree shares with it`);
+  }
+  // -z: a name git would quote (a letter outside ASCII) comes as it is.
+  const touched = [...new Set([...git('diff', '--name-only', '--no-renames', '-z', from).split('\0'), ...git('ls-files', '--others', '--exclude-standard', '--full-name', '-z', ':/').split('\0')].filter(Boolean))];
+  const list = listFile('page-test-per-commit.txt');
+  const gone = list.filter((n) => !fs.existsSync(path.join(dir, `${n}.mjs`)));
+  if (gone.length) die(`--changed ${base}: tools/page-test-per-commit.txt names what is no check (tools/pagetest/NAME.mjs): ${gone.join(' ')}`);
+  const whole = touched.filter((f) => ['tools/page-test.sh', 'tools/page-test-run.mjs', 'tools/page-test-per-commit.txt', 'tools/page-test-lists.mjs', 'tools/page-test-reads.mjs'].includes(f) || f.startsWith('tools/pagetest/fixture/'));
+  if (whole.length) {
+    console.log(`page-test: --changed ${base}: the whole per-commit list, as ${whole.slice(0, 5).join(', ')}${whole.length > 5 ? ` and ${whole.length - 5} more` : ''} changed`);
+    return list;
+  }
+  let reached = [];
+  try {
+    if (touched.length) reached = execFileSync(process.execPath, [path.join(tools, 'page-test-lists.mjs'), '--reaches', ...touched], { encoding: 'utf8' }).split('\n').filter(Boolean);
+  } catch (e) {
+    die(`--changed ${base}: tools/page-test-lists.mjs could not say which checks reach the files changed:\n${e.stdout || e.message}`);
+  }
+  const chosen = list.filter((n) => n === 'static' || reached.includes(n));
+  const outside = reached.filter((n) => !list.includes(n));
+  console.log(`page-test: --changed ${base}: ${chosen.length} of the ${list.length} per-commit checks, static and those that reach the ${touched.length} files changed${outside.length ? `; ${outside.length} checks not in the list reach them too, not run: ${outside.join(' ')}` : ''}`);
+  return chosen;
+}
 function die(msg) {
   console.error(`page-test: ${msg}`);
   process.exit(2);
@@ -125,6 +178,10 @@ const saysAlone = (n) => /^\/\/ page-test: alone\b/m.test(fs.readFileSync(path.j
 const leftOut = landing ? [] : [...new Set(names)].filter((n) => !named.has(n) && saysAlone(n));
 const checks = [...new Set(names)].filter((n) => !leftOut.includes(n));
 const alone = new Set(checks.filter(saysAlone));
+if (dryRun) {
+  for (const n of checks) console.log(n);
+  process.exit(0);
+}
 const timesFile = path.join(os.tmpdir(), 'page-test-times.json');
 const times = (() => {
   try {
@@ -170,7 +227,8 @@ function run(name, part, wait = false) {
     // An alone run is alone among this run's checks; other runs' checks
     // may run beside it, QUIET_OTHERS at most (it waits for a quiet slot),
     // and its line says how many held a slot as it took its own.
-    const child = spawn(process.execPath, [`${name}.mjs`], { cwd: dir, env: { ...process.env, PAGE_TEST_SHOTS: folder, PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : '' }, stdio: ['ignore', log, log] });
+    // tools/page-test-reads.mjs records the files of the repository it reads.
+    const child = spawn(process.execPath, ['--import', path.join(tools, 'page-test-reads.mjs'), `${name}.mjs`], { cwd: dir, env: { ...process.env, PAGE_TEST_SHOTS: folder, PAGE_TEST_READS: `${folder}.reads.json`, PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : '' }, stdio: ['ignore', log, log] });
     running.set(child.pid, child);
     // The most slots others held at once while it held its own, read
     // every second.
@@ -195,6 +253,12 @@ function run(name, part, wait = false) {
         fails, tally: lines.findLast((l) => /^\d+ passed, \d+ failed$/.test(l)) || '',
       };
       r.ok = r.code === 0 && !r.fail;
+      try {
+        r.reads = JSON.parse(fs.readFileSync(`${folder}.reads.json`, 'utf8'));
+      } catch {
+        r.reads = [];
+        r.noReads = true;
+      }
       // An alone run whose slot was not quiet: it waited QUIET_WAIT_MS
       // first in line and took one beside more than QUIET_OTHERS, or
       // more than that held one while it ran.
@@ -385,4 +449,27 @@ if (once.length) {
 }
 if (leftOut.length) console.log(`\nleft out, as each runs alone on a quiet slot (a landing's gate runs those in its list): ${leftOut.join(', ')}. To run them: tools/page-test.sh --lanes 1 ${leftOut.join(' ')}`);
 console.log(`\n${checks.length} checks in ${secs(performance.now() - t0)} s (parallel part ${secs(parallelMs)} s on ${Math.min(lanes, parallel.length)} lanes, serial tail ${tail.length} checks; ${secs([...results.values(), ...alones.values()].reduce((k, r) => k + r.waited, 0))} s of the checks' waits for a slot, left out of their times); ${real.length + once.length} failed, ${rows} timing rows passed alone. Logs and tallies (run.txt): ${shots}`);
-process.exitCode = real.length + once.length ? 1 : 0;
+// Every file a check read must be one the lists tool sees it reach, as
+// tools/page-test.sh --changed chooses checks by what it sees: one it
+// does not see fails the run, as a check of the choice. static is left
+// out: it reads the whole tree, and --changed runs it always.
+const reads = {};
+for (const r of [...results.values(), ...alones.values()]) if (r.name !== 'static' && r.reads.length) reads[r.name] = [...new Set([...(reads[r.name] || []), ...r.reads])];
+let unseen = '';
+// A check that passed with no record of its reads went past the guard.
+const unrecorded = [...new Set([...results.values(), ...alones.values()].filter((r) => r.name !== 'static' && r.ok && r.noReads).map((r) => r.name))];
+if (unrecorded.length) {
+  unseen = unrecorded.join(' ');
+  console.log(`\npassed with no record of the files they read (tools/page-test-reads.mjs writes it as the check's process ends), so their reads went unchecked: ${unseen}`);
+}
+if (Object.keys(reads).length) {
+  fs.writeFileSync(path.join(shots, 'reads.json'), JSON.stringify(reads));
+  try {
+    execFileSync(process.execPath, [path.join(tools, 'page-test-lists.mjs'), '--unseen', path.join(shots, 'reads.json')], { encoding: 'utf8' });
+  } catch (e) {
+    const lines = e.stdout || e.message;
+    unseen += lines;
+    console.log(`\nread files tools/page-test-lists.mjs does not see them reach, so a change to one would not choose them (teach it how they read them):\n${lines.trim().split('\n').map((l) => `  ${l}`).join('\n')}`);
+  }
+}
+process.exitCode = real.length + once.length || unseen ? 1 : 0;

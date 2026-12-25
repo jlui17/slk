@@ -1582,6 +1582,25 @@ rule('a key during a press that began with a layer open is dropped until its cli
   if (!/const mouse = method === 'Input\.dispatchMouseEvent' && params\.type === 'mousePressed';\n\s+const finger = method === 'Input\.dispatchTouchEvent' && params\.type === 'touchStart';/.test(lib)) own.push('lib.mjs: b.cdp no longer judges each press at its start');
   rule('every press a check sends starts through lib.mjs (b.cdp: the still time waited, the press admitted, or refused by name)', own);
 }
+// The runner checks what each check reads against what the lists tool
+// sees it reach (tools/page-test-reads.mjs), and a child process or a
+// worker reads where that preload does not record it: no file here
+// starts one, but lib.mjs (Chrome, which reads the page over the stub),
+// static.mjs (git, and it reads the whole tree), slots-test.mjs and
+// chrome-leaves-no-folder.mjs (no page asset in either).
+{
+  const own = [];
+  const may = new Set(['lib.mjs', 'static.mjs', 'slots-test.mjs', 'chrome-leaves-no-folder.mjs']);
+  const walk = (dir) => {
+    for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, f.name);
+      if (f.isDirectory()) { if (p !== path.join(here, 'fixture')) walk(p); }
+      else if (/\.m?js$/.test(f.name) && !may.has(path.relative(here, p)) && /\bchild_process\b|\bworker_threads\b|\bnew Worker\(/.test(fs.readFileSync(p, 'utf8'))) own.push(path.relative(here, p));
+    }
+  };
+  walk(here);
+  rule("no check starts a child process or a worker, whose reads the runner's reads guard does not see (but lib.mjs, static.mjs, slots-test.mjs and chrome-leaves-no-folder.mjs)", own);
+}
 // No check works on the Mac's clipboard, which the person at this Mac is
 // using: the page's clipboard in a check is lib.mjs's stand-in
 // (clipboardStandIn, clipboardOf). So no file here sends Chrome a copy,

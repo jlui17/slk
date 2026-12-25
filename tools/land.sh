@@ -43,8 +43,10 @@ push_cmd="git push --no-follow-tags origin $main_ref:$main_ref"
 # The gate: what must pass on the merged tree before main moves, run from
 # that tree's root. The one line to change when tools/check.sh --land
 # exists. The tools' own tests come first, as the shortest: only the
-# suites of a tool the landing changes, so none when it changes none.
-default_gate='tools/tools-test.sh --changed refs/heads/main && tools/go-check.sh ./... -count=1 && tools/page-test.sh --per-commit'
+# suites of a tool the landing changes, so none when it changes none. Of
+# the per-commit page checks, those that reach a file the landing
+# changes (all of them for a page asset), so none when it reaches none.
+default_gate='tools/tools-test.sh --changed refs/heads/main && tools/go-check.sh ./... -count=1 && tools/page-test.sh --changed refs/heads/main'
 
 say() { printf 'land: %s\n' "$*"; }
 # Every exit the script means goes through leave, so that cleanup can tell
@@ -220,6 +222,27 @@ warn_if_not_the_gate() {
     say "WARNING: --gate was given, so the repo's gate (the tools' tests, go-check and the page checks) does NOT run. In its place: $gate"
 }
 
+# One loud line when the newest full pass of the page checks recorded
+# (tools/page-test-full-pass.sh) failed: a gate runs only the checks its
+# change reaches, so the full pass is where a check that fails on main
+# shows. It does not stop the landing.
+# The full pass that counts is the newest row, of those that ran, of the
+# newest commit of main's that has one: a pass by hand on an older commit
+# does not hide a failure on a newer one.
+warn_if_full_pass_failed() {
+  local kept=$common/slk-full-pass row failed
+  row=$(git -C "$repo" rev-list --max-count=1000 "$main_ref" | awk -F '\t' 'NR == FNR { if ($3 != "not run") last[$2] = $0; next } !found && $1 in last { print last[$1]; found = 1 }' "$kept/passes.tsv" - 2>/dev/null) || row=''
+  if [ -z "$row" ]; then
+    say "WARNING: no full pass of the page checks ran on main's last 1000 commits (tools/page-test-full-pass.sh). This landing goes on; its gate runs only the checks its change reaches."
+    return 0
+  fi
+  case $row in
+    *$'\t'failed$'\t'*)
+      failed=$(printf '%s' "$row" | cut -f4)
+      say "WARNING: the newest full pass of the page checks failed, on $(printf '%s' "$row" | cut -f2 | cut -c1-11) ($(printf '%s' "$row" | cut -f1)): ${failed:-no check named; its output: $kept/$(printf '%s' "$row" | cut -f2).log}. This landing goes on; its gate runs only the checks its change reaches." ;;
+  esac
+}
+
 gate_passed_on() {
   [ -f "$passed_dir/$1" ] && grep -Fxq -- "$gate" "$passed_dir/$1"
 }
@@ -229,6 +252,7 @@ dry_run() {
   base=$(git -C "$repo" rev-parse "$main_ref")
   say "dry run: nothing is changed."
   warn_if_not_the_gate
+  warn_if_full_pass_failed
   say "main is $(short "$base")."
   # The merges are tried in an object store of their own beside the
   # repo's, so not even an object is written to the repo.
@@ -541,6 +565,7 @@ gate_kept=' (the gate passed on the merged tree and is recorded: the next run sk
 take_lock
 say "landing ${branches[*]} on main."
 warn_if_not_the_gate
+warn_if_full_pass_failed
 try=1
 while :; do
   base=$(git -C "$repo" rev-parse "$main_ref")

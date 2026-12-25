@@ -14,7 +14,8 @@
 // commit.
 //
 //   node tools/page-test-lists.mjs RUN KNOWN [BASE]
-//   node tools/page-test-lists.mjs --reaches PATH
+//   node tools/page-test-lists.mjs --reaches PATH...
+//   node tools/page-test-lists.mjs --unseen READS
 //
 // RUN has a line per check run on the change's bytes: its name, then its
 // tally, passed/failed ("hold-gate 6/0 rt38"). A check whose tally fails,
@@ -26,13 +27,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
-// --reaches PATH prints, a line each, the checks that reach PATH (a
-// repository path), with no git and no lists: the question asked by hand,
-// and by static.mjs.
-const asked = process.argv[2] === '--reaches' ? process.argv[3] : null;
+// --reaches PATH... prints, a line each, the checks that reach one of the
+// PATHs (repository paths), with no git and no lists: the question asked
+// by hand, by static.mjs, and by tools/page-test.sh --changed.
+// --unseen READS checks this script against what checks really read:
+// READS is a JSON file of each check's name and the repository files its
+// run opened (tools/pagetest/reads.mjs), and a line "NAME: PATH" says a
+// file it opened that the script does not see it reach, which fails.
+const readsFile = process.argv[2] === '--unseen' ? process.argv[3] : null;
+const reads = readsFile ? JSON.parse(fs.readFileSync(readsFile, 'utf8')) : null;
+const asked = process.argv[2] === '--reaches' ? process.argv.slice(3) : reads ? [...new Set(Object.values(reads).flat())] : null;
 const [runFile, knownFile, base = 'HEAD'] = asked === null ? process.argv.slice(2) : [];
-if (asked === null ? !runFile || !knownFile : !asked) {
-  console.error('usage: node tools/page-test-lists.mjs RUN KNOWN [BASE]\n       node tools/page-test-lists.mjs --reaches PATH');
+if (asked === null ? !runFile || !knownFile : !asked.length && !reads) {
+  console.error('usage: node tools/page-test-lists.mjs RUN KNOWN [BASE]\n       node tools/page-test-lists.mjs --reaches PATH...\n       node tools/page-test-lists.mjs --unseen READS');
   process.exit(2);
 }
 const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -52,9 +59,19 @@ for (const n of [...run.keys(), ...known.keys()]) {
 
 // The modules each check reaches through its relative imports, static
 // (import … from './x.mjs') or dynamic (await import('./x.mjs')).
-const importsOf = (file) => [...fs.readFileSync(file, 'utf8').matchAll(/^import[^'"]*['"](\.{1,2}\/[^'"]+)['"]|\bimport\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/gm)].map((m) => path.resolve(path.dirname(file), m[1] || m[2]));
+const importsOf = (file) => [...fs.readFileSync(file, 'utf8').matchAll(/^import[^'"]*['"](\.{1,2}\/[^'"]+)['"]|\bimport\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/gm)].filter((m) => !(m[1] || m[2]).includes('${')).map((m) => path.resolve(path.dirname(file), m[1] || m[2]));
+// An import of no file fails: what imports it is not what the script
+// can read.
 const reach = (file, seen = new Set()) => {
-  for (const m of importsOf(file)) if (!seen.has(m) && fs.existsSync(m)) reach(m, seen.add(m));
+  for (const m of importsOf(file)) {
+    if (seen.has(m)) continue;
+    if (!fs.existsSync(m)) {
+      console.log(`FAIL ${path.relative(repo, file)} imports ${path.relative(repo, m)}, which is no file`);
+      bad = true;
+      continue;
+    }
+    reach(m, seen.add(m));
+  }
   return seen;
 };
 
@@ -122,6 +139,7 @@ const consts = (file) => {
   foldersSeen.set(file, out);
   const src = fs.readFileSync(file, 'utf8');
   for (const m of src.matchAll(/^import\s*\{([^}]*)\}\s*from\s*['"](\.{1,2}\/[^'"]+)['"]/gm)) {
+    if (!fs.existsSync(path.resolve(path.dirname(file), m[2]))) continue;
     const from = consts(path.resolve(path.dirname(file), m[2]));
     for (const [n, as = n] of m[1].split(',').map((x) => x.trim().split(/\s+as\s+/))) if (from.has(n)) out.set(as, from.get(n));
   }
@@ -154,45 +172,57 @@ const foldersOf = (file) => {
 };
 // lists says whether one of folders holds repository file f.
 const lists = (folders, f) => folders.some(({ at, tree }) => (tree ? path.join(repo, f).startsWith(at + path.sep) : path.dirname(path.join(repo, f)) === at));
-const touched = asked !== null ? [asked] : [...new Set([
-  ...git('diff', '--name-only', base).split('\n'),
-  ...git('ls-files', '--others', '--exclude-standard').split('\n'),
+const touched = asked !== null ? asked : [...new Set([
+  ...git('diff', '--name-only', '--no-renames', '-z', base).split('\0'),
+  ...git('ls-files', '--others', '--exclude-standard', '-z').split('\0'),
 ].filter(Boolean))];
 const isAsset = (f) => f.startsWith('internal/gui/assets/');
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const q = (s) => `['"\`]${esc(s)}['"\`]`;
 // names says whether source src names repo file f by its path: the path
 // below tools/pagetest (or below its fixture folder) in a string, or its
-// folders and name as the arguments of fixture() or a path join (its
-// folders alone with the name a variable, the name a string elsewhere;
-// or a folder of it alone, read whole); a file outside tools/pagetest by
-// its name in a string.
+// folders and name as the first arguments of a call (fixture(), a path
+// join, or a check's own wrapper of them, as read('session', st,
+// `${n}.html`)): all of them, or its folders alone, read whole or with
+// the rest of the path not a plain string (a variable or a template);
+// a file outside tools/pagetest by its name in a string.
 const names = (src, f) => {
   if (!f.startsWith('tools/pagetest/')) return new RegExp(q(path.basename(f))).test(src);
   const rel = f.slice('tools/pagetest/'.length);
   const segsOf = [rel.split('/'), ...(rel.startsWith('fixture/') ? [rel.split('/').slice(1)] : [])];
   return segsOf.some((segs) => {
     if (new RegExp(`(?:^|['"\`/])${esc(segs.join('/'))}['"\`]`, 'm').test(src)) return true;
-    const call = (k) => `(?:fixture|join)\\((?:\\s*[\\w.]+\\s*,)?\\s*${segs.slice(0, k).map(q).join('\\s*,\\s*')}`;
+    const call = (k) => `[\\w.]+\\((?:\\s*[\\w.]+\\s*,)?\\s*${segs.slice(0, k).map(q).join('\\s*,\\s*')}`;
     for (let k = 1; k <= segs.length; k++) if (new RegExp(`${call(k)}\\s*\\)`).test(src)) return true;
-    return segs.length > 1 && new RegExp(`${call(segs.length - 1)}\\s*,\\s*[\\w.]+\\s*\\)`).test(src) && new RegExp(q(segs.at(-1))).test(src);
+    for (let k = 1; k < segs.length; k++) if (new RegExp(`${call(k)}\\s*,\\s*(?!['"][^'"]*['"]\\s*[,)])`).test(src)) return true;
+    return false;
   });
 };
-const reaches = new Map(checks.map((n) => {
+// With --unseen, only the checks asked, each against the files it read.
+const reaches = new Map((reads ? checks.filter((n) => reads[n]) : checks).map((n) => {
   const file = path.join(dir, `${n}.mjs`);
   const files = [file, ...reach(file)];
   const srcs = files.map((m) => fs.readFileSync(m, 'utf8'));
   const folders = files.flatMap((m) => foldersOf(m));
-  const by = touched.filter((f) => !isAsset(f) && (files.includes(path.join(repo, f)) || srcs.some((s) => names(s, f)) || lists(folders, f)));
+  const by = (reads ? reads[n] : touched).filter((f) => !isAsset(f) && (files.includes(path.join(repo, f)) || lists(folders, f) || srcs.some((s) => names(s, f))));
   return [n, by];
 }));
-for (const k of Object.keys(placedByHand).filter((k) => !handUsed.has(k))) {
+for (const k of reads ? [] : Object.keys(placedByHand).filter((k) => !handUsed.has(k))) {
   console.log(`FAIL placedByHand names a listing no check makes: ${k}`);
   bad = true;
 }
-const mustRun = checks.filter((n) => reaches.get(n).length);
+const mustRun = checks.filter((n) => reaches.get(n)?.length);
+if (reads) {
+  for (const [n, files] of Object.entries(reads)) {
+    for (const f of files.filter((f) => !isAsset(f) && !reaches.get(n)?.includes(f))) {
+      console.log(`FAIL ${n}: ${f}`);
+      bad = true;
+    }
+  }
+  process.exit(bad ? 1 : 0);
+}
 if (asked !== null) {
-  for (const n of isAsset(asked) ? checks : mustRun) console.log(n);
+  for (const n of asked.some(isAsset) ? checks : mustRun) console.log(n);
   process.exit(bad ? 1 : 0);
 }
 const assets = touched.filter(isAsset);

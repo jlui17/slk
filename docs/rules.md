@@ -12,8 +12,9 @@ column says what holds the rule:
 
 The third column says where the check runs. "Go suite" is
 `tools/go-check.sh ./...`, which the landing gate and CI both run. "Page
-gate" is `tools/page-test.sh --fast` and `--per-commit`, which the landing
-gate runs. "Tools gate" is `tools/tools-test.sh`: the tests of the scripts
+gate" is `tools/page-test.sh --fast` and `--per-commit`; the landing gate
+runs the per-commit checks that reach a file the landing changes
+(`--changed`). "Tools gate" is `tools/tools-test.sh`: the tests of the scripts
 under `tools/`, which the landing gate runs for each tool a landing
 changes, and which fails on a tool's test that is not one of its suites.
 

@@ -34,10 +34,15 @@
 #   tools/page-test.sh --fast         every round: page-test-fast.txt
 #   tools/page-test.sh --area NAME    the area you changed: page-test-areas.txt
 #   tools/page-test.sh --per-commit   before a landing
+#   tools/page-test.sh --changed main  of those, the ones that reach a
+#                                     file changed since main (a page
+#                                     asset reaches all): a landing's gate
 #   tools/page-test.sh --all          every check
 #   tools/page-test.sh --lanes 4 edit list
 #   tools/page-test.sh --failed-again --fast   and each check that failed,
 #                                     again alone, on a quiet slot
+#   tools/page-test.sh --dry-run --changed main   the checks it would
+#                                     run, a line each; it runs none
 #
 # On the lanes a check that fails is not run again, outside a landing's
 # gate: it fails the run, and a line says how to run it again alone. A

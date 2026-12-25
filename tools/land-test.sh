@@ -547,8 +547,9 @@ said "$out"
 is "exit 0 with no message file" "$rc" 0
 has "it says the branch merges" "$out" 'feat: merges cleanly.'
 has "it names the gate it would run" "$out" 'gate: it would run on the merged tree'
-hasnt "with the repo's gate there is no warning" "$out" 'WARNING'
-has "that gate is the tests of the tools the landing changes, go-check and the per-commit page checks" "$out" 'tools/tools-test.sh --changed refs/heads/main && tools/go-check.sh ./... -count=1 && tools/page-test.sh --per-commit'
+hasnt "with the repo's gate there is no warning that the gate is another" "$out" 'WARNING: --gate was given'
+has "with no full pass recorded, one line says so" "$out" "WARNING: no full pass of the page checks ran on main's last 1000 commits"
+has "that gate is the tests of the tools the landing changes, go-check and the per-commit page checks that reach it" "$out" 'tools/tools-test.sh --changed refs/heads/main && tools/go-check.sh ./... -count=1 && tools/page-test.sh --changed refs/heads/main'
 has "it says it would not push" "$out" 'it would not push.'
 is "no file or folder of the repo changed, .git included" "$after" "$before"
 out=$("$r/tools/land.sh" --dry-run feat clash 2>&1)
@@ -558,6 +559,29 @@ is "with a branch that conflicts: exit 2" "$rc" 2
 has "it names the branch and the file" "$out" 'clash: conflicts with main plus the branches before it in:
 land:   shared.txt'
 is "and again nothing changed" "$(snapshot)" "$before"
+mkdir -p "$r/.git/slk-full-pass"
+printf '2026-12-24 01:00\t%s\tpassed\t\n2026-12-24 02:00\t%s\tfailed\tcomposer frame\n' "$(git -C "$r" rev-parse main)" "$(git -C "$r" rev-parse main)" >"$r/.git/slk-full-pass/passes.tsv"
+out=$("$r/tools/land.sh" --dry-run feat 2>&1)
+rc=$?
+said "$out"
+is "when the newest full pass of the page checks failed: exit 0 still" "$rc" 0
+has "and one line says so, naming the checks" "$out" "WARNING: the newest full pass of the page checks failed, on $(git -C "$r" rev-parse main | cut -c1-11) (2026-12-24 02:00): composer frame. This landing goes on"
+printf '2026-12-24 03:00\t%s\tpassed\t\n' "$(git -C "$r" rev-parse main)" >>"$r/.git/slk-full-pass/passes.tsv"
+out=$("$r/tools/land.sh" --dry-run feat 2>&1)
+hasnt "once a newer one passed, no line" "$out" 'WARNING'
+older=$(git -C "$r" rev-parse main~1) newest=$(git -C "$r" rev-parse main)
+full_pass() { printf '%s\n' "$@" | tr '|' '\t' >"$r/.git/slk-full-pass/passes.tsv"; out=$("$r/tools/land.sh" --dry-run feat 2>&1); said "$out"; }
+full_pass "2026-12-24 01:00|$newest|failed|composer" "2026-12-24 02:00|$newest|not run|"
+has "a failed pass, then a newer one that could not run: the failure still says so" "$out" 'failed, on '"$(printf '%s' "$newest" | cut -c1-11)"' (2026-12-24 01:00): composer.'
+full_pass "2026-12-24 01:00|$newest|failed|composer" "2026-12-24 02:00|$older|passed|"
+has "main's newest commit failed, then an older one passed by hand: the failure still says so" "$out" 'failed, on '"$(printf '%s' "$newest" | cut -c1-11)"' (2026-12-24 01:00): composer.'
+full_pass "2026-12-24 01:00|$newest|failed|"
+has "a failure that names no check points at its output" "$out" "(2026-12-24 01:00): no check named; its output: $(cd "$r/.git" && pwd -P)/slk-full-pass/$newest.log."
+full_pass "2026-12-24 01:00|$older|failed|composer" "2026-12-24 02:00|$newest|passed|"
+hasnt "an older commit's failure, with main's newest passed: no line" "$out" 'WARNING'
+full_pass "2026-12-24 01:00|$newest|not run|"
+has "only a pass that could not run: as with none" "$out" "WARNING: no full pass of the page checks ran on main's last 1000 commits"
+rm -rf "$r/.git/slk-full-pass"
 
 echo "what it refuses before doing anything"
 new_repo refusals
@@ -792,8 +816,8 @@ rc=$?
 said "$out"
 is "exit 0: the tools' tests ran first, told to compare with main, then go-check and the page checks, each in the landing worktree" "$rc|$(cat "$GATE_CALLS")" "0|tools-test --changed refs/heads/main in $r/.claude/worktrees/_land
 go-check ./... -count=1 in $r/.claude/worktrees/_land
-page-test --per-commit in $r/.claude/worktrees/_land"
-hasnt "it does not warn that the gate is not the repo's" "$out" 'WARNING'
+page-test --changed refs/heads/main in $r/.claude/worktrees/_land"
+hasnt "it does not warn that the gate is not the repo's" "$out" 'WARNING: --gate was given'
 rm -f "$GATE_CALLS"
 out=$(GATE_FAILS=tools-test "$r/tools/land.sh" -F "$tmp/next.msg" next 2>&1)
 rc=$?

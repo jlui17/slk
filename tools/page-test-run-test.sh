@@ -24,11 +24,12 @@ unset PAGE_TEST_LANDING PAGE_TEST_QUIET PAGE_TEST_ROWS PAGE_TEST_SHOTS PAGE_TEST
 here=$(cd "$(dirname "$0")" && pwd -P)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/slk-page-test-run-test.XXXXXX")
 tmp=$(cd "$tmp" && pwd -P)
-trap 'rm -rf "$tmp"' EXIT
+trap 'rm -rf "$tmp" "$tmp.runs"' EXIT
 rows=$tmp/.cache/slk-sandbox/page-test-slots/timing-rows.jsonl
 mkdir -p "$tmp/tmp" "$tmp/tools/pagetest" "$(dirname "$rows")"
-export HOME=$tmp TMPDIR=$tmp/tmp RUNS=$tmp/runs
-cp "$here/page-test-run.mjs" "$tmp/tools/page-test-run.mjs"
+# RUNS is outside the copy's tree, whose files a check reads are checked.
+export HOME=$tmp TMPDIR=$tmp/tmp RUNS=$tmp.runs
+cp "$here/page-test-run.mjs" "$here/page-test-reads.mjs" "$here/page-test-lists.mjs" "$tmp/tools/"
 cp "$here/pagetest/slots.mjs" "$tmp/tools/pagetest/slots.mjs"
 cat >"$tmp/tools/pagetest/fine.mjs" <<'EOF'
 import fs from 'node:fs';
@@ -268,6 +269,153 @@ is "the run passes" "$rc" 0
 is "it ran, on a quiet slot" "$ran" 'apart on a quiet slot
 fine on the lanes'
 hasnt "and no line says a check was left out" "$out" 'left out, as'
+
+echo "a check that reads a file of the tree by a path the lists tool does not see"
+mkdir -p "$tmp/tools/pagetest/data" && echo hi >"$tmp/tools/pagetest/data/note.txt"
+printf "import fs from 'node:fs';\nimport path from 'node:path';\nfs.readFileSync(path.join(import.meta.dirname, 'da' + 'ta', 'note.txt'));\nconsole.log('PASS  read it');\nconsole.log('1 passed, 0 failed');\n" >"$tmp/tools/pagetest/hidden.mjs"
+printf "import fs from 'node:fs';\nimport path from 'node:path';\nfs.readFileSync(path.join(import.meta.dirname, 'data', 'note.txt'));\nconsole.log('PASS  read it');\nconsole.log('1 passed, 0 failed');\n" >"$tmp/tools/pagetest/named.mjs"
+lanes_run hidden named
+is "the run fails" "$rc" 1
+has "a line names the check and the file" "$out" 'FAIL hidden: tools/pagetest/data/note.txt'
+hasnt "and not the check whose read the tool sees" "$out" 'FAIL named:'
+lanes_run named
+is "a run of only the one it sees passes" "$rc" 0
+hidden_by() { printf "import fs from 'node:fs';\nimport path from 'node:path';\nconst f = path.join(import.meta.dirname, 'da' + 'ta', 'note.txt');\n%s\nconsole.log('PASS  read it');\nconsole.log('1 passed, 0 failed');\n" "$2" >"$tmp/tools/pagetest/$1.mjs"; }
+hidden_by by-stream "for await (const chunk of fs.createReadStream(f)) chunk.length;"
+hidden_by by-open "const fd = fs.openSync(f); fs.readSync(fd, Buffer.alloc(8)); fs.closeSync(fd);"
+hidden_by by-buffer "fs.readFileSync(Buffer.from(f));"
+hidden_by by-handle "const h = await fs.promises.open(f); await h.read(Buffer.alloc(8)); await h.close();"
+lanes_run by-stream by-open by-buffer by-handle
+is "reads by a stream, an open and a Buffer path fail the run too" "$rc" 1
+has "a line names the stream's" "$out" 'FAIL by-stream: tools/pagetest/data/note.txt'
+has "the open's" "$out" 'FAIL by-open: tools/pagetest/data/note.txt'
+has "the Buffer path's" "$out" 'FAIL by-buffer: tools/pagetest/data/note.txt'
+has "and the file handle's" "$out" 'FAIL by-handle: tools/pagetest/data/note.txt'
+rm "$tmp/tools/pagetest/by-stream.mjs" "$tmp/tools/pagetest/by-open.mjs" "$tmp/tools/pagetest/by-buffer.mjs" "$tmp/tools/pagetest/by-handle.mjs"
+printf "console.log('PASS  read nothing it says');\nconsole.log('1 passed, 0 failed');\nprocess.removeAllListeners('exit');\n" >"$tmp/tools/pagetest/unrecorded.mjs"
+lanes_run unrecorded
+is "a check that passes and leaves no record of its reads fails the run" "$rc" 1
+has "and a line names it" "$out" 'so their reads went unchecked: unrecorded'
+rm "$tmp/tools/pagetest/unrecorded.mjs"
+cp "$tmp/tools/pagetest/hidden.mjs" "$tmp/tools/pagetest/static.mjs"
+lanes_run static
+is "static's reads are not checked, as --changed runs it always" "$rc" 0
+rm "$tmp/tools/pagetest/hidden.mjs" "$tmp/tools/pagetest/named.mjs" "$tmp/tools/pagetest/static.mjs"
+
+# --changed asks tools/page-test-lists.mjs which checks reach the files
+# changed, so it runs on a git copy of this tree's tools/ and page assets
+# (its runner, lists tool and list as they are here), with --dry-run: no
+# check runs.
+repo=$tmp/repo
+mkdir -p "$repo"
+git -C "$here/.." archive HEAD tools internal/gui | tar -x -C "$repo"
+cp "$here/page-test-run.mjs" "$here/page-test-lists.mjs" "$here/page-test-reads.mjs" "$here/page-test-per-commit.txt" "$repo/tools/"
+git -C "$repo" init -q && git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm base
+committed() { git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm "$1"; }
+first=$(git -C "$repo" rev-parse HEAD)
+per_commit=$(node "$repo/tools/page-test-run.mjs" --per-commit --dry-run 2>&1 | grep -v '^page-test: ')
+# changed_run [BASE]: the copy's --changed BASE (HEAD) --dry-run on the
+# files as they are now, then the copy back as first committed; $all,
+# $rc, $said: its line, $out: the checks.
+changed_run() {
+  all=$(node "$repo/tools/page-test-run.mjs" --changed "${1:-HEAD}" --dry-run 2>&1)
+  rc=$?
+  out=$all
+  said=$(printf '%s\n' "$out" | grep '^page-test: ')
+  out=$(printf '%s\n' "$out" | grep -v '^page-test: ')
+  git -C "$repo" reset -q --hard "$first" && git -C "$repo" clean -fdq
+}
+# chosen <what> <name> / not_chosen <what> <name>: whether the run's
+# checks have a line that is the name.
+chosen() { if printf '%s\n' "$out" | grep -qx "$2"; then ok "$1"; else bad "$1" "no line $2 in: $(printf '%s' "$out" | tr '\n' ' ')"; fi; }
+not_chosen() { if printf '%s\n' "$out" | grep -qx "$2"; then bad "$1" "a line $2 in: $(printf '%s' "$out" | tr '\n' ' ')"; else ok "$1"; fi; }
+
+echo "--changed: a change to one check runs static and the per-commit checks that reach it"
+echo '// changed' >>"$repo/tools/pagetest/allkeys.mjs"
+changed_run
+is "the run passes" "$rc" 0
+chosen "its check runs" allkeys
+chosen "and static" static
+not_chosen "a check that does not reach it does not" composer
+has "a line says how many of the list it chose" "$said" "per-commit checks, static and those that reach the 1 files changed"
+
+echo "--changed: a change committed since an older BASE"
+echo '// changed' >>"$repo/tools/pagetest/allkeys.mjs" && committed 'allkeys'
+echo '// also' >>"$repo/tools/pagetest/frame.mjs" && committed 'frame'
+changed_run HEAD~2
+chosen "the first commit's check runs" allkeys
+chosen "and the second's" frame
+
+echo "--changed: a module renamed in a commit, its importers not"
+git -C "$repo" mv tools/pagetest/layers/setup.mjs tools/pagetest/layers/setup-moved.mjs && committed 'moved'
+changed_run HEAD~1
+is "fails as misused" "$rc" 2
+has "and names a check's import of the old name" "$all" 'imports tools/pagetest/layers/setup.mjs, which is no file'
+
+echo "--changed: a change to a page asset runs the whole per-commit list"
+echo '/* changed */' >>"$repo/internal/gui/assets/page.css"
+changed_run
+is "the checks are the list's" "$out" "$per_commit"
+
+echo "--changed: a change to a fixture runs the whole list"
+echo '<!-- changed -->' >>"$repo/tools/pagetest/fixture/button/links.html"
+changed_run
+is "the checks are the list's" "$out" "$per_commit"
+has "a line says why" "$said" 'the whole per-commit list, as tools/pagetest/fixture/button/links.html changed'
+
+echo "--changed: a fixture renamed in a commit runs the whole list"
+git -C "$repo" mv tools/pagetest/fixture/inbox/list.html tools/pagetest/fixture/inbox/list-moved.html && committed 'moved'
+changed_run HEAD~1
+is "the checks are the list's" "$out" "$per_commit"
+
+echo "--changed: a fixture named with a letter git quotes (é) runs the whole list"
+cafe=$repo/tools/pagetest/fixture/button/caf$(printf '\303\251').html
+echo new >"$cafe"
+changed_run
+is "a new one: the checks are the list's" "$out" "$per_commit"
+echo new >"$cafe" && committed 'cafe'
+echo changed >>"$cafe"
+printf 'static 1/0\n' >"$tmp/run-static.txt" && : >"$tmp/known-none.txt"
+lists_out=$(node "$repo/tools/page-test-lists.mjs" "$tmp/run-static.txt" "$tmp/known-none.txt" 2>&1)
+lists_rc=$?
+changed_run
+is "a changed one: the checks are the list's" "$out" "$per_commit"
+is "and the lists tool wants more than static run for it" "$lists_rc" 1
+has "naming it" "$lists_out" 'fixture/button/caf'
+
+echo "--changed: a change no check reaches runs static alone"
+mkdir -p "$repo/cmd/slk" && echo 'package main' >"$repo/cmd/slk/new_fork.go"
+changed_run
+is "the run passes, with static alone" "$rc|$out" '0|static'
+
+echo "--changed: a change that a check outside the list reaches"
+echo '// changed' >>"$repo/tools/pagetest/pointer/measures.mjs"
+changed_run
+has "the line names it, not run" "$said" 'not in the list reach them too, not run: pointer-cost'
+
+echo "--changed: a change to the list runs the whole list"
+echo 'allkeys' >>"$repo/tools/page-test-per-commit.txt"
+changed_run
+has "a line says why" "$said" 'the whole per-commit list, as tools/page-test-per-commit.txt changed'
+
+echo "--changed: a check removed and left in the list"
+git -C "$repo" rm -q tools/pagetest/frame.mjs
+changed_run
+is "fails as misused" "$rc" 2
+has "and names it" "$all" 'names what is no check (tools/pagetest/NAME.mjs): frame'
+
+echo "--changed: the lists tool cannot answer"
+printf "import fs from 'node:fs';\nfs.readdirSync(process.argv[9]);\n" >"$repo/tools/pagetest/zz-lists.mjs"
+changed_run
+is "fails as misused" "$rc" 2
+has "and says why" "$all" 'tools/page-test-lists.mjs could not say which checks reach the files changed'
+
+echo "--changed with a BASE git does not know, and with none"
+changed_run no-such-commit
+is "fails as misused" "$rc" 2
+has "and says why" "$all" '--changed no-such-commit: git finds no commit'
+out=$(node "$repo/tools/page-test-run.mjs" --changed 2>&1)
+is "with none it fails as misused" "$?" 2
 
 echo
 if [ "$failed" -gt 0 ]; then

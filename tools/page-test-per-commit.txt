@@ -6,7 +6,8 @@
 #               touched: tools/page-test.sh --area NAME
 #               (tools/page-test-areas.txt)
 #   per-commit  before a landing: tools/page-test.sh --per-commit
-#               (this list)
+#               (this list); a landing's gate runs those of it that
+#               reach a file the landing changes (--changed)
 #   full        rarely, before a merge: tools/page-test.sh --all
 #
 # The runner (tools/page-test-run.mjs) runs a list on lanes, longest

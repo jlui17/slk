@@ -12126,9 +12126,10 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
   in the known list. Every check reaches a page asset: it says so, and
   counts the checks not run as owed to the full pass after the commit.
   The checks are the directory's, in git or not. `node
-  tools/page-test-lists.mjs --reaches PATH` names the checks that reach
-  one file; static.mjs asks it about one file for each way above that a
-  plain import does not show.
+  tools/page-test-lists.mjs --reaches PATH...` names the checks that
+  reach one of the files; static.mjs asks it about one file for each way
+  above that a plain import does not show, and `page-test.sh --changed`
+  about every file a landing changes.
 - **Openers**: a check opens a layer the way a reader can, by a press
   on its opener or his key; a script's click inside his key
   (`clickJS`, `page.asReader`) only where a cell names it as its made
@@ -12240,6 +12241,58 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   stream).
   Every check is in at least one area (static.mjs). `--per-commit`
   before a landing; `--all` rarely.
+- **A landing runs the per-commit checks its change reaches.** The
+  default gate runs `--changed refs/heads/main`: static, which reads the
+  whole tree, and of the per-commit list each check that reaches a file
+  the landing changed, as the lists tool says (a page asset reaches
+  every check, and lib.mjs lists internal/gui, so a Go file there does
+  too). A renamed file counts by its old name and its new one. A change
+  to the runner, page-test.sh, the list, the lists tool or a fixture
+  runs the whole list: the lists tool sees a fixture read only in the
+  forms it knows (`fixture()`, a path join, or a wrapper of them called
+  with the fixture's folders as its first strings), and every change to
+  a fixture so far also changed the page. To the lists tool every
+  fixture reaches every check: lib.mjs's `fixture()` joins its
+  arguments below `fixture/`, which the tool takes as naming each file
+  there, and every check imports lib.mjs. So the reads guard (next)
+  checks nothing about fixture reads, and `page-test-lists.mjs RUN
+  KNOWN` on a fixture change wants every check run or known to fail.
+  Kept so: it costs only a fixture change, and errs toward running
+  more. A name in the list that is no
+  check fails, and a line says how many it chose. Of the last 60
+  landings on main, 22 would have run the whole list and 38 static and
+  at most a few checks (1.7 on average), where each ran the whole list,
+  about 30 minutes on a busy machine.
+- **Every run checks the choice against what the checks read.** The
+  runner starts each check with `tools/page-test-reads.mjs`, which
+  records each file of the repository it reads, and asks the lists tool
+  (`--unseen`) whether it sees the check reach every one: a read it does
+  not see fails the run, naming the check and the file, until the lists
+  tool is taught that form. static's reads are not checked: it reads the
+  whole tree, and every landing runs it. A check that passes and leaves
+  no record of its reads fails the run too. The preload records
+  `readFile`, `readFileSync`, `createReadStream` and `open` (sync,
+  callback and promise), by a path as a string, a URL or a Buffer; a
+  child process or a worker reads where it does not, so static.mjs lets
+  no file of tools/pagetest start one but lib.mjs (Chrome), static.mjs,
+  slots-test.mjs and chrome-leaves-no-folder.mjs. What can still pass a
+  gate: a check that reads a changed file in a form the lists tool does
+  not see, when no run since the read was written has run that check; a
+  check that reads by a call the preload does not record (an fs call
+  other than those, a native module) or through one of those four
+  files' child processes; and a check that
+  fails on main itself, which no longer fails a landing that does not
+  reach it. `tools/page-test-full-pass.sh` runs the whole list, its
+  checks that run alone too, once on main's newest commit, in a
+  worktree of its own and one at a time, and adds a line to
+  `slk-full-pass/passes.tsv` in the git folder; a commit it passed or
+  failed on is not run again, one it could not run is. land.sh says in
+  one line when the newest full pass recorded failed, and lands anyway:
+  stopping every landing for it was the old cost. Rejected: naming each
+  landing's checks by hand in its gate, which the gates did beside the
+  whole list and which nothing checks against what the change reaches;
+  and one more per-commit check picked at random in each gate, which
+  would fail landings for what they did not change.
 - **One guard per class of fault, not one walk per combination.** A
   check keeps a cell where breaking its rule in page.js on purpose
   fails that cell, not every layer crossed with every target. The press
