@@ -76,8 +76,9 @@
 // --keep-going runs them all, longest first, as any other run does.
 //
 // However this runner ends, it exits 0 only when every check it was to
-// run has passed. Ctrl+C stops the checks this runner
-// started, by their pids, and the Chromes they started.
+// run has passed. Ctrl+C stops the checks this runner started, by their
+// pids, and the Chromes they started; a check whose runner is killed
+// outright sees it gone and ends itself (lib.mjs).
 import { spawn, execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -271,7 +272,7 @@ function run(name, part, { wait = false, again = false } = {}) {
     // and its line says how many held a slot as it took its own.
     // tools/page-test-reads.mjs records the files of the repository it reads.
     const clock = again ? 'real' : process.env.PAGE_TEST_CLOCK;
-    const child = spawn(process.execPath, ['--import', path.join(tools, 'page-test-reads.mjs'), `${name}.mjs`], { cwd: dir, env: { ...process.env, ...(clock && { PAGE_TEST_CLOCK: clock }), PAGE_TEST_SHOTS: folder, PAGE_TEST_READS: `${folder}.reads.json`, PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : '' }, stdio: ['ignore', log, log] });
+    const child = spawn(process.execPath, ['--import', path.join(tools, 'page-test-reads.mjs'), `${name}.mjs`], { cwd: dir, env: { ...process.env, PAGE_TEST_RUNNER: String(process.pid), ...(clock && { PAGE_TEST_CLOCK: clock }), PAGE_TEST_SHOTS: folder, PAGE_TEST_READS: `${folder}.reads.json`, PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : '' }, stdio: ['ignore', log, log] });
     running.set(child.pid, child);
     // The most slots others held at once while it held its own, read
     // every second.

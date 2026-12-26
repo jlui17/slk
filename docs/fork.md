@@ -13690,6 +13690,13 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   page-check Chromes on the machine, the load, and whether the run that
   passed was quiet throughout (`passedQuiet`): the data to set the
   cap and `QUIET_OTHERS` from.
+- **A check's Chrome ends when the check does**, however it ends. A
+  check ends its own as it exits, each one it opened. One killed
+  outright runs nothing more, so Chrome also holds a pipe to it
+  (`--remote-debugging-pipe`, not used to talk) and quits when the pipe
+  shuts. A check whose runner was killed says so and ends within a
+  second (`PAGE_TEST_RUNNER`), also when the runner went before the
+  check began. Before, such Chromes ran on for hours.
 - **Measured and left out**: Chrome's flags against background
   throttling (`--disable-renderer-backgrounding` and the timer ones):
   the same cost rows failed with the same 15 to 26 ms medians, so it is

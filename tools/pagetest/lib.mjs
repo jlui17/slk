@@ -623,6 +623,19 @@ function chromePath() {
 
 let stopChrome = () => {};
 process.on('exit', () => stopChrome());
+// A check whose runner went (tools/page-test-run.mjs, killed outright)
+// ends too: nobody reads its result, and it holds a slot. The runner can
+// be gone before this line (the parent is then 1). A check that another
+// check starts has the name of the runner too and is not its child: it
+// runs on for as long as its own parent does.
+const runner = Number(process.env.PAGE_TEST_RUNNER);
+if (runner && [runner, 1].includes(process.ppid)) {
+  setInterval(() => {
+    if (process.ppid === runner) return;
+    console.log(`ERROR its runner (pid ${runner}) is gone: the check ends`);
+    process.exit(1);
+  }, 1000).unref();
+}
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => process.exit(1));
 process.on('uncaughtException', (e) => {
   console.log('ERROR', e?.stack || e);
@@ -683,15 +696,20 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   if (quiet) console.log(`INFO slot: keeps the others out ${slot.quietUntil === Infinity ? 'while it runs' : `for ${QUIET_HOLD_MS / 1000} s`}`);
   deadlineIn(deadlineMs);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'page-test-chrome-'));
+  // The pipe is there to end Chrome when this process goes without its
+  // exit (killed outright): Chrome quits once the pipe's other end is shut.
   const chrome = spawn(bin, [
-    '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--remote-debugging-port=0',
+    '--remote-debugging-pipe', '--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--remote-debugging-port=0',
     // The first rule that matches a host is the one Chrome follows, so
     // APP_PORT is shut before any host is let through. An EXCLUDE would
     // let its host through at every port, that one too.
     `--host-resolver-rules=${[`MAP *:${APP_PORT} ~NOTFOUND`, 'MAP 127.0.0.1 127.0.0.1', ...loopbackNames.map((name) => `MAP ${name} 127.0.0.1`), 'MAP * ~NOTFOUND'].join(' , ')}`,
     `--user-data-dir=${profile}`, `--window-size=${width},${height}`, ...clock.chromeFlags, ...flags, 'about:blank',
-  ], { stdio: 'ignore', detached: true });
+  ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'], detached: true });
+  for (const end of chrome.stdio.slice(3)) end.on('error', () => {}).unref();
+  const stopOthers = stopChrome; // a check can open more than one
   stopChrome = () => {
+    stopOthers();
     // Chrome keeps its socket in a folder it makes in the Mac's own temp
     // folder (whatever TMPDIR says) and names in the profile; it removes
     // it as it quits, and SIGKILL leaves it, so it goes here: this
@@ -700,9 +718,12 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     try {
       socket = fs.readlinkSync(path.join(profile, 'SingletonSocket'));
     } catch {}
-    try {
-      process.kill(-chrome.pid, 'SIGKILL');
-    } catch {}
+    // One that has ended by itself is let be: its pid can be another's.
+    if (chrome.exitCode === null && chrome.signalCode === null) {
+      try {
+        process.kill(-chrome.pid, 'SIGKILL');
+      } catch {}
+    }
     fs.rmSync(profile, { recursive: true, force: true });
     if (path.basename(path.dirname(socket)).startsWith('com.google.Chrome.')) fs.rmSync(path.dirname(socket), { recursive: true, force: true });
   };

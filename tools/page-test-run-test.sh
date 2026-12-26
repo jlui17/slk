@@ -45,6 +45,7 @@ import path from 'node:path';
 const name = path.basename(process.argv[1], '.mjs');
 const told = process.env.PAGE_TEST_QUIET;
 fs.appendFileSync(process.env.RUNS, `${name} ${told === '1' ? 'on a quiet slot' : told === 'wait' ? 'on a quiet slot, however long the wait' : 'on the lanes'}\n`);
+fs.writeFileSync(`${process.env.RUNS}.runner`, process.env.PAGE_TEST_RUNNER === String(process.ppid) ? 'its runner' : `not its runner: ${process.env.PAGE_TEST_RUNNER}`);
 fs.appendFileSync(`${process.env.RUNS}.clocks`, `${name} ${process.env.PAGE_TEST_CLOCK || 'as listed'}\n`);
 const run = fs.readFileSync(process.env.RUNS, 'utf8').split('\n').filter((l) => l.startsWith(`${name} `)).length;
 fs.appendFileSync(`${process.env.RUNS}.starts`, `${name} ${Date.now()}\n`);
@@ -140,6 +141,7 @@ has "its row is named" "$out" '  flaky: FAIL  flaky: the row that failed on the 
 has "one line says how to run it again alone" "$out" 'to run them again alone, each on a quiet slot: tools/page-test.sh --failed-again flaky'
 is "the last line counts it as failed" "$(printf '%s\n' "$out" | tail -1 | sed -n 's/.*; \([0-9]* failed, [0-9]* timing rows passed alone\)\..*/\1/p')" '1 failed, 0 timing rows passed alone'
 is "and no timing row is written" "$written" ''
+is "each check is told which process runs it, to end when that is gone (lib.mjs)" "$(cat "$RUNS.runner")" 'its runner'
 
 echo "a check that fails on the lanes and passes alone, on the same files, in a run that asks with --failed-again"
 lanes_run --failed-again flaky fine
