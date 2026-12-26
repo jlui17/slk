@@ -15870,7 +15870,11 @@ dials the host as it starts. A host that does not answer in 5 s is not
 "no host": `status` says "The claude host … did not answer.", and
 `changes` says that nothing can be said about its sessions now; "No
 claude host runs" is said only when the host's folder has no secret or
-nothing listens at its socket. An answer that is not a host's status
+nothing listens at its socket. A host's socket file is there an instant
+before the host listens, and refuses until then: while the file is there
+and refuses, the host is asked again for up to 2 s. So for a killed host,
+whose file stays, the sentence comes after those 2 s, and with no file at
+once. An answer that is not a host's status
 (no pid, slks counted in words) reads as no answer. A file that holds no status (the read
 before the restart failed, or got no answer) reads "The sessions could
 not be read before the restart, so nothing can be said about each

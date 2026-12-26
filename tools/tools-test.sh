@@ -34,7 +34,7 @@ backend|tools/backend-test.sh|tools/backend.sh tools/backend-test.sh
 backend-role|tools/backend-role-test.sh|tools/backend.sh tools/backend-role-test.sh
 backend-ensure|tools/backend-ensure-test.sh|tools/backend.sh tools/backend-ensure-test.sh
 gui-status|tools/gui-status-test.sh|tools/gui-status.sh tools/backend.sh tools/gui-status-test.sh internal/cache/acrossbinaries_fork_test.go
-gui-refresh|tools/gui-refresh-test.sh|tools/gui-refresh.sh tools/backend.sh tools/gui-refresh-test.sh
+gui-refresh|tools/gui-refresh-test.sh|tools/gui-refresh.sh tools/backend.sh tools/gui-refresh-test.sh tools/claude-host/host.py
 host-bridge|python3 tools/host-bridge-test.py|tools/host-bridge.py tools/host-bridge-test.py tools/claude-host/host.py
 unittest-processes|python3 tools/unittest-processes-test.py|tools/unittest-processes.py tools/unittest-processes-test.py
 fork-boundary|python3 tools/fork-boundary-test.py|tools/fork-boundary.py tools/fork-boundary-test.py

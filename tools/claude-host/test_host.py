@@ -2431,19 +2431,24 @@ class HostTest(unittest.TestCase):
             "  T1/C1/1.000100  lost and resumed (pid 4, now no process yet)"])
         self.assertNotIn("None", json.dumps(got))
 
-    def answers_at_a_socket(self, reply):
+    def answers_at_a_socket(self, reply, listens_after=0):
         """A folder where something at the host's socket answers a status
-        with reply."""
+        with reply; its file is there listens_after seconds before it
+        listens."""
         folder = os.path.join(self.dir, "odd-host")
         os.mkdir(folder)
         with open(os.path.join(folder, "secret"), "w") as f:
             f.write("s")
         srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         srv.bind(os.path.join(folder, "host.sock"))
-        srv.listen(8)
+        if not listens_after:
+            srv.listen(8)
         self.addCleanup(srv.close)
 
         def serve():
+            if listens_after:
+                time.sleep(listens_after)
+                srv.listen(8)
             while True:
                 try:
                     conn, _ = srv.accept()
@@ -2457,6 +2462,31 @@ class HostTest(unittest.TestCase):
 
         threading.Thread(target=serve, daemon=True).start()
         return folder
+
+    def test_a_host_that_starts_and_does_not_listen_yet_is_asked_again(self):
+        # A host's socket file is there before it listens, and refuses.
+        folder = self.answers_at_a_socket({"ok": True, "pid": 7, "clients": 1, "sessions": []}, listens_after=0.5)
+        st, answered = claude_host.read_status(folder)
+        self.assertEqual((answered, st and st["pid"]), (True, 7))
+
+    def test_the_socket_of_a_killed_host_is_no_host(self):
+        # Its file stays and refuses for good, which is said after the wait.
+        self.host.kill()
+        self.host.wait()
+        self.assertTrue(os.path.exists(self.sock))
+        t = time.monotonic()
+        r = subprocess.run([sys.executable, "-I", HOST, "status", "--dir", self.hostdir], capture_output=True, text=True, timeout=5)
+        self.assertEqual(r.stdout, "No claude host runs for %s.\n" % self.hostdir)
+        self.assertGreater(time.monotonic() - t, claude_host.LISTEN_WAIT)
+
+    def test_a_folder_with_no_socket_file_is_no_host_at_once(self):
+        folder = os.path.join(self.dir, "no-host")
+        os.mkdir(folder)
+        with open(os.path.join(folder, "secret"), "w") as f:
+            f.write("s")
+        t = time.monotonic()
+        self.assertEqual(claude_host.read_status(folder), (None, True))
+        self.assertLess(time.monotonic() - t, 1)
 
     def test_a_reply_that_is_no_status_gets_a_sentence(self):
         # Something at the socket whose answer lacks the host's pid, or

@@ -1821,6 +1821,11 @@ def recorded_starts(folder):
         return {}
 
 
+# How long a socket that refuses is asked again: a host that starts has
+# its file there an instant before it listens, and a killed one's stays.
+LISTEN_WAIT = 2.0
+
+
 def read_status(folder):
     """(status, answered) of the host of folder: (None, True) when no host
     runs there (it has no secret, or nothing listens at its socket), and
@@ -1830,12 +1835,17 @@ def read_status(folder):
     start time as the host recorded it when it started the process ('' with
     no record): the time changes holds the process to. ps now would not
     do: under a pid that another process took, it names that process."""
-    try:
-        st = ask(folder, "status")
-    except (FileNotFoundError, ConnectionRefusedError):
-        return None, True
-    except (OSError, ValueError):
-        return None, False
+    end = time.monotonic() + LISTEN_WAIT
+    while True:
+        try:
+            st = ask(folder, "status")
+            break
+        except (FileNotFoundError, ConnectionRefusedError):
+            if time.monotonic() > end or not os.path.exists(os.path.join(folder, "host.sock")):
+                return None, True
+            time.sleep(0.05)
+        except (OSError, ValueError):
+            return None, False
     if not is_status(st):
         return None, False
     starts = recorded_starts(folder)
