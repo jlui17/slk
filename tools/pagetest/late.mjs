@@ -16,7 +16,7 @@ import fs from 'node:fs';
 import { stub, browser, check, done, sleep, esc, fixture, movers, deadlineIn, assetNames, assetText } from './lib.mjs';
 
 // With the pinned threads' arrivals and the thread view's sidebar walked
-// too, the walk takes about 10 minutes.
+// too, the walk takes about 10 minutes on the real clock.
 deadlineIn(900_000);
 
 const fx = (name) => fs.readFileSync(fixture('merged', 'nothread', name), 'utf8');
@@ -585,6 +585,7 @@ const things = {
       state.pinned = 'notice-row.html';
       s.push('pinned');
       await until(() => js("!!document.querySelector('#pn-toast:not([hidden]) .pn-undo')"));
+      await sleep(200); // he reads it first
       await enterPinned();
       await page.click('#pn-toast .pn-undo');
     },
@@ -1017,4 +1018,4 @@ await closeAll();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
-// page-test: areas=thread,server
+// page-test: gate areas=thread,server

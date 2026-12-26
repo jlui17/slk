@@ -9,7 +9,9 @@ export const always = new Set(['clock-skips']);
 // of it passes on both clocks, and every row a fault in a timer fails on
 // the real clock it fails on this one: docs/fork.md, "A check skips the
 // time it sleeps", says which faults.
-export const jumping = new Set([]);
+export const jumping = new Set([
+  'late',
+]);
 
 // The checks that stay on the real clock, each with why. Most measure
 // Chrome's own time: on a clock of the check's making they would measure
