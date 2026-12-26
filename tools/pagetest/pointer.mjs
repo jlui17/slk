@@ -862,3 +862,4 @@ await unprobe();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: fast areas=hold-press

@@ -78,3 +78,4 @@ for (const [name, go] of Object.entries(states)) {
 }
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=keyline

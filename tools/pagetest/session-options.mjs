@@ -2545,3 +2545,4 @@ check(`in those ${cutSeen.length} pictures and the ${overCard} menus over a card
   heads.length === cutSeen.length + overCard && headsOf(false).length === 1 && headsOf(true).length === 1, heads.filter((x) => x.at !== usual(x.short)).map((x) => `${x.what}: ${x.at}`));
 
 done();
+// page-test: areas=session

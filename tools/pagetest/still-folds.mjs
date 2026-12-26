@@ -165,3 +165,4 @@ const key = await run('key', WORK, async () => {
 check('a turn his o opened: his click at once in it acts', key.waits === 0 && acts(key), key);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: gate areas=hold-press

@@ -947,3 +947,4 @@ check('no request for any leak url reached slk or left the page', allLeaks.lengt
 const errs = page.scriptErrors();
 check('no script errors', errs.length === 0, errs);
 done();
+// page-test: areas=look

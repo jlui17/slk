@@ -188,3 +188,4 @@ await js('slk.cover(null)');
 await h.size(1440);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=composer

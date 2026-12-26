@@ -770,3 +770,4 @@ delete s.settings[KEY];
 
 check('the page raised no script error', !page.scriptErrors().length, page.scriptErrors().slice(0, 5));
 done();
+// page-test: gate areas=composer

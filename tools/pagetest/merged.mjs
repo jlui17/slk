@@ -266,3 +266,4 @@ check('with no thread, in a window with room for every hint: h and l both go to 
 
 check('no script errors', consoleLines.filter((l) => !l.includes('Failed to load resource')).length === 0, consoleLines);
 done();
+// page-test: gate areas=thread

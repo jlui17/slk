@@ -204,3 +204,4 @@ const all = [...rows, ...marks];
 check(`no cell errors (${all.filter((r) => r.error).length} of ${all.length})`, !all.some((r) => r.error), all.filter((r) => r.error).map((r) => [r.place || r.part, r.open || '', r.commit, r.error]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

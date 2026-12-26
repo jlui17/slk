@@ -67,3 +67,4 @@ check('its bullets are the message\'s quiet colour', !!hm && hm.marker === msg?.
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=composer

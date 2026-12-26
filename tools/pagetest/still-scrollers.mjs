@@ -354,3 +354,4 @@ for (const cell of CELLS) {
   else check(`${cell}: in ${row ? `${row.css}'s ${row.rule}` : 'a scroller in a box sticky in the channel\'s stream, its own scroll'}, his wheel alone brings a control never in view under his resting pointer: clickWaits 0, and a click at once acts`, rs.every((r) => !r.error && r.out === 'acted' && r.clickWaits === 0), rs);
 }
 done();
+// page-test: areas=thread

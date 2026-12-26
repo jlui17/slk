@@ -410,3 +410,4 @@ check('a page that was about to leave and stayed writes what is typed next', slo
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 done();
+// page-test: fast gate areas=composer,server

@@ -321,3 +321,4 @@ check('slk drew his message and never said how the request ended: when the wait 
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=session

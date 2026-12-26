@@ -274,3 +274,4 @@ console.log('INFO groups', JSON.stringify(groups));
 check(`(listed for reading) the cells by group: ${Object.entries(groups).map(([g, n]) => `${g} ${n}`).join(', ')}`, true);
 check(`a press outside a layer after the page painted slk's answer, released after 0 to 700 ms or with his y or j during it, after the still time or at once: does what its outsidePress row says every time (a key during it dropped with "Finish the click first."); where the layer's opening scrolled the target's stream, a press at once is refused with the toast, sends nothing and leaves the layer open, and the same press after the wait does the row's outcome (${cells} of ${want} cells)`, !bad.length && cells === want, bad.slice(0, 16));
 done();
+// page-test: areas=hold-press

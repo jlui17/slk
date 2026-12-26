@@ -380,3 +380,4 @@ await size(760, 900);
 const errors = consoleLines.filter((l) => !/favicon/.test(l) && !/emoji\?q=/.test(l) && !/ERR_INCOMPLETE_CHUNKED_ENCODING/.test(l));
 check('no script errors', errors.length === 0, consoleLines);
 done();
+// page-test: areas=composer

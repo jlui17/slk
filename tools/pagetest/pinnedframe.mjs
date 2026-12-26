@@ -91,3 +91,4 @@ check(`${look}: back in the Slack view with the slot empty again, the frame is a
 
 check('no script errors', !scriptErrors().length, scriptErrors());
 done();
+// page-test: areas=sidebar,look

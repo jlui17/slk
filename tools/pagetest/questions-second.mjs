@@ -93,3 +93,4 @@ check('Esc closes it, and no question was answered: slk was asked for nothing', 
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 await done();
+// page-test: gate areas=hold-press

@@ -564,3 +564,4 @@ check('no cell started elsewhere than its layer kind and setup declared (wrong s
 check('every layer named (PC_LAYERS, or each kind\'s by default) is a layer the walks open', !unknownLayers.length, unknownLayers);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

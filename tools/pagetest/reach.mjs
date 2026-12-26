@@ -50,3 +50,4 @@ for (const host of ['t3slack.localhost', 'localhost', '127.0.0.1']) {
 }
 own.close();
 done();
+// page-test: gate areas=server

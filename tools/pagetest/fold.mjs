@@ -107,3 +107,4 @@ await page.shot('fold-1440.png');
 check('nothing was sent to slk', !s.posts.length, s.posts);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=thread

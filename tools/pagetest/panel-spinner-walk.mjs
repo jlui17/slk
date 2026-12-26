@@ -58,3 +58,4 @@ check('the panel shows with its spinner turning, over 12,000 elements in the lon
 check(`the walk before a frame with the long transcript takes less than ${BOUND} ms more than with the short one`, long.ms !== null && short.ms !== null && long.ms - short.ms < BOUND, { short, long });
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=session

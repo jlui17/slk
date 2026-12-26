@@ -211,3 +211,4 @@ console.log('INFO session fixtures drawn, those with a transcript, and controls 
 check('in every session fixture, folds open, each control a block of the transcript draws lies between the top and the bottom of the block\'s box and not beside it, so a block out of view has none in view', drawn > 100 && !outside.length, { drawn, shown, outside: outside.slice(0, 8) });
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

@@ -182,3 +182,4 @@ check('slk look at 1440: t fills the page with the thread, no sidebar', slkLook.
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=sidebar,look

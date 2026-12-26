@@ -1270,3 +1270,4 @@ const reached = await js('window.__reached');
 check('with the keys in the panel, u goes on to the notice (Undo), and a key the panel does not know stops there', JSON.stringify(reached) === JSON.stringify([['u', false]]), reached);
 
 done();
+// page-test: fast gate areas=session

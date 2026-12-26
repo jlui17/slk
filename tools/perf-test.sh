@@ -142,7 +142,7 @@ out=$("$r/tools/perf.sh" --compare "$tmp/zero.json" "$tmp/old.json" 2>&1)
 has "a base median of 0: it says why it tells nothing" "$out" "the base's median is 0, so there is no share of it to judge by"
 
 echo "--heavy"
-out=$("$r/tools/perf.sh" page-list per-commit 2>&1)
+out=$("$r/tools/perf.sh" page-list gate 2>&1)
 is "a heavy measure without --heavy: exit 2, and it says to ask for it" "$?|$(printf '%s\n' "$out" | tail -n 1)" '2|perf: page-list is heavy (a list takes from minutes to an hour a run): ask for it with --heavy'
 
 echo "a base without the tool, and a signal"

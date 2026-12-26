@@ -169,3 +169,4 @@ for (const [k, t] of Object.entries(tally)) {
   check(`${k}: what came under his resting pointer as the page ${k.split(' ')[0] === 'image' ? 'loaded an image slk drew' : k.startsWith('font') ? 'loaded a font' : 'ended a transition'}${k.includes('no nudge') ? '' : ', inside the act of his 1 px nudge'}: a click at once does nothing and says why`, t.reps > 0 && t.refusedWithToast === t.reps && !t.notUnder, t);
 }
 done();
+// page-test: areas=hold-press

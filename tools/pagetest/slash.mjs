@@ -212,3 +212,4 @@ const sentSince = (n) => s.posts.slice(n).filter((p) => !['draft', 'look', 'comp
 await reset();
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: gate areas=composer

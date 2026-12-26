@@ -448,3 +448,4 @@ check('... and once slk opened it, Jump closes and the sign goes', !(await J()).
 const errs = tab.scriptErrors();
 check('the page threw nothing', errs.length === 0, errs);
 done();
+// page-test: areas=thread

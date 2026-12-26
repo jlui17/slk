@@ -45,10 +45,10 @@ gui-refresh|tools/gui-refresh-test.sh|tools/gui-refresh.sh tools/backend.sh tool
 prove|tools/prove-test.sh|tools/prove.py tools/prove-test.sh
 perf|tools/perf-test.sh|tools/perf.sh tools/perf.mjs tools/perf-test.sh tools/machine-has-room.sh
 claude-host|python3 -I tools/unittest-processes.py 4 discover -s tools/claude-host -p test_*.py|tools/claude-host/ tools/host-bridge.py tools/unittest-processes.py
-land|tools/land-test.sh|tools/land.sh tools/land-test.sh
+land|tools/land-test.sh|tools/land.sh tools/gate.sh tools/land-test.sh
 land-faults|tools/land-fault-test.sh|tools/land.sh tools/land-fault-test.sh
 tools-test|tools/tools-test-test.sh|tools/tools-test.sh tools/tools-test-test.sh tools/unittest-processes.py
-page-test-run|tools/page-test-run-test.sh|tools/page-test-run.mjs tools/pagetest/slots.mjs tools/pagetest/clock/checks.mjs tools/pagetest/passes/ tools/page-test-lists.mjs tools/page-test-reads.mjs tools/page-test-per-commit.txt tools/page-test-run-test.sh
+page-test-run|tools/page-test-run-test.sh|tools/page-test-run.mjs tools/pagetest/slots.mjs tools/pagetest/clock/checks.mjs tools/pagetest/passes/ tools/page-test-lists.mjs tools/page-test-reads.mjs tools/page-test-tiers.mjs tools/page-test-areas.txt tools/page-test-run-test.sh
 EOF
 }
 

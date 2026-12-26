@@ -647,3 +647,4 @@ if (run('memory')) {
 
 check('no script errors', tab.scriptErrors().length === 0, consoleLines);
 done();
+// page-test: areas=thread,look,keyline

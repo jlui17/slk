@@ -82,3 +82,4 @@ check('the stream holds over 1,000 messages', messages > 1000, messages);
 for (const r of rows) check(`${r.name} restyles fewer than ${r.bound} elements of the page (median of 3)`, r.median !== null && r.median < r.bound, r);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=thread

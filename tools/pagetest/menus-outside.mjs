@@ -274,3 +274,4 @@ const errors = rows.filter((r) => r.error);
 check(`no cell errors (${rows.length} cells)`, !errors.length, errors.map((r) => `${r.menu} (by ${r.way}) | ${r.place} | ${r.error}`));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=sidebar,hold-press

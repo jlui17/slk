@@ -52,3 +52,4 @@ check('numbers typed into a message with no blocks stay as typed', same(got, [])
 await page.shot('numbered-lists.png');
 check('no script errors', page.scriptErrors().length === 0, page.scriptErrors());
 done();
+// page-test: areas=thread

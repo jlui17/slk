@@ -461,3 +461,4 @@ for (const [name, sel, open, cursor] of RAISED) {
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=sidebar,thread

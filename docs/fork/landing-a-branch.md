@@ -33,7 +33,7 @@ or suite that passed only on its second run is named in the landing's
 last lines and is one line of `slk-land/second-runs.tsv` in the git dir
 (the date, the branches landed, the check, the rows that failed first),
 written whether the gate then passed or not: the list of timing rows to
-fix. The lanes (`--per-commit`) have their own second run, in every run,
+fix. The lanes (`--gate`) have their own second run, in every run,
 and their own list (Timing rows, below).
 
 Why: landings were made by hand in the checkout on main, in three shapes,

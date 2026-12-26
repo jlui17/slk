@@ -1132,3 +1132,4 @@ await page.key('Escape');
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=session

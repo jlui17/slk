@@ -545,3 +545,4 @@ for (const w of [1440, 1100, 760]) {
 }
 
 done();
+// page-test: areas=session

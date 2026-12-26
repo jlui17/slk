@@ -416,3 +416,4 @@ if (t3) {
 check('nothing was asked of slk but what the More menu offers', s.posts.every((p) => p.type === 'message-more'), s.posts);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=sidebar,keyline

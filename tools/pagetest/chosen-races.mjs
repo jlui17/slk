@@ -268,3 +268,4 @@ await reset();
 const errors = page.scriptErrors().filter((l) => !l.includes('slk.post refused "upload"'));
 check('no script errors but the refused script paste and drop', !errors.length && page.scriptErrors().length - errors.length === 2, page.scriptErrors());
 done();
+// page-test: fast gate areas=composer,hold-press

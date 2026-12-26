@@ -565,3 +565,4 @@ sent = posts(from);
 check('ended by him: Enter sends his message with the row it showed, which continues the session', sent.length === 1 && sent[0].type === 'send-to-session' && sent[0].text === 'pick it up again' && sent[0].shown === 'opus/high/auto/folder/on', sent);
 
 done();
+// page-test: gate areas=session

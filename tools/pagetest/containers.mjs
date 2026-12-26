@@ -364,3 +364,4 @@ check('a click on its header changes nothing', hc && hc.shown, hc);
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=thread

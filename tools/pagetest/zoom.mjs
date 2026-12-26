@@ -154,3 +154,4 @@ check('t and t again ends in the Slack view', z.view === 'slack' && !z.zoom && z
 
 check('no script errors', page.scriptErrors().length === 0, page.scriptErrors());
 done();
+// page-test: areas=thread,look

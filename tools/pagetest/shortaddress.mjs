@@ -214,3 +214,4 @@ hostile.close();
 back.close();
 for (const x of piped) x.destroy();
 done();
+// page-test: areas=server

@@ -12,7 +12,7 @@
 # however long, with 2 beside it, crowded passes and noisy fails again;
 # loud fails with 2 beside it. Each stand-in writes its name and what
 # slot it was told to take (PAGE_TEST_QUIET, as the runner tells an
-# alone run) to RUNS. The lists beside the copy (fast, per-commit, the area side)
+# alone run) to RUNS. The checks fine and apart say fast, gate and the area side; those lists
 # each hold fine and apart; the area still holds apart alone. HOME is
 # the temp folder, so the rows go to a
 # timing-rows.jsonl of its own. Needs node: no Chrome, and the stand-ins
@@ -35,7 +35,7 @@ rows=$tmp/.cache/slk-sandbox/page-test-slots/timing-rows.jsonl
 mkdir -p "$tmp/tmp" "$tmp/tools/pagetest" "$(dirname "$rows")"
 # RUNS is outside the copy's tree, whose files a check reads are checked.
 export HOME=$tmp TMPDIR=$tmp/tmp RUNS=$tmp.runs
-cp "$here/page-test-run.mjs" "$here/page-test-reads.mjs" "$here/page-test-lists.mjs" "$tmp/tools/"
+cp "$here/page-test-run.mjs" "$here/page-test-reads.mjs" "$here/page-test-lists.mjs" "$here/page-test-tiers.mjs" "$tmp/tools/"
 cp "$here/pagetest/slots.mjs" "$tmp/tools/pagetest/slots.mjs"
 cp -R "$here/pagetest/passes" "$tmp/tools/pagetest/passes"
 mkdir "$tmp/tools/pagetest/clock"
@@ -86,9 +86,9 @@ process.exit(fails ? 1 : 0);
 EOF
 for n in flaky fixed joined stuck sleepy; do cp "$tmp/tools/pagetest/fine.mjs" "$tmp/tools/pagetest/$n.mjs"; done
 for n in apart crowded noisy loud long; do { echo '// page-test: alone' && cat "$tmp/tools/pagetest/fine.mjs"; } >"$tmp/tools/pagetest/$n.mjs"; done
-printf 'fine\napart\n' >"$tmp/tools/page-test-fast.txt"
-printf 'fine\napart\n' >"$tmp/tools/page-test-per-commit.txt"
-printf '[side] the side\nfine\napart\n[still] the still clock\napart\n' >"$tmp/tools/page-test-areas.txt"
+{ echo '// page-test: alone fast gate areas=side,still' && sed 1d "$tmp/tools/pagetest/apart.mjs"; } >"$tmp/apart.mjs" && mv "$tmp/apart.mjs" "$tmp/tools/pagetest/apart.mjs"
+{ echo '// page-test: fast gate areas=side' && cat "$tmp/tools/pagetest/flaky.mjs"; } >"$tmp/tools/pagetest/fine.mjs"
+printf '[side] the side\n[still] the still clock\n' >"$tmp/tools/page-test-areas.txt"
 
 checks=0 failed=0
 ok() {
@@ -196,7 +196,7 @@ has "its result says so" "$out" 'pass (alone)'
 hasnt "and no line says a check was left out" "$out" 'left out, as'
 
 left_out='left out, as each runs alone on a quiet slot (a landing'"'"'s gate runs those in its list): apart. To run them: tools/page-test.sh --lanes 1 apart'
-for tier in --fast --per-commit '--area side'; do
+for tier in --fast --gate '--area side'; do
   echo "a check that says it runs alone, in a list's run ($tier) outside a landing's gate"
   # shellcheck disable=SC2086 # --area and its name are two words
   lanes_run $tier
@@ -541,11 +541,12 @@ rm "$tmp/tools/pagetest/hidden.mjs" "$tmp/tools/pagetest/named.mjs" "$tmp/tools/
 repo=$tmp/repo
 mkdir -p "$repo"
 git -C "$here/.." archive HEAD tools internal/gui | tar -x -C "$repo"
-cp "$here/page-test-run.mjs" "$here/page-test-lists.mjs" "$here/page-test-reads.mjs" "$here/page-test-per-commit.txt" "$repo/tools/"
+cp "$here/page-test-run.mjs" "$here/page-test-lists.mjs" "$here/page-test-reads.mjs" "$here/page-test-tiers.mjs" "$here/page-test-areas.txt" "$repo/tools/"
+cp "$here/pagetest/"*.mjs "$repo/tools/pagetest/"
 git -C "$repo" init -q && git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm base
 committed() { git -C "$repo" add -A && git -C "$repo" -c user.name=t -c user.email=t@t commit -qm "$1"; }
 first=$(git -C "$repo" rev-parse HEAD)
-per_commit=$(node "$repo/tools/page-test-run.mjs" --per-commit --dry-run 2>&1 | grep -v '^page-test: ')
+gate_list=$(node "$repo/tools/page-test-run.mjs" --gate --dry-run 2>&1 | grep -v '^page-test: ')
 # changed_run [BASE]: the copy's --changed BASE (HEAD) --dry-run on the
 # files as they are now, then the copy back as first committed; $all,
 # $rc, $said: its line, $out: the checks.
@@ -562,14 +563,30 @@ changed_run() {
 chosen() { if printf '%s\n' "$out" | grep -qx "$2"; then ok "$1"; else bad "$1" "no line $2 in: $(printf '%s' "$out" | tr '\n' ' ')"; fi; }
 not_chosen() { if printf '%s\n' "$out" | grep -qx "$2"; then bad "$1" "a line $2 in: $(printf '%s' "$out" | tr '\n' ' ')"; else ok "$1"; fi; }
 
-echo "--changed: a change to one check runs static and the per-commit checks that reach it"
-echo '// changed' >>"$repo/tools/pagetest/allkeys.mjs"
+echo "--changed: a change to one check of the gate's list runs static and that check"
+echo '// changed' >>"$repo/tools/pagetest/frame.mjs"
 changed_run
 is "the run passes" "$rc" 0
-chosen "its check runs" allkeys
+chosen "its check runs" frame
 chosen "and static" static
 not_chosen "a check that does not reach it does not" composer
-has "a line says how many of the list it chose" "$said" "per-commit checks, static and those that reach the 1 files changed"
+has "a line says how many of the list it chose" "$said" "gate checks, static and those that reach the 1 files changed"
+
+echo "--changed: a change to a check outside the gate's list"
+echo '// changed' >>"$repo/tools/pagetest/allkeys.mjs"
+echo '{}' >"$TMPDIR/page-test-times.json"
+changed_run
+chosen "it runs" allkeys
+echo '// changed' >>"$repo/tools/pagetest/allkeys.mjs"
+echo '{"allkeys": 59999}' >"$TMPDIR/page-test-times.json"
+changed_run
+chosen "it runs when its last run took under 60 s" allkeys
+echo '// changed' >>"$repo/tools/pagetest/allkeys.mjs"
+echo '{"allkeys": 60000}' >"$TMPDIR/page-test-times.json"
+changed_run
+not_chosen "it does not when that took 60 s" allkeys
+has "a line says so" "$said" 'not run, as each took 60 s or more: allkeys'
+rm "$TMPDIR/page-test-times.json"
 
 echo "--changed: a change committed since an older BASE"
 echo '// changed' >>"$repo/tools/pagetest/allkeys.mjs" && committed 'allkeys'
@@ -584,34 +601,34 @@ changed_run HEAD~1
 is "fails as misused" "$rc" 2
 has "and names a check's import of the old name" "$all" 'imports tools/pagetest/layers/setup.mjs, which is no file'
 
-echo "--changed: a change to a page asset runs the whole per-commit list"
+echo "--changed: a change to a page asset runs the whole gate list"
 echo '/* changed */' >>"$repo/internal/gui/assets/page.css"
 changed_run
-is "the checks are the list's" "$out" "$per_commit"
+is "the checks are the list's" "$out" "$gate_list"
 
 echo "--changed: a change to a fixture runs the whole list"
 echo '<!-- changed -->' >>"$repo/tools/pagetest/fixture/button/links.html"
 changed_run
-is "the checks are the list's" "$out" "$per_commit"
-has "a line says why" "$said" 'the whole per-commit list, as tools/pagetest/fixture/button/links.html changed'
+is "the checks are the list's" "$out" "$gate_list"
+has "a line says why" "$said" 'the whole gate list, as tools/pagetest/fixture/button/links.html changed'
 
 echo "--changed: a fixture renamed in a commit runs the whole list"
 git -C "$repo" mv tools/pagetest/fixture/inbox/list.html tools/pagetest/fixture/inbox/list-moved.html && committed 'moved'
 changed_run HEAD~1
-is "the checks are the list's" "$out" "$per_commit"
+is "the checks are the list's" "$out" "$gate_list"
 
 echo "--changed: a fixture named with a letter git quotes (é) runs the whole list"
 cafe=$repo/tools/pagetest/fixture/button/caf$(printf '\303\251').html
 echo new >"$cafe"
 changed_run
-is "a new one: the checks are the list's" "$out" "$per_commit"
+is "a new one: the checks are the list's" "$out" "$gate_list"
 echo new >"$cafe" && committed 'cafe'
 echo changed >>"$cafe"
 printf 'static 1/0\n' >"$tmp/run-static.txt" && : >"$tmp/known-none.txt"
 lists_out=$(node "$repo/tools/page-test-lists.mjs" "$tmp/run-static.txt" "$tmp/known-none.txt" 2>&1)
 lists_rc=$?
 changed_run
-is "a changed one: the checks are the list's" "$out" "$per_commit"
+is "a changed one: the checks are the list's" "$out" "$gate_list"
 is "and the lists tool wants more than static run for it" "$lists_rc" 1
 has "naming it" "$lists_out" 'fixture/button/caf'
 
@@ -623,18 +640,12 @@ is "the run passes, with static alone" "$rc|$out" '0|static'
 echo "--changed: a change that a check outside the list reaches"
 echo '// changed' >>"$repo/tools/pagetest/pointer/measures.mjs"
 changed_run
-has "the line names it, not run" "$said" 'not in the list reach them too, not run: pointer-cost'
+has "the line names it, not run" "$said" 'not in the list reach them too, not run: pointer pointer-cost'
 
-echo "--changed: a change to the list runs the whole list"
-echo 'allkeys' >>"$repo/tools/page-test-per-commit.txt"
+echo "--changed: a change to how a check says when it runs runs the whole list"
+echo '// changed' >>"$repo/tools/page-test-tiers.mjs"
 changed_run
-has "a line says why" "$said" 'the whole per-commit list, as tools/page-test-per-commit.txt changed'
-
-echo "--changed: a check removed and left in the list"
-git -C "$repo" rm -q tools/pagetest/frame.mjs
-changed_run
-is "fails as misused" "$rc" 2
-has "and names it" "$all" 'names what is no check (tools/pagetest/NAME.mjs): frame'
+has "a line says why" "$said" 'the whole gate list, as tools/page-test-tiers.mjs changed'
 
 echo "--changed: the lists tool cannot answer"
 printf "import fs from 'node:fs';\nfs.readdirSync(process.argv[9]);\n" >"$repo/tools/pagetest/zz-lists.mjs"

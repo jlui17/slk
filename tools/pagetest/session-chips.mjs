@@ -1926,3 +1926,4 @@ await prestartOf('effort-none-named');
 await page.shot('session-chips-default-chip.png');
 
 done();
+// page-test: areas=session

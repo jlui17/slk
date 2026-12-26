@@ -224,3 +224,4 @@ for (const t of ['light', 'dark']) {
 }
 check('no script errors', tab.scriptErrors().length === 0, tab.scriptErrors());
 done();
+// page-test: areas=sidebar,look

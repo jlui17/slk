@@ -657,3 +657,4 @@ const next = (dir) => status(dir).waiting[0]?.pid;
 for (const t of takers) t.kill('SIGKILL'); // one still running, after a row that failed
 fs.rmSync(tmp, { recursive: true, force: true });
 done();
+// page-test: areas=server

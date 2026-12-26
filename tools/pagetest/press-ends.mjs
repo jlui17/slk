@@ -265,3 +265,4 @@ check('his next key, at once, is no "Finish the click first."', !bad.stuck.lengt
 check('no cell errors', !bad.errors.length, bad.errors);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

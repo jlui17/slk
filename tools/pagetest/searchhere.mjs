@@ -219,3 +219,4 @@ await page.key('Escape');
 
 check('no script errors', page.scriptErrors().length === 0, page.scriptErrors());
 done();
+// page-test: areas=thread

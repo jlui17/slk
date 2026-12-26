@@ -208,3 +208,4 @@ check('(listed for reading) the focus after a change to the focused control itse
 check(`no cell errors (${rows.filter((r) => r.error).length} of ${rows.length})`, !rows.some((r) => r.error), rows.filter((r) => r.error).map((r) => [r.control, r.key, r.change, r.error]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: gate areas=hold-press

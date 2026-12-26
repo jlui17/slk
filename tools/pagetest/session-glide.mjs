@@ -1356,3 +1356,4 @@ const errors = page.scriptErrors().filter((l) => !l.includes(OWN));
 check('no script errors (but the throw the check put in a step itself)', !errors.length, errors);
 if (again.length) console.log(`INFO rows run again: ${again.length} times a row could not judge by the frames the page drew or by when its own act came: ${JSON.stringify(again)}`);
 done();
+// page-test: areas=session

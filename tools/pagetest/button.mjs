@@ -278,3 +278,4 @@ await shot('1440-sending-plan-open.png');
 const errors = consoleLines.filter((l) => !/404 \(Not Found\)/.test(l) && !/ERR_NAME_NOT_RESOLVED/.test(l));
 check('no script errors', errors.length === 0, consoleLines);
 done();
+// page-test: areas=composer,keyline

@@ -318,3 +318,4 @@ for (const t of ['light', 'dark']) {
 const errs = scriptErrors().filter((l) => !l.includes('denied'));
 check('no script errors', errs.length === 0, errs);
 done();
+// page-test: areas=look

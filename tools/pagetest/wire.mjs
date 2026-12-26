@@ -206,3 +206,4 @@ const wrongSpaces = spaces.filter(([t, want]) => slashText.test(t) !== want).map
 check('... and a space after the name is one by Go\'s unicode.IsSpace, not by JavaScript\'s \\s', !wrongSpaces.length, wrongSpaces);
 check('a send or a reply whose text is a slash command moves slk, as a mover does; one that is not does not', moves({ type: 'send', text: '/open #random' }) && moves({ type: 'reply', text: '/dm @Nadia' }) && !moves({ type: 'send', text: '/usr/bin is where it lives' }) && !moves({ type: 'react', text: '/open #random' }), null);
 done();
+// page-test: fast gate areas=server

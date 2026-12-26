@@ -613,3 +613,4 @@ await section('the shots', async () => {
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=look

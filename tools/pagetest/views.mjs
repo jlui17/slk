@@ -535,3 +535,4 @@ check("a press on a draft's Delete button with the keyboard in the pinned sideba
 
 check('no script errors', page.scriptErrors().length === 0, page.scriptErrors());
 done();
+// page-test: areas=thread

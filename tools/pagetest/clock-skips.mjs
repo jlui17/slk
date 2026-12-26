@@ -191,3 +191,4 @@ check('a page opened again starts at the date the last one had come to', after >
 line.close();
 server.close();
 done();
+// page-test: gate areas=server

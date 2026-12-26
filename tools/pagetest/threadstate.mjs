@@ -672,3 +672,4 @@ await view('thread');
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=sidebar

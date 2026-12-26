@@ -1363,3 +1363,4 @@ console.log(`INFO rows that asked for one more answer (a menu, a picker, a quest
 check('every row that opened a menu, a picker, a question or the wait for a mark\'s letter ends in "…"', left.every(([k, on]) => !on || k.endsWith('…')), left.filter(([k, on]) => on && !k.endsWith('…')));
 check('every row that ends in "…" opened a menu, a picker, a question or the wait for a mark\'s letter (Remove a link preview… opens on slk\'s answer, which the stub does not give)', left.every(([k, on]) => on || !k.endsWith('…') || WAITS.includes(k)) && left.some(([, on]) => on), left.filter(([k, on]) => !on && k.endsWith('…') && !WAITS.includes(k)));
 await done();
+// page-test: areas=sidebar,session,thread

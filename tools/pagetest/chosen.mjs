@@ -489,3 +489,4 @@ await sel(`m-${P}`);
 const errors = page.scriptErrors().filter((l) => !l.includes('slk.post refused "open-conversation"'));
 check('no script errors but the refused script click', !errors.length && page.scriptErrors().length === 1, page.scriptErrors());
 done();
+// page-test: areas=hold-press

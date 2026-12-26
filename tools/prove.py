@@ -189,16 +189,13 @@ for p in kept:
         notes.append(f"{p}: a file the page checks read, not a check: the checks that reach it are not run for it (node tools/page-test-lists.mjs --reaches {p})")
 
 # The areas --area may name.
-areas = {}  # name -> checks
+areas = []
 if os.path.exists(here(AREAS)):
-    at = None
     for line in open(here(AREAS)).read().split("\n"):
         line = line.strip()
         m = re.match(r"\[([a-z-]+)\]", line)
         if m:
-            at = areas.setdefault(m.group(1), [])
-        elif line and not line.startswith("#") and at is not None:
-            at.append(line)
+            areas.append(m.group(1))
 for a in areas_given:
     if a not in areas:
         refuse(f"--area {a}: no such area in {AREAS}: the areas are {', '.join(areas)}")

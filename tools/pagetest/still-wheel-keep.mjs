@@ -167,3 +167,4 @@ check('slk puts the last message back in the pull that took it away, the channel
 check('... and a block comes in above the control in the frame of his wheel, moving it by that message\'s height or by a third of the control\'s height more: a click 150 ms after it came under the pointer does nothing and says why (mouse and pen)',
   [...of('unsafe'), ...of(OFF)].every((r) => !r.error && r.out === 'refused'), [...of('unsafe'), ...of(OFF)]);
 done();
+// page-test: areas=thread

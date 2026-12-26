@@ -1187,3 +1187,4 @@ await until(async () => (await lookOf(page)).look === 't3');
 
 check('no script of the page threw', page.scriptErrors().length === 0, page.scriptErrors());
 done();
+// page-test: areas=sidebar

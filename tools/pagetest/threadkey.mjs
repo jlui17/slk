@@ -67,3 +67,4 @@ const row = await page.js("[...document.querySelectorAll('.allkeys .row')].map((
 check('All keys gives q and Ctrl+] one row', row.includes('q') && row.includes('Ctrl+]'), row);
 check('no script errors', page.scriptErrors().length === 0, page.scriptErrors());
 done();
+// page-test: areas=thread

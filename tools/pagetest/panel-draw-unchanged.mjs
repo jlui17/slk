@@ -119,3 +119,4 @@ const still = await js("({ fold: __fold.isConnected && __fold.open, same: __line
 check('the page asks for the whole part: the line that changed alone is copied, the fold he opened is the same one, still open, and his words stay selected', snap.came && wholes() === before + 1 && snap.copied === 2 && still.fold && still.same && still.selected === 'Line 500 ', { ...snap, asked: wholes() - before, ...still });
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=session

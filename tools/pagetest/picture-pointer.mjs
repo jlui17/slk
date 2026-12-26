@@ -65,3 +65,4 @@ check('after them all the message under the pointer is the one it came to rest o
 
 check('the page threw nothing', page.scriptErrors().length === 0, page.scriptErrors());
 done();
+// page-test: areas=hold-press

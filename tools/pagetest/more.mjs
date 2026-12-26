@@ -559,3 +559,4 @@ await key('Escape');
 
 check('no script errors', tab.scriptErrors().length === 0, tab.scriptErrors());
 done();
+// page-test: areas=composer

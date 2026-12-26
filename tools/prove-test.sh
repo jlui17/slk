@@ -89,8 +89,7 @@ while args:
         pass
     elif a == "--area":
         area = args.pop(0)
-        block = re.search(rf"^\[{area}\].*\n((?:[^\[\n].*\n?)*)", open("tools/page-test-areas.txt").read(), re.M)
-        names += block.group(1).split()
+        names += {"box": ["edit"], "side": ["rows"]}[area]
     else:
         names.append(a)
 for n in dict.fromkeys(names):
@@ -195,7 +194,7 @@ new_repo() {
   cp "$tmp"/tools/* "$here/prove.py" "$r/tools/"
   printf '.claude/worktrees/\n' >"$r/.gitignore"
   echo 'works' >"$r/tools/thing.sh"
-  printf '[box] the reply box\nedit\n\n[side] the sidebar\nrows\n' >"$r/tools/page-test-areas.txt"
+  printf '[box] the reply box\n[side] the sidebar\n' >"$r/tools/page-test-areas.txt"
   printf "open('box');\ncheck('the box takes a key', has('box'));\ncheck(\`row \${n}: its text is kept\`, has('kept'));\n" >"$r/tools/pagetest/edit.mjs"
   printf "check('a row shows its name', has('rowname'));\n" >"$r/tools/pagetest/rows.mjs"
   echo 'box kept' >"$r/internal/gui/assets/edit.js"
@@ -376,7 +375,6 @@ has "an edited row whose name is built from a value" "$out" '  proved    pagetes
 new_repo
 echo 'box kept menu' >"$w/internal/gui/assets/edit.js"
 printf "open('menu');\ncheck('the menu opens', has('menu'));\n" >"$w/tools/pagetest/menu.mjs"
-printf '[box] the reply box\nedit\nmenu\n\n[side] the sidebar\nrows\n' >"$w/tools/page-test-areas.txt"
 prove
 has "a new check that stops on the base before its row" "$out" '  proved    pagetest/menu: the menu opens: its check stops before it on main, passes on the branch'
 

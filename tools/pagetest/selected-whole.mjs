@@ -365,3 +365,4 @@ const cut = results.filter((r) => r.fits && !whole(r));
 console.log(`INFO ${results.length} cells, ${cut.length} with a message that fits its column and is not whole${cut.length ? `: hidden by ${[...new Set(cut.map((r) => r.by))].join(', ')}; the most ${Math.max(...cut.flatMap((r) => Object.values(r.under).filter((v) => v !== null)))} px` : ''}`);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=thread

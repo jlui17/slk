@@ -645,3 +645,4 @@ await size(1440);
 for (const [k, v] of Object.entries(measured)) console.log(`MEASURE ${k} ${JSON.stringify(v)}`);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=sidebar,session,keyline

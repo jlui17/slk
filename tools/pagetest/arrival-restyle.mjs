@@ -73,3 +73,4 @@ check('the stream holds 1,000 messages in the Slack view, with the sidebar drawn
 check(`a message arriving after a quiet moment, and the next one, each restyle fewer than ${BOUND} elements of the page (in each of 3 rounds)`, rounds.every((r) => r && r.first.elements > 0 && r.first.elements < BOUND && r.next.elements > 0 && r.next.elements < BOUND), rounds);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

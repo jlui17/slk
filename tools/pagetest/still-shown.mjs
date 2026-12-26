@@ -238,3 +238,4 @@ const burstRows = async (tag) => {
 }
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: gate areas=hold-press

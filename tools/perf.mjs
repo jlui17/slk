@@ -76,7 +76,7 @@ const MEASURES = {
     heavy: true,
     // It runs on two lanes of its own: base and head take turns.
     lanes: 1,
-    what: 'a list of page checks (fast, per-commit, all), on 2 lanes: the sum of the checks\' runs and of their waits, and its wall time',
+    what: 'a list of page checks (fast, gate, all), on 2 lanes: the sum of the checks\' runs and of their waits, and its wall time',
     metrics: { work: 'the sum of its checks\' runs, less their waits', waited: 'the sum of their waits for a slot', wall: 'the list, start to end' },
     once: async (tree, list) => {
       const shots = fs.mkdtempSync(path.join(os.tmpdir(), 'perf-shots-'));

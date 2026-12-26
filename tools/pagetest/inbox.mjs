@@ -504,3 +504,4 @@ check('Esc goes back to the conversation, and the page is titled for it again', 
 
 check('no script errors', page.scriptErrors().length === 0, page.scriptErrors());
 done();
+// page-test: areas=sidebar

@@ -110,3 +110,4 @@ check('a thread listed without a pin is open: the page is born in the thread vie
 await page.shot('reload-view-listed.png');
 
 done();
+// page-test: gate areas=session

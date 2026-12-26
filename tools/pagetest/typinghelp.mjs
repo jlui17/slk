@@ -899,3 +899,4 @@ for (const box of messageBoxes) {
 const errors = page.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 done();
+// page-test: areas=session,composer

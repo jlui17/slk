@@ -114,3 +114,4 @@ for (const kind of kinds) {
 
 check('no script errors', !h.page.scriptErrors().length, h.page.scriptErrors());
 done();
+// page-test: gate areas=hold-press

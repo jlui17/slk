@@ -222,3 +222,4 @@ check('wheel-gesture: 240 px of his wheel over 2 s; a press as the mention passe
 check('picture: a picture above the mention\'s text gets its size before its body; the mention moves under his resting pointer with no event the page listens for; a press before any measure does nothing and says why',
   of('picture').every((r) => !r.error && r.out === 'refused' && r.loaded === false), of('picture'));
 done();
+// page-test: areas=hold-press

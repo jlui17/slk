@@ -109,3 +109,4 @@ for (const st of Object.values(ARMS).flat().filter((x) => !only || x.name.includ
     rs.length === Object.keys(CHANGES).length && rs.every(ok), rs.filter((r) => !ok(r)));
 }
 done();
+// page-test: areas=hold-press

@@ -245,3 +245,4 @@ await page.shot('session-markdown-1440-theme-file.png');
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=session

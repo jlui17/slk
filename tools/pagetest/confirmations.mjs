@@ -157,3 +157,4 @@ await quiet();
 check('with the pointer off it, a toast is gone by itself a few seconds later, and nothing is left under a message', !(await confirmed(tab)).length && !(await said()).notes.length, await said());
 check('no script errors', !tab.scriptErrors().length, tab.scriptErrors());
 done();
+// page-test: areas=composer

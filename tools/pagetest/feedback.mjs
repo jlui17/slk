@@ -554,3 +554,4 @@ const errors = page.scriptErrors().filter((e) => !/thrown by the check/.test(JSO
 check('no script fails', !errors.length, errors.slice(0, 5));
 console.log(`INFO feedback: ${presses.length} presses held, ${owed} owed names among them`);
 done();
+// page-test: areas=feedback

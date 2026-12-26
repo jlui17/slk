@@ -717,3 +717,4 @@ await reset();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: fast gate areas=hold-press

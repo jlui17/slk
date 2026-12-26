@@ -13,3 +13,4 @@ await walk([
   "slk's drafts view", "slk's apphome view", "slk's activity view", "slk's threads view",
   'the Inbox', 'the pins', 'the list', 'a form',
 ]);
+// page-test: areas=hold-press

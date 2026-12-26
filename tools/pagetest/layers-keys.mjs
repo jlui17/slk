@@ -108,3 +108,4 @@ await closeAll();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

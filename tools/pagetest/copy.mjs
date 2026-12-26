@@ -232,3 +232,4 @@ await js('(getSelection().selectAllChildren(document.body), 0)');
 const ran = await tab.asReader(`document.execCommand('copy')`);
 check(`(document.execCommand('copy') in his key puts the selection on the stand-in, there too)`, ran === true && (await clip()) === 'plain', { ran, clip: await clip() });
 done();
+// page-test: areas=composer

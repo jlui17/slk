@@ -502,3 +502,4 @@ const onLinks = qran.filter((r) => /link-click/.test(r.events));
 check(`(listed for reading) the second presses whose click came on a link (${onLinks.length}, ${onLinks.filter(followed).length} followed)`, true, onLinks.map((r) => [r.layer, r.answer, `rep ${r.rep}`, (r.events.match(/link-click#\d+ \w+/g) || []).join(', ')]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

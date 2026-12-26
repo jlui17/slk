@@ -926,3 +926,4 @@ for (const [col, id, box, type] of [['thread', 'stream', 'reply box', 'reply'], 
 }
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=thread

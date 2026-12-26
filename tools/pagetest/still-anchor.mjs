@@ -386,3 +386,4 @@ for (const name of new Set(out.map((r) => r.cell))) {
   else check(`${name}: slk adds rows above the list's view after his wheel; the row his wheel brought under his pointer stays, and a click 150 ms after opens it`, of.every((r) => !r.error && r.out === 'acted'), of);
 }
 done();
+// page-test: areas=thread

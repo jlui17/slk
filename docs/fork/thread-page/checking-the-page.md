@@ -6,7 +6,7 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
   `tools/pagetest/`, one after another; `tools/page-test.sh edit list`
   runs those two. `pointer-cost`, which times single measures of the
   click guard in wall time, runs alone, never beside another check, and
-  is not in the per-commit tier, the default gate's list: run it by
+  is not in a landing's gate: run it by
   name ("A click acts only on what the reader aimed at" says why;
   "Running the page checks at once" says how a check runs alone).
   Each check serves

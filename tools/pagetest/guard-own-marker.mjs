@@ -110,3 +110,4 @@ await js("(document.querySelectorAll('html > i').forEach((n) => n.remove()), 0)"
 const inBody = await bring("a node of the marker's class in the body", `${markerLike} document.body.append(like);`);
 check("the same, with a node of the marker's class put in the body: a click at once does nothing and says why", inBody.out === 'refused' && inBody.waits > 0, inBody);
 done();
+// page-test: areas=hold-press

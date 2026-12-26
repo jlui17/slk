@@ -303,3 +303,4 @@ await page.key('b', { ctrl: true });
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=composer

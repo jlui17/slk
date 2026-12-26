@@ -390,3 +390,4 @@ if ((await list()).open) await key('Escape');
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 done();
+// page-test: areas=composer

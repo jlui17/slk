@@ -229,3 +229,4 @@ for (const w of [1440, 760]) {
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=session,thread

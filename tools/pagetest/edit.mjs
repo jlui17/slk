@@ -777,3 +777,4 @@ await shot('1440-gone.png');
 const errors = consoleLines.filter((l) => !/404 \(Not Found\)|502 \(Bad Gateway\)/.test(l));
 check('no script errors', errors.length === 0, consoleLines);
 done();
+// page-test: gate areas=composer

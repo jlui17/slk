@@ -141,3 +141,4 @@ check(`on a stream of 1,000 messages with ${ARRIVALS} arriving, the click guard'
 check('a try whose measures have no median (none, or every one 0) does not pass the bound', !under(stat([])) && !under(stat([0, 0, 0])) && under(stat([1, 1, 2])), { none: stat([]), zeros: stat([0, 0, 0]) });
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

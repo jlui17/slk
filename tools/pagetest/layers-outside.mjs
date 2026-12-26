@@ -528,3 +528,4 @@ check(`every cell ran or is on the list of cells that may not run (${rows.length
 check(`(listed for reading) presses on a message selected already, whose "selects" is the ground's: ${tookGround.length}`, true, tookGround);
 check('(listed for reading) cells not run, and why', true, notRun.map(said));
 done();
+// page-test: areas=hold-press

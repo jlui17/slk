@@ -588,3 +588,4 @@ check('with no message selected, g g selects the first message of the channel an
 const errors = consoleLines.filter((l) => !/404 \(Not Found\)/.test(l));
 check('no script errors', errors.length === 0, consoleLines);
 done();
+// page-test: gate areas=thread,keyline

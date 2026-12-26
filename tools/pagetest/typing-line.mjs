@@ -145,3 +145,4 @@ for (const w of [1440, 760]) {
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 await done();
+// page-test: areas=thread

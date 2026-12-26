@@ -142,3 +142,4 @@ await page.key('e', { ctrl: true });
 check('no request left the token path by the end', outside().length === 0, outside());
 check('the page threw nothing', page.scriptErrors().length === 0, page.scriptErrors());
 done();
+// page-test: areas=look

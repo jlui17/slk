@@ -170,3 +170,4 @@ await sleep(150);
 check('All keys lists Ctrl+R for the draft preview', await js("[...document.querySelectorAll('.panel *')].some((e) => /draft preview/.test(e.textContent) && e.childElementCount < 4)"));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=composer

@@ -121,3 +121,4 @@ for (const g of groups) {
     rs.length === 2 * reps && rs.every((r) => r.open.length && r.sent.length === 1) && pressRows.every((r) => where(r) === where(keyRows[0])), rs);
 }
 done();
+// page-test: areas=hold-press

@@ -1212,3 +1212,4 @@ await js(`(() => { Date.now = window.__realNow; return true; })()`);
 check('a page whose clock is slk\'s counts the turn on each second, in slk\'s words: 4 s as drawn, 7 s three seconds on, 1 min 5 s a minute after', drawnAt === 'Working for 4 s' && counted && minutes, { drawnAt, counted, minutes, is: await turnLine() });
 
 done();
+// page-test: areas=session

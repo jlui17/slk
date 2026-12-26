@@ -476,7 +476,7 @@
     times slower on every measure the guard read 9.8 and 10.0
     references and passed both rows. `pointer-cost.mjs` makes the same gestures and
     holds the rest, and a landing's gate does not run it (it is not in
-    the per-commit tier, the default gate's list; it says
+    the gate's checks; it says
     `// page-test: alone` and runs by name,
     `tools/page-test.sh --lanes 1 pointer-cost`): the mean and the
     slowest against the median, which are wall time, and on a busy

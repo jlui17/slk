@@ -108,3 +108,4 @@ check('a check whose runner is killed outright ends by itself, and its Chrome an
   check('a check whose runner was gone before it began ends too, and says why', !!pid && !runs && new RegExp(`^ERROR its runner \\(pid ${said.child.pid}\\) is gone`, 'm').test(said.out), { pid, runs, out: said.out });
 }
 done();
+// page-test: areas=server

@@ -1761,3 +1761,4 @@ for (const cell of new Set(rows.map((r) => r.cell))) {
   else check(`${cell}: slk's own scroll brings the mention under his resting pointer; a click 150 ms after it does nothing and says why`, of.every((r) => !r.error && r.out === 'refused'), of);
 }
 done();
+// page-test: areas=thread

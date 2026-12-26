@@ -132,3 +132,4 @@ check(`a control still for the still time is never refused ("The page moved. Cli
 check('no cell errors', !rows.some((r) => r.error), rows.filter((r) => r.error));
 check('(listed for reading) cells not run, and why', true, rows.filter((r) => r.na).map((r) => [r.width, r.layer, r.column, r.na]));
 done();
+// page-test: areas=hold-press

@@ -233,3 +233,4 @@ check('the choices are told apart: Default dark, Default light, the two theme fi
   check('no script errors', page.scriptErrors().length === 0, page.scriptErrors());
 }
 done();
+// page-test: areas=look

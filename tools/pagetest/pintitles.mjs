@@ -533,3 +533,4 @@ check('a click on the title the field covered, right after Esc closed it, is ref
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=sidebar

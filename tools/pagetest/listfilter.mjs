@@ -196,3 +196,4 @@ check('an answer for a list the page does not show yet is asked again when its l
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=sidebar

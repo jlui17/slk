@@ -106,3 +106,4 @@ check(`slk moved the channel under a kept control: nothing is said before his cl
 check(`no cell errors (${rows.filter((r) => r.error).length} of ${rows.length})`, !rows.some((r) => r.error), rows.filter((r) => r.error).map((r) => [r.control, r.moved, r.error]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: fast gate areas=composer,hold-press

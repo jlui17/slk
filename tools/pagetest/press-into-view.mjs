@@ -42,3 +42,4 @@ for (const r of rows) {
     !r.refused && !r.now.said.length && r.now.keys === r.keys, r);
 }
 done();
+// page-test: gate areas=hold-press

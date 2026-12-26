@@ -527,3 +527,4 @@ acts('panel-card-seen', 'slk took the card away and his pointer rests on the par
   waits('thread-line-part', 'the line over the thread went and the part of the message it covered lies under his resting pointer', await back('thread-line-part', () => js("(document.getElementById('line-over').remove(), 0)"), on, { point: `[${p.x}, ${p.y}]` }));
 }
 done();
+// page-test: areas=hold-press

@@ -213,3 +213,4 @@ await key('Escape');
 const errs = tab.scriptErrors();
 check('no script errors', errs.length === 0, errs);
 done();
+// page-test: areas=look

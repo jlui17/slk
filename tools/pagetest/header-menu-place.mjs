@@ -114,3 +114,4 @@ for (const m of MENUS) {
     rs.length === 9 && rs.every(ok), rs.filter((r) => !ok(r)));
 }
 done();
+// page-test: gate areas=thread

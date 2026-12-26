@@ -413,3 +413,4 @@ check(`every cell met its moment within ${TRIES} tries`, rows.every(([, r]) => r
 check(`no cell errors (${rows.filter(([, r]) => r.error).length} of ${rows.length})`, !rows.some(([, r]) => r.error), rows.filter(([, r]) => r.error).map(([c, r]) => [c.name, r.error]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: gate areas=hold-press

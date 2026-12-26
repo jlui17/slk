@@ -242,3 +242,4 @@ for (const w of [1440, 760]) {
 const errs = tab.scriptErrors();
 check('no script errors', errs.length === 0, errs);
 done();
+// page-test: gate areas=composer

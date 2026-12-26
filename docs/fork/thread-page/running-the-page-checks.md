@@ -1,10 +1,16 @@
 ## Running the page checks at once
 
 Running the page checks at once (`tools/page-test.sh --fast`,
-`--area NAME`, `--per-commit`, `--all`, `--lanes N NAME…`;
+`--area NAME`, `--gate`, `--all`, `--lanes N NAME…`;
 `tools/page-test-run.mjs`):
 
-- **Four tiers.** `--fast` (`tools/page-test-fast.txt`, about 3
+- **A check says when it runs.** A line in its file
+  (`// page-test: gate areas=composer`, `tools/page-test-tiers.mjs`) names
+  its tier and areas, and the runner reads them from the folder. Lists in
+  three files did that before, and every new check edited two of them:
+  98 of 600 file edits in the last 300 commits were to those lists, each
+  one a merge conflict between two branches that added a check.
+- **Four tiers.** `--fast` (about 3
   minutes) on every round of work: static, wire and the checks that
   guard a send or act the reader did not make, a press on what he had
   not seen, a lost draft, his keys writing where slk moved them, and
@@ -17,11 +23,21 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   (themes, looks, sizes), `keyline` (the key line's hints at each width
   and the name in front of them), `server` (the stub's wire and the
   stream).
-  Every check is in at least one area (static.mjs). `--per-commit`
-  before a landing; `--all` rarely.
-- **A landing runs the per-commit checks its change reaches.** The
-  default gate runs `--changed refs/heads/main`: static, which reads the
-  whole tree, and of the per-commit list each check that reaches a file
+  Every check is in at least one area (static.mjs). `--gate`
+  is what a landing's gate chooses from; `--all` runs on main after
+  landings (`tools/page-test-full-pass.sh`).
+- **A landing's gate guards the reader, the full pass guards the rest.**
+  The gate (`tools/gate.sh`) runs the tools' tests, go-check and the page
+  checks side by side. A check says `gate` only if a miss would send or act when he did not mean it, lose
+  what he typed or a session, break the page as a whole, or break a rule
+  of CLAUDE.md, and only if it is short and passes on a loaded machine.
+  How a thing looks, a motion's curve and a timing margin are not in it:
+  such a fault can reach main, and the full pass finds it there and names
+  the commits since the check last passed. The gate ran the 125
+  per-commit checks before, and took about 23 minutes at the median.
+- **A landing runs the gate's checks its change reaches.** The
+  gate runs `--changed refs/heads/main`: static, which reads the
+  whole tree, and of the gate's list each check that reaches a file
   the landing changed, as the lists tool says (a page asset reaches
   every check, and lib.mjs lists internal/gui, so a Go file there does
   too). A renamed file counts by its old name and its new one. A change
@@ -36,8 +52,9 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   checks nothing about fixture reads, and `page-test-lists.mjs RUN
   KNOWN` on a fixture change wants every check run or known to fail.
   Kept so: it costs only a fixture change, and errs toward running
-  more. A name in the list that is no
-  check fails, and a line says how many it chose. Of the last 60
+  more. A check outside the list whose own file changed runs too, unless
+  its last run on this machine took 60 s or more: a line then says it did
+  not. A line says how many it chose. Of the last 60
   landings on main, 22 would have run the whole list and 38 static and
   at most a few checks (1.7 on average), where each ran the whole list,
   about 30 minutes on a busy machine.
@@ -69,7 +86,7 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   stopping every landing for it was the old cost. Rejected: naming each
   landing's checks by hand in its gate, which the gates did beside the
   whole list and which nothing checks against what the change reaches;
-  and one more per-commit check picked at random in each gate, which
+  and one more check picked at random in each gate, which
   would fail landings for what they did not change.
 - **One guard per class of fault, not one walk per combination.** A
   check keeps a cell where breaking its rule in page.js on purpose
@@ -256,8 +273,8 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   that passed alone after they changed (a builder mended it while the
   run went on) is reported as that, and writes no timing row. A check that
   needs a quiet machine says `// page-test: alone` (pointer-cost, which
-  the per-commit tier leaves out) and runs only in that tail. A list's run (`--fast`, `--area`,
-  `--per-commit`, `--all`) runs such a check only in a landing's gate:
+  the gate leaves out) and runs only in that tail. A list's run (`--fast`, `--area`,
+  `--gate`, `--all`) runs such a check only in a landing's gate:
   any other leaves it out, with a line that names it and says how to
   run it, and the run's result is that of the checks it ran. Named on
   the command line it runs, alone on a quiet slot

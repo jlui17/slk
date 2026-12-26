@@ -458,3 +458,4 @@ for (const [name, c] of Object.entries(cases)) {
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=sidebar,keyline

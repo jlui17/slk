@@ -41,12 +41,8 @@ main_ref=refs/heads/main
 push_cmd="git push --no-follow-tags origin $main_ref:$main_ref"
 
 # The gate: what must pass on the merged tree before main moves, run from
-# that tree's root. The one line to change when tools/check.sh --land
-# exists. The tools' own tests come first, as the shortest: only the
-# suites of a tool the landing changes, so none when it changes none. Of
-# the per-commit page checks, those that reach a file the landing
-# changes (all of them for a page asset), so none when it reaches none.
-default_gate='tools/tools-test.sh --changed refs/heads/main && tools/go-check.sh ./... -count=1 && tools/page-test.sh --changed refs/heads/main'
+# that tree's root.
+default_gate='tools/gate.sh'
 
 say() { printf 'land: %s\n' "$*"; }
 # Every exit the script means goes through leave, so that cleanup can tell
@@ -117,7 +113,7 @@ second_runs_list=$common/slk-land/second-runs.tsv
 # name, the seconds it ran, the seconds it waited for a page check's slot,
 # its result, and where a check ran (parallel, alone, alone again), with
 # tabs between. A step is each command the gate's shell ran (its set -x
-# lines); a suite is tools/tools-test.sh's line for it, a check
+# lines) and each part tools/gate.sh ran beside the others; a suite is tools/tools-test.sh's line for it, a check
 # tools/page-test-run.mjs's.
 timings_list=$common/slk-land/timings.tsv
 # The landing worktree, under the main checkout as every other worktree
@@ -422,6 +418,13 @@ keep_timings() {
       if (n++) print at, of, "step", cmd, s - from, "", "", ""
       cmd = $0
       from = s
+      next
+    }
+    /^gate: took [0-9]+ s, exit [0-9]+: / {
+      s = $3
+      rc_part = $6 + 0
+      sub(/^gate: took [0-9]+ s, exit [0-9]+: /, "")
+      print at, of, "step", $0, s, "", (rc_part ? "exit " rc_part : "pass"), ""
       next
     }
     /^tools-test: (ok|FAIL) / { sub(/s$/, "", $4); print at, of, "suite", $3, $4, "", ($2 == "ok" ? "pass" : "FAIL"), ""; next }

@@ -1545,3 +1545,4 @@ await part('a browser that refuses its storage', async () => {
 const errors = tab.scriptErrors().filter((e) => !/slk\.post refused "reply"/.test(e));
 check('no script errors', errors.length === 0, errors);
 done();
+// page-test: areas=composer

@@ -418,3 +418,4 @@ await page.key('Escape');
 
 check('the page threw nothing', page.scriptErrors().length === 0, page.scriptErrors());
 done();
+// page-test: areas=sidebar

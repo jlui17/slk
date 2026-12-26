@@ -895,3 +895,4 @@ for (const [name, was, now] of [
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=sidebar,keyline

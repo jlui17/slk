@@ -504,3 +504,4 @@ const emptyAll = s.posts.filter((p) => onAMessage.includes(p.type) && !String(p.
 check('no action on a message reached slk naming no message, in any cell of this file', !emptyAll.length, emptyAll);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

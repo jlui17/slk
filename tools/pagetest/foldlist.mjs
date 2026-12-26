@@ -905,3 +905,4 @@ delete s.settings['page.look'];
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=thread

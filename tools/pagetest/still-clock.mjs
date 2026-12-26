@@ -2,3 +2,4 @@
 // end of a 50 ms task, and one at once as a page changed behind another
 // tab shows again (still-clock/parts.mjs, the still-clock checks' parts).
 import './still-clock/parts.mjs';
+// page-test: areas=hold-press

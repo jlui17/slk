@@ -172,3 +172,4 @@ const deaf = await js(`(() => {
 check('the guard hears a change of every attribute a selector of a control or a block names', deaf.names >= 8 && !deaf.out.length, deaf);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

@@ -295,3 +295,4 @@ for (const w of [1440, 760]) {
 fs.writeFileSync(path.join(shots, 'stay-at-end-rows.json'), JSON.stringify(rows, null, 1));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=thread

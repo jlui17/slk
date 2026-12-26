@@ -585,3 +585,4 @@ await page.size(1440, 900);
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: fast gate areas=sidebar

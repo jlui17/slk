@@ -31,13 +31,18 @@
 #
 # Many at once, on lanes (tools/page-test-run.mjs says how):
 #
-#   tools/page-test.sh --fast         every round: page-test-fast.txt
-#   tools/page-test.sh --area NAME    the area you changed: page-test-areas.txt
-#   tools/page-test.sh --per-commit   before a landing
+#   tools/page-test.sh --fast         every round of work
+#   tools/page-test.sh --area NAME    the area you changed
+#                                     (page-test-areas.txt)
+#   tools/page-test.sh --gate         what guards the reader
+#                                     (page-test-tiers.mjs says what each
+#                                     check says of when it runs)
 #   tools/page-test.sh --changed main  of those, the ones that reach a
 #                                     file changed since main (a page
-#                                     asset reaches all): a landing's gate
-#   tools/page-test.sh --all          every check
+#                                     asset reaches all), and each short
+#                                     check changed: a landing's gate
+#   tools/page-test.sh --all          every check: on main after landings
+#                                     (page-test-full-pass.sh)
 #   tools/page-test.sh --lanes 4 edit list
 #   tools/page-test.sh --failed-again --fast   and each check that failed,
 #                                     again alone, on a quiet slot
@@ -60,7 +65,7 @@
 # check that fails again alone; its last lines say so and name the checks
 # with no result. --keep-going among the flags runs them all.
 #
-# For the same reason a list's run (--fast, --area, --per-commit, --all)
+# For the same reason a list's run (--fast, --area, --gate, --all)
 # leaves out the checks that say "// page-test: alone" (pointer-cost),
 # outside a landing's gate, and a line names them and how to run them.
 # Named, such a check runs, alone on a quiet slot: tools/page-test.sh

@@ -120,3 +120,4 @@ for (let rep = 1; rep <= REPS; rep++) {
 check('his press\'s release is lost outside the window; a scroll by none of the page\'s scripts then brings the mention under his resting pointer: a click 100 ms after the scroll\'s event reached the page does nothing and says why',
   rows.every((r) => !r.error && r.out === 'refused'), rows);
 done();
+// page-test: gate areas=hold-press

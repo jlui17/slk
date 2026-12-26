@@ -199,3 +199,4 @@ for (const [what, open, shade, rows, more, typed] of [
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: gate areas=server

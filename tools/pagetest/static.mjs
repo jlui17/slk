@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { placers } from './placers/table.mjs';
 import { assets, check, done, here } from './lib.mjs';
 import { always, jumping, realOnly } from './clock/checks.mjs';
+import { areaNames, checkNames, tierOf } from '../page-test-tiers.mjs';
 import { scrollers } from './scrollers/table.mjs';
 import { redOrGreenIn } from './color/rule.mjs';
 import { messageBoxes, otherTextBoxes } from './boxes/table.mjs';
@@ -1985,15 +1986,14 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   ]);
 }
 // A builder runs the checks of the area he changed (tools/page-test.sh
-// --area NAME): every check is in an area, and every name an area lists
-// is a check.
+// --area NAME): every check's own line says one, and what else it
+// says is a word the runner knows (tools/page-test-tiers.mjs).
 {
-  const listed = new Set(fs.readFileSync(path.join(here, '..', 'page-test-areas.txt'), 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#') && !l.startsWith('[')));
-  const checks = fs.readdirSync(here).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs' && f !== 'slots.mjs').map((f) => f.slice(0, -4));
-  rule('every check is in an area of tools/page-test-areas.txt, and every name there is a check', [
-    ...checks.filter((c) => !listed.has(c)).map((c) => `${c}: in no area`),
-    ...[...listed].filter((n) => !checks.includes(n)).map((n) => `${n}: no such check`),
-  ]);
+  const checks = checkNames();
+  rule('every check says its areas in its file ("// page-test: areas=NAME", tools/page-test-tiers.mjs), each one of tools/page-test-areas.txt, and no word the runner does not know', checks.flatMap((c) => {
+    const { areas, wrong } = tierOf(c);
+    return [...(areas.length ? [] : [`${c}: no area`]), ...areas.filter((a) => !areaNames().includes(a)).map((a) => `${c}: no area is named ${a}`), ...wrong.map((w) => `${c}: ${w} is no word of it`)];
+  }));
   rule('every check clock/checks.mjs names is a check, and none is on both of its lists', [
     ...[...always, ...jumping, ...realOnly.keys()].filter((n) => !checks.includes(n)).map((n) => `${n}: no such check`),
     ...[...jumping].filter((n) => realOnly.has(n)).map((n) => `${n}: on both`),
@@ -2620,3 +2620,4 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
     find(/\[role="button"\]/).filter((l) => !l.includes(':not(${rowButton})')));
 }
 done();
+// page-test: fast gate areas=hold-press,server

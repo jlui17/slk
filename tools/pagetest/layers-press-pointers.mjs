@@ -223,3 +223,4 @@ check('his next key acts', !bad.next.length, bad.next);
 check(`no cell errors (${ran} of ${rows.length} ran)`, !bad.errors.length && ran >= 18, bad.errors);
 check('(listed for reading) cells not run, and why', true, rows.filter((r) => r.na).map((r) => [r.layer, r.way, r.na]));
 done();
+// page-test: areas=hold-press

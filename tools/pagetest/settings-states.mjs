@@ -445,3 +445,4 @@ console.log(`CONTRAST settings states: lowest ${Math.min(...lowest.map((x) => x.
 check('the page raised no script error', !tab.scriptErrors().length, tab.scriptErrors().slice(0, 5));
 
 done();
+// page-test: areas=look

@@ -62,3 +62,4 @@ check('a step to another folded message shows that one whole', got[1] === `whole
 check('nothing was sent to slk', !s.posts.length, s.posts);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=thread

@@ -170,3 +170,4 @@ check('the part goes, and comes back', (await push('')) && (await push(long)));
 const errors = page.scriptErrors().filter((e) => !JSON.stringify(e).includes('the check failed this apply'));
 check('no script errors', !errors.length, errors);
 done();
+// page-test: areas=session

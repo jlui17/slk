@@ -284,3 +284,4 @@ await h.reset({ width: 1440, thread: true });
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=composer

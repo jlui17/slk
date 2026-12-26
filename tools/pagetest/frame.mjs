@@ -358,3 +358,4 @@ const errors = consoleLines.filter((l) => !/404 \(Not Found\)/.test(l) && !/ERR_
 check('no script errors', errors.length === 0, consoleLines);
 check('the only 404 is the favicon', consoleLines.filter((l) => /404/.test(l)).length <= 1, consoleLines);
 done();
+// page-test: gate areas=thread,look,keyline

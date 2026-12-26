@@ -102,3 +102,4 @@ check(slkLook ? 'a theme chosen in Settings changes the page (in the slk look, w
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: fast gate areas=server

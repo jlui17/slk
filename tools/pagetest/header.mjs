@@ -473,3 +473,4 @@ await shot('status-760-thread.png');
 
 check('no script errors', tab.scriptErrors().length === 0, tab.scriptErrors());
 done();
+// page-test: areas=thread

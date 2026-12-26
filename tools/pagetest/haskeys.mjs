@@ -413,3 +413,4 @@ await sleep(60);
 check('back in a theme whose blue is strong enough, the mark is the blue again', (await seen()).ink === '', await seen());
 
 done();
+// page-test: areas=sidebar,session,thread,look,keyline

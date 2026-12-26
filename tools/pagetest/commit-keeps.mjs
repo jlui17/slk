@@ -410,3 +410,4 @@ const all = [...keeps, ...presses];
 check(`no cell errors (${all.filter((r) => r.error).length} of ${all.length})`, !all.some((r) => r.error), all.filter((r) => r.error).map((r) => [r.stream, r.target || '', r.change, r.error]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=thread

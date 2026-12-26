@@ -9,8 +9,8 @@
 // the page redraws as it goes (the action bar follows the message under
 // the pointer). Real mouse events on the stub; invented content.
 //
-// A landing's gate does not run this check: it is not in the per-commit
-// tier, the default gate's list. Four conditions are out of the gate
+// A landing's gate does not run this check. Its line below does not say
+// gate (tools/page-test-tiers.mjs). Four conditions are out of the gate
 // with it, each for a run in which a busy machine broke it and not the
 // guard:
 //   - the slowest of a gesture's measures against their median, and
@@ -28,14 +28,14 @@
 //   - once a frame at most: two measures in one frame in two tries of
 //     four, in that run beside a landing's gate.
 // The two rows here still ask what pointer.mjs asks of the same
-// gestures. The first condition, for the arrivals, is in every landing's
-// gate on a clock a stalled thread does not add to, the page thread's CPU
+// gestures. The first condition, for the arrivals, is in the full pass
+// on a clock a stalled thread does not add to, the page thread's CPU
 // time: pointer-thread-time.mjs. The wheel's slowest against its median,
 // the mean and the counts are here only: run it by name, alone, on a
 // machine that is doing little else. The mean, 12 references, passes a
 // guard made 3 times slower on every measure (9.8 and 10.0 references,
 // where the real page reads 3.7): it fails from about 3.2 times.
-// page-test: alone
+// page-test: alone areas=hold-press
 //
 //   tools/page-test.sh --lanes 1 pointer-cost
 import { setup, check, sleep } from './questions/stub.mjs';

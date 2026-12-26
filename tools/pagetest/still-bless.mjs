@@ -121,3 +121,4 @@ check('(listed for reading) a move under the resting pointer during and outside 
 check('A: a script moves a control under the resting pointer within his 1 px move\'s act: a click at once does nothing and says why', tally.A.refusedWithToast === tally.A.reps, tally.A);
 check('B: slk moves Ship under the resting pointer right after his 1 px move: a click at once does nothing and says why', tally.B.refusedWithToast === tally.B.reps, tally.B);
 done();
+// page-test: areas=hold-press

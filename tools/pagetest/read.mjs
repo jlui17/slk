@@ -306,3 +306,4 @@ check('a page that goes away says nobody is looking', looks().length > n && seen
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 done();
+// page-test: areas=thread

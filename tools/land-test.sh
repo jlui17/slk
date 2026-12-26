@@ -551,7 +551,7 @@ has "it says the branch merges" "$out" 'feat: merges cleanly.'
 has "it names the gate it would run" "$out" 'gate: it would run on the merged tree'
 hasnt "with the repo's gate there is no warning that the gate is another" "$out" 'WARNING: --gate was given'
 has "with no full pass recorded, one line says so" "$out" "WARNING: no full pass of the page checks ran on main's last 1000 commits"
-has "that gate is the tests of the tools the landing changes, go-check and the per-commit page checks that reach it" "$out" 'tools/tools-test.sh --changed refs/heads/main && tools/go-check.sh ./... -count=1 && tools/page-test.sh --changed refs/heads/main'
+has "that gate is tools/gate.sh" "$out" ': tools/gate.sh'
 has "it says it would not push" "$out" 'it would not push.'
 is "no file or folder of the repo changed, .git included" "$after" "$before"
 out=$("$r/tools/land.sh" --dry-run feat clash 2>&1)
@@ -801,10 +801,21 @@ is "main, the main checkout, the marks and the worktrees are as they were; no lo
 
 echo "the repo's own gate, with no --gate"
 new_repo own-gate
-# A stand-in for each command of the gate: it writes down its words and
-# where it ran, and fails when $GATE_FAILS names it.
+# A stand-in for each part of the gate (tools/gate.sh): it writes down its
+# words and where it ran, and fails when $GATE_FAILS names it. The page
+# checks' runs for $PAGE_SECONDS, and writes that it was stopped.
+cp "$here/gate.sh" "$r/tools/"
 for t in tools-test go-check page-test; do
-  printf '#!/bin/sh\necho "%s $* in $(pwd -P)" >>"$GATE_CALLS"\n[ "${GATE_FAILS:-}" != %s ]\n' "$t" "$t" >"$r/tools/$t.sh"
+  cat >"$r/tools/$t.sh" <<EOS
+#!/usr/bin/env bash
+echo "$t \$* in \$(pwd -P)" >>"\$GATE_CALLS"
+echo "what $t says"
+if [ $t = page-test ]; then
+  trap 'echo "page-test stopped" >>"\$GATE_CALLS"; kill \$!; exit 130' TERM
+  sleep "\${PAGE_SECONDS:-0}" & wait \$!
+fi
+[ "\${GATE_FAILS:-}" != $t ]
+EOS
   chmod +x "$r/tools/$t.sh"
 done
 git -C "$r" add tools
@@ -816,15 +827,32 @@ branch next b.txt 'b, changed'
 out=$("$r/tools/land.sh" -F "$tmp/feat.msg" feat 2>&1)
 rc=$?
 said "$out"
-is "exit 0: the tools' tests ran first, told to compare with main, then go-check and the page checks, each in the landing worktree" "$rc|$(cat "$GATE_CALLS")" "0|tools-test --changed refs/heads/main in $r/.claude/worktrees/_land
-go-check ./... -count=1 in $r/.claude/worktrees/_land
-page-test --changed refs/heads/main in $r/.claude/worktrees/_land"
+is "exit 0: go-check, and the page checks and the tools' tests told to compare with main, each ran in the landing worktree" "$rc|$(sort "$GATE_CALLS")" "0|go-check ./... -count=1 in $r/.claude/worktrees/_land
+page-test --lanes 8 --changed refs/heads/main in $r/.claude/worktrees/_land
+tools-test --changed refs/heads/main in $r/.claude/worktrees/_land"
+is "the timings have a line for each of the three, then the gate's (| for a tab, seconds left out)" "$(cut -f3,4,7 "$r/.git/slk-land/timings.tsv" | tr '\t' '|' | sort)" "gate|tools/gate.sh|pass
+step|tools/gate.sh|
+step|tools/go-check.sh ./... -count=1|pass
+step|tools/page-test.sh --lanes 8 --changed refs/heads/main|pass
+step|tools/tools-test.sh --changed refs/heads/main|pass"
 hasnt "it does not warn that the gate is not the repo's" "$out" 'WARNING: --gate was given'
 rm -f "$GATE_CALLS"
-out=$(GATE_FAILS=tools-test "$r/tools/land.sh" -F "$tmp/next.msg" next 2>&1)
+for t in tools-test go-check; do
+  rm -f "$GATE_CALLS"
+  started=$SECONDS
+  out=$(PAGE_SECONDS=60 GATE_FAILS=$t "$r/tools/land.sh" -F "$tmp/next.msg" next 2>&1)
+  rc=$?
+  said "$out"
+  is "when $t fails: exit 1, the page checks were stopped at once, and main stays" "$rc|$(grep -c '^page-test stopped' "$GATE_CALLS")|$((SECONDS - started < 30))|$(landed_since "$base")" '1|1|1|feat: the feature in one line|'
+  has "and the last lines are its own" "$out" "what $t says"
+  has "and name it" "$out" "gate: failed: tools/$t.sh"
+done
+rm -f "$GATE_CALLS"
+out=$(GATE_FAILS=page-test "$r/tools/land.sh" -F "$tmp/next.msg" next 2>&1)
 rc=$?
 said "$out"
-is "when the tools' tests fail: exit 1, nothing after them ran, and main stays" "$rc|$(cut -d' ' -f1 "$GATE_CALLS")|$(landed_since "$base")" '1|tools-test|feat: the feature in one line|'
+is "when the page checks fail: exit 1, and main stays" "$rc|$(landed_since "$base")" '1|feat: the feature in one line|'
+has "and the last lines are theirs" "$out" 'gate: failed: tools/page-test.sh'
 rm -f "$r/.git/slk-land"/gate-*.log
 
 # Not "its main is where it was": other sessions move it while this runs.

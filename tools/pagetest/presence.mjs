@@ -395,3 +395,4 @@ check('and from one in the window\'s bottom right corner, over it and whole insi
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=sidebar

@@ -266,3 +266,4 @@ const keyBad = [];
 check('a key dropped during a press, its keyup lost while the page was hidden, acts the next time it is pressed', !keyBad.length, keyBad);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

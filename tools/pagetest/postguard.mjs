@@ -65,3 +65,4 @@ check('a request posted with no act behind it gets a token that has always acted
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: fast gate areas=composer,server

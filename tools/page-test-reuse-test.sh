@@ -18,7 +18,7 @@ trap 'rm -rf "$tmp"' EXIT
 top=$tmp/one
 mkdir -p "$tmp/tmp" "$tmp/.cache/slk-sandbox/page-test-slots" "$tmp/bin/Contents/MacOS" "$top/tools/pagetest/fixture/deep" "$top/page"
 export HOME=$tmp TMPDIR=$tmp/tmp RUNS=$tmp/runs
-cp "$here/page-test-run.mjs" "$here/page-test-reads.mjs" "$top/tools/"
+cp "$here/page-test-run.mjs" "$here/page-test-reads.mjs" "$here/page-test-tiers.mjs" "$top/tools/"
 # A stand-in for the lists tool, which does not see the ways reader reads:
 # it says of a check that reads data/note.txt what that tool says
 # (page-test-run-test.sh holds its words), and of no other.

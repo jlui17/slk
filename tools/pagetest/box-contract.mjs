@@ -1754,3 +1754,4 @@ check('every known breach names a row that ran', !stale.length, stale);
 const errors = page.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 done();
+// page-test: areas=session,composer

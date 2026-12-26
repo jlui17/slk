@@ -763,3 +763,4 @@ check('... and Enter on the row puts the next value on the root at once, and wri
 const errs = tab.scriptErrors();
 check('no script errors', errs.length === 0, errs);
 done();
+// page-test: areas=look

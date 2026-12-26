@@ -778,3 +778,4 @@ check('and Esc still cancels it: nothing is sent', !(await askBox()) && sent(mar
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 done();
+// page-test: areas=composer

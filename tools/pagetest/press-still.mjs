@@ -825,3 +825,4 @@ const unlisted = notRun.filter((r) => !mayNotRun.some((x) => x.is(r)));
 check(`every cell ran or is on the list of cells that may not run (${all.length} meant, ${all.length - notRun.length} ran, ${notRun.length} did not run: ${mayNotRun.map((x) => `${notRun.filter((r) => x.is(r)).length} as ${x.why}`).join('; ')})`, !unlisted.length, unlisted.map((r) => [r.input, r.target, r.change || r.move || r.how, r.na || r.error]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

@@ -291,3 +291,4 @@ state.emptied = false;
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: gate areas=composer,feedback

@@ -114,3 +114,4 @@ for (const look of looks) {
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 done();
+// page-test: areas=composer

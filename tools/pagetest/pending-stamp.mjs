@@ -171,3 +171,4 @@ for (const clock of ['element timing', 'frames']) {
   check(`scroll, by ${clock}: a press on a message his wheel brought into view just after a script scroll not yet on screen does nothing and says "The page moved. Click again."${r.missed ? ': ' + r.missed : r.fault ? ': ' + r.fault : ''}`, !r.missed && !r.fault && r.toasts.includes('The page moved. Click again.') && r.selected !== r.target.id, r);
 }
 done();
+// page-test: gate areas=hold-press,server

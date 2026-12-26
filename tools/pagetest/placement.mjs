@@ -7,3 +7,4 @@
 import { walk } from './placement/walk.mjs';
 
 await walk([[760, 420], [1440, 420], [1440, 900]]);
+// page-test: areas=hold-press,look

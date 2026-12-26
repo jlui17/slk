@@ -264,3 +264,4 @@ check('every target but the shade met every key across the kinds', only || Objec
 for (const r of rows.filter((x) => x.na)) console.log(`NA ${r.layer} | ${r.target} | ${r.na}`);
 check('(listed for reading) cells not run, and why', true, rows.filter((r) => r.na).map((r) => `${r.layer} | ${r.target} | ${r.na}`));
 done();
+// page-test: areas=hold-press

@@ -43,3 +43,4 @@ for (const [name, before] of cells) {
 }
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: gate areas=hold-press

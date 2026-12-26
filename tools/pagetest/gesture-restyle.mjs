@@ -241,3 +241,4 @@ check('the row above finds such a rule each way it is written, and no other',
   && !anyAfterHas('.a:has(.b), .a:has(.b)::after, .a:not(:has(> :is(.b, .c)))::after, .a:has(.b) > .c, .a:has(.b) > li:first-child, .a:has(.b) > :is(.c, .d), .a > *').length);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=hold-press

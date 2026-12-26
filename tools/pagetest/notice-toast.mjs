@@ -567,3 +567,4 @@ check('in the thread view, beside the Claude Code panel (at 1440 and 1100), on a
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
+// page-test: areas=sidebar

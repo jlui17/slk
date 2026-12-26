@@ -312,3 +312,4 @@ console.log('INFO scroll, wheel and intersection listeners:', JSON.stringify(sit
 check('every element a script listens on for scroll, wheel or intersection is in a list the walk scrolled', sites.length > 0 && !unwalked.length, unwalked);
 
 done();
+// page-test: areas=thread
