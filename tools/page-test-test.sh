@@ -2,14 +2,15 @@
 # Tests the second run tools/page-test.sh NAME… gives a failed check in a
 # landing's gate, on a copy of the script in a temp folder beside stand-in
 # checks: flaky fails its first run only, dies ends its first run with no
-# row, broken fails every run, fine passes. Each writes its name to $RUNS
+# row, broken fails every run, sleepy fails but on the real clock
+# (PAGE_TEST_CLOCK=real), fine passes. Each writes its name to $RUNS
 # as it starts, and (quiet) after it when it was asked to wait for a quiet
 # slot. Needs node and a shell: no Chrome, and the stand-ins take no slot.
 # tools/tools-test.sh runs it; alone: tools/page-test-test.sh
 set -uo pipefail
 # A landing's gate runs this suite with the variable set: the runs here
 # set it themselves.
-unset PAGE_TEST_LANDING PAGE_TEST_QUIET PAGE_TEST_ROWS PAGE_TEST_SHOTS PAGE_TEST_KEEP
+unset PAGE_TEST_CLOCK PAGE_TEST_LANDING PAGE_TEST_QUIET PAGE_TEST_ROWS PAGE_TEST_SHOTS PAGE_TEST_KEEP
 
 here=$(cd "$(dirname "$0")" && pwd -P)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/slk-page-test-test.XXXXXX")
@@ -27,7 +28,7 @@ const name = path.basename(process.argv[1], '.mjs');
 fs.appendFileSync(process.env.RUNS, `${name}${process.env.PAGE_TEST_QUIET === '1' ? '(quiet)' : ''}\n`);
 const run = fs.readFileSync(process.env.RUNS, 'utf8').split('\n').filter((l) => l.replace('(quiet)', '') === name).length;
 if (name === 'dies' && run === 1) throw new Error('before any row');
-const fails = name === 'broken' || (name === 'flaky' && run === 1);
+const fails = name === 'broken' || (name === 'flaky' && run === 1) || (name === 'sleepy' && process.env.PAGE_TEST_CLOCK !== 'real');
 console.log('PASS  the page opens');
 if (fails) {
   console.log(`FAIL  ${name}, run ${run}: y about 250 ms after Ctrl+E allows nothing  {"after":502}`);
@@ -36,7 +37,7 @@ if (fails) {
 console.log(`1 passed, ${fails ? 2 : 0} failed`);
 process.exit(fails ? 1 : 0);
 EOF
-for n in flaky dies broken; do cp "$tmp/tools/pagetest/fine.mjs" "$tmp/tools/pagetest/$n.mjs"; done
+for n in flaky dies broken sleepy; do cp "$tmp/tools/pagetest/fine.mjs" "$tmp/tools/pagetest/$n.mjs"; done
 
 checks=0 failed=0
 ok() {
@@ -96,6 +97,9 @@ flaky: FAIL  flaky, run 1: Undo names the move  undefined'
 is "the last line says all passed" "$(printf '%s\n' "$out" | tail -n 1)" 'all passed'
 PAGE_TEST_LANDING=1 page_test dies
 is "a check that ended with no FAIL or ERROR line and passes its second run is named too" "$rc|$(lines 'passed on a second run')" '0|passed on a second run: dies (first run failed: no FAIL or ERROR line)'
+
+PAGE_TEST_LANDING=1 page_test sleepy
+is "the second run is on the real clock, so a check that fails only as it skips the time it sleeps passes it and is named" "$rc|$(lines 'passed on a second run')" '0|passed on a second run: sleepy (first run failed: sleepy, run 1: y about 250 ms after Ctrl+E allows nothing; sleepy, run 1: Undo names the move)'
 
 echo "a landing's gate: a check that fails twice"
 PAGE_TEST_LANDING=1 page_test broken fine

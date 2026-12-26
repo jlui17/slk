@@ -56,6 +56,8 @@ alone=$(cd "$wt/tree/tools/pagetest" && grep -v '^#' ../page-test-per-commit.txt
 alone=${alone% }
 log=$kept/$sha.log
 echo "page-test-full-pass: the per-commit list on $sha${alone:+, and alone: $alone}; its output: $log"
+# Each check runs on the clock its list says (tools/pagetest/clock).
+unset PAGE_TEST_CLOCK
 # shellcheck disable=SC2086 # the names are words
 "$wt/tree/tools/page-test.sh" --failed-again --per-commit $alone >"$log" 2>&1
 rc=$?

@@ -457,7 +457,7 @@ run_gate() {
   # (set -x, PS4), for the timings.
   set -m
   started=$SECONDS
-  (cd "$wt" && export SLK_ROLE=agent PAGE_TEST_LANDING=1 PS4='+ gate step at $SECONDS s: ' && exec sh -xc "$gate") </dev/null >"$gate_log" 2>&1 &
+  (cd "$wt" && unset PAGE_TEST_CLOCK && export SLK_ROLE=agent PAGE_TEST_LANDING=1 PS4='+ gate step at $SECONDS s: ' && exec sh -xc "$gate") </dev/null >"$gate_log" 2>&1 &
   gate_pid=$!
   set +m
   wait "$gate_pid" || rc=$?

@@ -8,6 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { placers } from './placers/table.mjs';
 import { assets, check, done, here } from './lib.mjs';
+import { always, jumping, realOnly } from './clock/checks.mjs';
 import { scrollers } from './scrollers/table.mjs';
 import { redOrGreenIn } from './color/rule.mjs';
 import { messageBoxes, otherTextBoxes } from './boxes/table.mjs';
@@ -1661,6 +1662,7 @@ rule('a key during a press that began with a layer open is dropped until its cli
 // the sleeps the rule allows, by file and line, each with its reason; a
 // line it lists that the rule does not find fails too.
 const stillSleeps = {
+  'feedback.mjs:437': 'the double click\'s time (page.js, multiClick), not the still time: the press after it waits out that one itself',
   'still-folds.mjs:73': 'what a shut fold hides has to have lain under the pointer for longer than the still time, and is no control a click acts on meanwhile',
   // Long still on purpose: the cell needs what lies under the pointer to
   // have held still past the still time before slk moves it.
@@ -1874,7 +1876,8 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   const walk = (dir) => {
     for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, f.name);
-      if (f.isDirectory()) walk(p);
+      // clock/ is the checks' clock itself: it moves all of them together.
+      if (f.isDirectory()) f.name !== 'clock' && walk(p);
       else if (f.name.endsWith('.mjs') && !/^zz[_-]/.test(f.name) && f.name !== 'static.mjs') {
         const lines = fs.readFileSync(p, 'utf8').split('\n');
         let skews = false;
@@ -1922,6 +1925,10 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   rule('every check is in an area of tools/page-test-areas.txt, and every name there is a check', [
     ...checks.filter((c) => !listed.has(c)).map((c) => `${c}: in no area`),
     ...[...listed].filter((n) => !checks.includes(n)).map((n) => `${n}: no such check`),
+  ]);
+  rule('every check clock/checks.mjs names is a check, and none is on both of its lists', [
+    ...[...always, ...jumping, ...realOnly.keys()].filter((n) => !checks.includes(n)).map((n) => `${n}: no such check`),
+    ...[...jumping].filter((n) => realOnly.has(n)).map((n) => `${n}: on both`),
   ]);
 }
 // The lists tool (tools/page-test-lists.mjs --reaches) names the checks

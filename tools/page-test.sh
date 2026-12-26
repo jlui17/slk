@@ -68,6 +68,9 @@
 #     look also measures its text: under 4.5:1 fails (contrast.jsonl)
 #   PAGE_TEST_ROWS=1 tools/page-test.sh NAME  also prints each row that
 #     passed (tools/prove.py reads them)
+#   PAGE_TEST_CLOCK=real tools/page-test.sh NAME  on the real clock, a
+#     check that skips the time it sleeps (pagetest/clock/checks.mjs
+#     lists them); jump tries it on a check that is not listed
 #   PAGE_TEST_LATE=500 tools/page-test.sh NAME  sends every press a
 #     check times itself 500 ms late, as a loaded machine does: a row
 #     that fails then counts on the press arriving in time
@@ -123,11 +126,11 @@ for n in $names; do
 "
 done
 # In a landing's gate a check that failed runs once more, after the others
-# and on a quiet slot (slots.mjs), and passes if that run does: never a
-# third time, and nowhere else.
+# on a quiet slot (slots.mjs) and on the real clock (pagetest/clock), and
+# passes if that run does: never a third time, and nowhere else.
 if [ "${PAGE_TEST_LANDING:-}" = 1 ] && [ -n "$failed" ]; then
 	echo "second run of:$failed"
-	export PAGE_TEST_QUIET=1
+	export PAGE_TEST_QUIET=1 PAGE_TEST_CLOCK=real
 	again=$failed
 	failed=""
 	for n in $again; do

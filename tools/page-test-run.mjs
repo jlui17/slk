@@ -68,6 +68,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { always, jumping } from './pagetest/clock/checks.mjs';
 import { status as slots, QUIET_OTHERS, QUIET_WAIT_MS, TIMING_ROWS } from './pagetest/slots.mjs';
 
 const tools = path.dirname(new URL(import.meta.url).pathname);
@@ -217,7 +218,10 @@ function readBy() {
 
 // run runs one check: on the lanes (part 'parallel') or alone, on a quiet
 // slot (part 'alone'), which it waits for however long when wait says so.
-function run(name, part, wait = false) {
+// again says a check that failed on the lanes runs again: on the real
+// clock, so a failure it has only while it skips the time it sleeps
+// (pagetest/clock) is told from one it has on both.
+function run(name, part, { wait = false, again = false } = {}) {
   return new Promise((resolve) => {
     const read = readBy();
     const folder = path.join(shots, part === 'alone' ? `${name}.alone${wait ? '.quiet' : ''}` : name);
@@ -228,7 +232,8 @@ function run(name, part, wait = false) {
     // may run beside it, QUIET_OTHERS at most (it waits for a quiet slot),
     // and its line says how many held a slot as it took its own.
     // tools/page-test-reads.mjs records the files of the repository it reads.
-    const child = spawn(process.execPath, ['--import', path.join(tools, 'page-test-reads.mjs'), `${name}.mjs`], { cwd: dir, env: { ...process.env, PAGE_TEST_SHOTS: folder, PAGE_TEST_READS: `${folder}.reads.json`, PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : '' }, stdio: ['ignore', log, log] });
+    const clock = again ? 'real' : process.env.PAGE_TEST_CLOCK;
+    const child = spawn(process.execPath, ['--import', path.join(tools, 'page-test-reads.mjs'), `${name}.mjs`], { cwd: dir, env: { ...process.env, ...(clock && { PAGE_TEST_CLOCK: clock }), PAGE_TEST_SHOTS: folder, PAGE_TEST_READS: `${folder}.reads.json`, PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : '' }, stdio: ['ignore', log, log] });
     running.set(child.pid, child);
     // The most slots others held at once while it held its own, read
     // every second.
@@ -253,6 +258,7 @@ function run(name, part, wait = false) {
         fails, tally: lines.findLast((l) => /^\d+ passed, \d+ failed$/.test(l)) || '',
       };
       r.ok = r.code === 0 && !r.fail;
+      r.skips = !always.has(name) && (clock ? clock === 'jump' : jumping.has(name));
       try {
         r.reads = JSON.parse(fs.readFileSync(`${folder}.reads.json`, 'utf8'));
       } catch {
@@ -362,7 +368,7 @@ if (tail.length && !stopping) console.log(`serial tail: ${tail.join(' ')}`);
 const alones = new Map();
 for (const n of tail) {
   if (stopping) break;
-  alones.set(n, await run(n, 'alone'));
+  alones.set(n, await run(n, 'alone', { again: !alone.has(n) }));
 }
 // The runs that failed on a slot that was not quiet, of the checks that
 // then ran once more: that last run is the check's result.
@@ -371,7 +377,7 @@ for (const n of tail) {
   if (stopping) break;
   if (!alones.get(n).onceMore) continue;
   notQuiet.set(n, alones.get(n));
-  alones.set(n, await run(n, 'alone', true));
+  alones.set(n, await run(n, 'alone', { wait: true, again: !alone.has(n) }));
 }
 if (stopping) await new Promise(() => {}); // stop() exits
 
@@ -387,6 +393,7 @@ const real = [];
 const once = []; // failed in the parallel part and not run again
 const timing = [];
 const changed = [];
+const skipping = []; // failed while they skipped the time they sleep, passed on the real clock
 const table = [];
 for (const n of checks) {
   const p = results.get(n);
@@ -395,6 +402,7 @@ for (const n of checks) {
   if (alone.has(n)) status = a.ok ? (notQuiet.has(n) ? 'pass on a quiet slot, failed not quiet' : 'pass (alone)') : a.notQuiet ? 'FAIL (alone, not quiet)' : 'FAIL (alone)';
   else if (p.ok) status = 'pass';
   else if (!a) status = 'FAIL in parallel, not run again';
+  else if (a.ok && a.read === p.read && p.skips) status = 'pass alone on the real clock, failed skipping its sleep';
   else if (a.ok) status = a.read === p.read ? 'pass alone, failed in parallel: timing' : 'pass alone on changed files, failed in parallel';
   else status = a.notQuiet ? 'FAIL in parallel, alone not quiet' : 'FAIL in parallel and alone';
   if (a && !a.ok) real.push({ name: n, rows: a.fails });
@@ -402,8 +410,8 @@ for (const n of checks) {
   if (p && !p.ok && a) {
     const aloneRows = new Set(a.fails.map(rowName));
     const rows = p.fails.filter((l) => !aloneRows.has(rowName(l)));
-    if (rows.length) (a.read === p.read ? timing : changed).push({ name: n, rows });
-    if (a.read === p.read) for (const l of rows) fs.appendFileSync(TIMING_ROWS, JSON.stringify({ at: new Date().toISOString(), check: n, row: rowName(l), lanes: Math.min(lanes, parallel.length), ...p.machine, passedQuiet: !a.notQuiet }) + '\n');
+    if (rows.length) (a.read !== p.read ? changed : p.skips ? skipping : timing).push({ name: n, rows });
+    if (a.read === p.read && !p.skips) for (const l of rows) fs.appendFileSync(TIMING_ROWS, JSON.stringify({ at: new Date().toISOString(), check: n, row: rowName(l), lanes: Math.min(lanes, parallel.length), ...p.machine, passedQuiet: !a.notQuiet }) + '\n');
   }
   if (p && notQuiet.has(n)) status += ' (third run)';
   const r = a && !p ? a : p;
@@ -423,6 +431,10 @@ const rows = timing.reduce((k, t) => k + t.rows.length, 0);
 if (timing.length) {
   console.log(`\nfailed in the parallel part, passed alone (timing rows, each written to ${TIMING_ROWS}): ${rows} rows in ${timing.length} checks`);
   for (const t of timing) for (const l of t.rows) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
+}
+if (skipping.length) {
+  console.log(`\nfailed while they skipped the time they sleep, passed alone on the real clock (the row or the clock is wrong; not timing rows, none written): ${skipping.reduce((k, t) => k + t.rows.length, 0)} rows in ${skipping.length} checks`);
+  for (const t of skipping) for (const l of t.rows) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
 }
 if (changed.length) {
   console.log(`\nfailed in the parallel part, passed alone after files the check reads changed (tools/pagetest or the page's; not timing rows, none written): ${changed.reduce((k, t) => k + t.rows.length, 0)} rows in ${changed.length} checks`);
@@ -446,6 +458,8 @@ if (once.length) {
   console.log(`\nfailed in the parallel part, and not run again:`);
   for (const t of once) for (const l of t.rows.length ? t.rows : ['(no FAIL line: see its log)']) console.log(`  ${t.name}: ${l.slice(0, 240)}`);
   console.log(`to run them again alone, each on a quiet slot: tools/page-test.sh --failed-again ${once.map((t) => t.name).join(' ')}`);
+  const skipped = once.map((t) => t.name).filter((n) => results.get(n).skips);
+  if (skipped.length) console.log(`on the real clock (each skipped the time it sleeps): PAGE_TEST_CLOCK=real tools/page-test.sh --lanes 2 ${skipped.join(' ')}`);
 }
 if (leftOut.length) console.log(`\nleft out, as each runs alone on a quiet slot (a landing's gate runs those in its list): ${leftOut.join(', ')}. To run them: tools/page-test.sh --lanes 1 ${leftOut.join(' ')}`);
 console.log(`\n${checks.length} checks in ${secs(performance.now() - t0)} s (parallel part ${secs(parallelMs)} s on ${Math.min(lanes, parallel.length)} lanes, serial tail ${tail.length} checks; ${secs([...results.values(), ...alones.values()].reduce((k, r) => k + r.waited, 0))} s of the checks' waits for a slot, left out of their times); ${real.length + once.length} failed, ${rows} timing rows passed alone. Logs and tallies (run.txt): ${shots}`);

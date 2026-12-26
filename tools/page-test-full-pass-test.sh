@@ -19,6 +19,7 @@ cp "$here/page-test-full-pass.sh" "$r/tools/"
 cat >"$r/tools/page-test.sh" <<'EOS'
 #!/bin/sh
 echo "asked: $*"
+echo "clock: ${PAGE_TEST_CLOCK:-as listed}"
 at=$(dirname "$0")/..
 [ ! -e "$at/nochrome.txt" ] || { echo "page-test: no Chrome found." >&2; exit 2; }
 f=$(cat "$at/fail.txt" 2>/dev/null)
@@ -60,10 +61,11 @@ run() {
 lines() { wc -l <"$kept/passes.tsv" | tr -d ' '; }
 
 echo "on main's newest commit, where every check passes"
-run
+PAGE_TEST_CLOCK=jump run
 sha=$(git -C "$r" rev-parse main)
 is "exit 0" "$rc" 0
 is "it ran the per-commit list, a failed check again alone, and named the list's check that runs alone" "$(head -1 "$kept/$sha.log")" 'asked: --failed-again --per-commit apart'
+is "each check is on the clock its list says, whatever clock the caller's shell names" "$(sed -n 2p "$kept/$sha.log")" 'clock: as listed'
 is "one line in passes.tsv: the commit, passed" "$(cut -f2- "$kept/passes.tsv")" "$sha	passed	"
 is "its worktree and its lock are gone" "$(git -C "$r" worktree list | wc -l | tr -d ' ')|$(ls "$kept" | grep -c '^running$')" '1|0'
 

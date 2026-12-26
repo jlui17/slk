@@ -434,6 +434,7 @@ if (!only.length) {
   state.outcomes = [[p.id, 'pending', '']];
   s.push('channel', 'outcomes'); // the request's own commit, as slk's is
   const his = await until(`!!document.querySelector('#col-chan button.react.mine[data-emoji="eyes"]')`);
+  await sleep(500); // past the double click's time (page.js, multiClick), or it is one with the press before
   await press({ click: '#col-chan button.react[data-emoji="eyes"]' });
   check('a reaction taken back off while Slack has not answered the first press: slk gets the second react, which it takes (it toggles)', his && (await eventually(() => sent('react').length === 2, 1500)), { his, reacts: sent('react').length });
   // Two presses on a reaction before slk draws anything, then slk takes

@@ -69,6 +69,7 @@ cat >"$tmp/gate.sh" <<'EOF'
 echo "$(pwd -P) $(git rev-parse 'HEAD^{tree}')" >>"$GATE_RUNS"
 echo "${SLK_ROLE:-none}" >"$GATE_RUNS.role"
 echo "${PAGE_TEST_LANDING:-none}" >"$GATE_RUNS.landing"
+echo "${PAGE_TEST_CLOCK:-as listed}" >"$GATE_RUNS.clock"
 echo "stand-in gate: ${GATE_MODE:-pass}"
 [ -z "${GATE_SAYS:-}" ] || printf '%s\n' "$GATE_SAYS"
 someone_else_commits() {
@@ -216,7 +217,7 @@ echo "a clean landing"
 new_repo clean
 branch feat a.txt 'a, changed'
 feat_tip=$(git -C "$r" rev-parse feat)
-land -F "$tmp/feat.msg" feat
+PAGE_TEST_CLOCK=jump land -F "$tmp/feat.msg" feat
 is "exit 0" "$rc" 0
 is "main moved forward by one commit" "$(git -C "$r" rev-list --count "$base..main")" 1
 is "the commit's only parent is the main it started from: a squash, no merge commit" "$(git -C "$r" rev-parse 'main^@')" "$base"
@@ -234,6 +235,7 @@ has "it prints the push command" "$out" 'not pushed. To push: git push --no-foll
 has "it says, loudly, that the gate was not the repo's" "$out" "land: WARNING: --gate was given, so the repo's gate (the tools' tests, go-check and the page checks) does NOT run. In its place: sh $tmp/gate.sh"
 is "the gate ran in the agent role" "$(cat "$GATE_RUNS.role")" agent
 is "the gate ran as a landing's, so its page checks go ahead of the checks that wait for a slot" "$(cat "$GATE_RUNS.landing")" 1
+is "each of its page checks is on the clock its list says, whatever clock the lander's shell names" "$(cat "$GATE_RUNS.clock")" 'as listed'
 hasnt "it says nothing of a second run" "$out" 'second run'
 new_repo started-in-the-user-role
 branch feat a.txt 'a, changed'

@@ -403,6 +403,7 @@ const lines = await js(`(() => {
 })()`);
 check('the notice says what happened in the strong ink, never cut, over the thread\'s title, muted, on two lines at most, here shown whole', lines.what === 'Back in your list' && lines.title === lines.rowTitle && lines.whatInk && lines.titleInk && lines.whatWhole && lines.titleTwo && lines.shown, lines);
 await shotAll('notice-row');
+await until(() => js("!document.querySelector('#pinned .pn-ring')")); // that notice's own ring
 await show('notice-shelf.html');
 const shelfRing = await js("document.querySelector('#pinned .pn-ring')?.dataset.key || ''");
 check('a notice about a row in a folded shelf rings the shelf\'s header', shelfRing === 'shelf:settled', shelfRing);

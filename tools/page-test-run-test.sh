@@ -16,10 +16,13 @@
 # each hold fine and apart; the area still holds apart alone. HOME is
 # the temp folder, so the rows go to a
 # timing-rows.jsonl of its own. Needs node: no Chrome, and the stand-ins
-# take no slot.
+# take no slot. sleepy is a check that skips the time it sleeps
+# (pagetest/clock/checks.mjs names it) and fails, but told
+# PAGE_TEST_CLOCK=real it passes; it says nothing of its clock, as a check
+# that dies before its tally does not.
 # tools/tools-test.sh runs it; alone: tools/page-test-run-test.sh
 set -uo pipefail
-unset PAGE_TEST_LANDING PAGE_TEST_QUIET PAGE_TEST_ROWS PAGE_TEST_SHOTS PAGE_TEST_KEEP
+unset PAGE_TEST_CLOCK PAGE_TEST_LANDING PAGE_TEST_QUIET PAGE_TEST_ROWS PAGE_TEST_SHOTS PAGE_TEST_KEEP
 
 here=$(cd "$(dirname "$0")" && pwd -P)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/slk-page-test-run-test.XXXXXX")
@@ -31,14 +34,17 @@ mkdir -p "$tmp/tmp" "$tmp/tools/pagetest" "$(dirname "$rows")"
 export HOME=$tmp TMPDIR=$tmp/tmp RUNS=$tmp.runs
 cp "$here/page-test-run.mjs" "$here/page-test-reads.mjs" "$here/page-test-lists.mjs" "$tmp/tools/"
 cp "$here/pagetest/slots.mjs" "$tmp/tools/pagetest/slots.mjs"
+mkdir "$tmp/tools/pagetest/clock"
+echo "export const always = new Set(); export const jumping = new Set(['sleepy']);" >"$tmp/tools/pagetest/clock/checks.mjs"
 cat >"$tmp/tools/pagetest/fine.mjs" <<'EOF'
 import fs from 'node:fs';
 import path from 'node:path';
 const name = path.basename(process.argv[1], '.mjs');
 const told = process.env.PAGE_TEST_QUIET;
 fs.appendFileSync(process.env.RUNS, `${name} ${told === '1' ? 'on a quiet slot' : told === 'wait' ? 'on a quiet slot, however long the wait' : 'on the lanes'}\n`);
+fs.appendFileSync(`${process.env.RUNS}.clocks`, `${name} ${process.env.PAGE_TEST_CLOCK || 'as listed'}\n`);
 const run = fs.readFileSync(process.env.RUNS, 'utf8').split('\n').filter((l) => l.startsWith(`${name} `)).length;
-const fails = (['flaky', 'fixed'].includes(name) && run === 1) || (['crowded', 'long', 'joined'].includes(name) && told !== 'wait') || ['noisy', 'loud', 'stuck'].includes(name);
+const fails = (['flaky', 'fixed'].includes(name) && run === 1) || (['crowded', 'long', 'joined'].includes(name) && told !== 'wait') || ['noisy', 'loud', 'stuck'].includes(name) || (name === 'sleepy' && process.env.PAGE_TEST_CLOCK !== 'real');
 if (['crowded', 'noisy', 'loud'].includes(name)) console.log(`INFO slot: waited 300.2 s for a quiet slot, ${told === 'wait' || name === 'loud' ? 2 : 5} others held`);
 // long, joined and stuck hold a slot with 6 others held, until the runner
 // has looked (every second): long's keeps nobody out any more (its
@@ -60,7 +66,7 @@ if (fails) console.log(`FAIL  ${name}: the row that failed on the lanes  {"after
 console.log(`1 passed, ${fails ? 1 : 0} failed`);
 process.exit(fails ? 1 : 0);
 EOF
-for n in flaky fixed joined stuck; do cp "$tmp/tools/pagetest/fine.mjs" "$tmp/tools/pagetest/$n.mjs"; done
+for n in flaky fixed joined stuck sleepy; do cp "$tmp/tools/pagetest/fine.mjs" "$tmp/tools/pagetest/$n.mjs"; done
 for n in apart crowded noisy loud long; do { echo '// page-test: alone' && cat "$tmp/tools/pagetest/fine.mjs"; } >"$tmp/tools/pagetest/$n.mjs"; done
 printf 'fine\napart\n' >"$tmp/tools/page-test-fast.txt"
 printf 'fine\napart\n' >"$tmp/tools/page-test-per-commit.txt"
@@ -101,7 +107,7 @@ $2" ;;
 # two lanes; $out, $rc, $ran: each run of a check, in order, and
 # $written: the checks of the timing rows written so far.
 lanes_run() {
-  rm -f "$RUNS"
+  rm -f "$RUNS" "$RUNS.clocks"
   out=$(node "$tmp/tools/page-test-run.mjs" --lanes 2 "$@" 2>&1)
   rc=$?
   ran=$(sort "$RUNS" 2>/dev/null)
@@ -136,6 +142,22 @@ hasnt "and is not called timing" "$out" 'failed in parallel: timing'
 has "the row is named, as no timing row" "$out" 'not timing rows, none written): 1 rows in 1 checks'
 is "and no row of it is written" "$written" 'flaky: flaky: the row that failed on the lanes'
 
+echo "a check that skips the time it sleeps, fails on the lanes and passes again on the real clock"
+lanes_run --failed-again sleepy fine
+is "the run passes" "$rc" 0
+is "the second run was on a quiet slot" "$ran" 'fine on the lanes
+sleepy on a quiet slot
+sleepy on the lanes'
+has "its result says which clock it failed on" "$out" 'pass alone on the real clock, failed skipping its sleep'
+hasnt "and is not called timing" "$out" 'failed in parallel: timing'
+has "the row is named, as one the skipping clock alone fails" "$out" 'failed while they skipped the time they sleep, passed alone on the real clock (the row or the clock is wrong; not timing rows, none written): 1 rows in 1 checks
+  sleepy: FAIL  sleepy: the row that failed on the lanes'
+is "and no row of it is written" "$written" 'flaky: flaky: the row that failed on the lanes'
+echo "the same, outside a run that asks again"
+lanes_run sleepy fine
+is "the run fails" "$rc" 1
+has "one line says how to run it on the real clock" "$out" 'on the real clock (each skipped the time it sleeps): PAGE_TEST_CLOCK=real tools/page-test.sh --lanes 2 sleepy'
+
 echo "in a landing's gate, which asks with no flag"
 PAGE_TEST_LANDING=1 lanes_run flaky fine
 is "the run passes" "$rc" 0
@@ -164,12 +186,12 @@ for tier in --fast --per-commit '--area side'; do
   has "one line names it and says how to run it" "$out" "$left_out"
   hasnt "and the table has no row of it" "$out" 'apart   '
 done
-echo "the same in a run of every check (--all), which fails on the four other checks that fail"
+echo "the same in a run of every check (--all), which fails on the five other checks that fail"
 lanes_run --all
 is "the run fails, on the checks that failed" "$rc" 1
 hasnt "it did not run" "$ran" 'apart'
 has "one line names each such check and says how to run them" "$out" 'left out, as each runs alone on a quiet slot (a landing'"'"'s gate runs those in its list): apart, crowded, long, loud, noisy. To run them: tools/page-test.sh --lanes 1 apart crowded long loud noisy'
-is "the last line counts those four" "$(printf '%s\n' "$out" | tail -1 | sed -n 's/.*; \([0-9]* failed\), .*/\1/p')" '4 failed'
+is "the last line counts those five" "$(printf '%s\n' "$out" | tail -1 | sed -n 's/.*; \([0-9]* failed\), .*/\1/p')" '5 failed'
 echo "and in a list's run that holds no other check (--area still)"
 lanes_run --area still
 is "the run passes, with nothing run" "$rc$ran" 0
@@ -218,6 +240,10 @@ has "its result says so" "$out" 'pass alone, failed in parallel: timing (third r
 has "and the row that failed the second time is named" "$out" 'failed alone on a slot that was not quiet, passed on a quiet one: 1 rows in 1 checks
   joined: FAIL  joined: the row that failed on the lanes'
 is "its timing row says it passed on a quiet slot" "$(tail -1 "$rows" | sed -n 's/.*"check":"\([a-z]*\)".*"passedQuiet":\([a-z]*\).*/\1 \2/p')" 'joined true'
+is "its first run is on the clock its list says, the two after it on the real one" "$(grep joined "$RUNS.clocks")" 'joined as listed
+joined real
+joined real'
+
 echo "in a landing's gate, one that fails the third time too"
 PAGE_TEST_LANDING=1 lanes_run stuck fine
 is "the run fails, after three runs and no more" "$rc $(printf '%s\n' "$ran" | grep -c stuck)" '1 3'

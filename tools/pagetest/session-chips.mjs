@@ -1126,6 +1126,7 @@ await sleep(200);
 const twice = { open: await menuOpen(), sent: posts(from).map((p) => `${p.option} ${p.value}`) };
 // Rested, the row takes the click.
 from = s.posts.length;
+await sleep(500); // past the double click's time (page.js, multiClick), or it is one with the click before
 if (effortDown.now) await page.mouse(...effortDown.now.last, true);
 await sleep(200);
 const rested = posts(from).map((p) => `${p.option} ${p.value}`);

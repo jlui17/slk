@@ -20,6 +20,7 @@
 # again only when asked (--failed-again).
 #
 static
+clock-skips
 no-wasm
 late
 still-shown

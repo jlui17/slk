@@ -18,6 +18,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { take, isQuietNow, QUIET_HOLD_MS } from './slots.mjs';
 import { wholeKnown } from './whole/known.mjs';
+import * as clock from './clock/clock.mjs';
 
 export const here = path.dirname(new URL(import.meta.url).pathname);
 export const assets = process.env.PAGE_TEST_ASSETS || path.resolve(here, '../../internal/gui/assets');
@@ -688,7 +689,7 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     // APP_PORT is shut before any host is let through. An EXCLUDE would
     // let its host through at every port, that one too.
     `--host-resolver-rules=${[`MAP *:${APP_PORT} ~NOTFOUND`, 'MAP 127.0.0.1 127.0.0.1', ...loopbackNames.map((name) => `MAP ${name} 127.0.0.1`), 'MAP * ~NOTFOUND'].join(' , ')}`,
-    `--user-data-dir=${profile}`, `--window-size=${width},${height}`, ...flags, 'about:blank',
+    `--user-data-dir=${profile}`, `--window-size=${width},${height}`, ...clock.chromeFlags, ...flags, 'about:blank',
   ], { stdio: 'ignore', detached: true });
   stopChrome = () => {
     // Chrome keeps its socket in a folder it makes in the Mac's own temp
@@ -738,6 +739,7 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.id && waiting.has(m.id)) {
+      clock.answered(m.id);
       waiting.get(m.id)(m);
       waiting.delete(m.id);
     }
@@ -747,11 +749,15 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
     if (m.method === 'Runtime.bindingCalled' && m.params.name === CLIPBOARD_NODE) clipboardAsked(m.params);
     if (m.method) for (const f of listeners) f(m);
   };
-  b.cdp = (method, params = {}) => {
+  const sendCall = (method, params, ofCheck) => {
     const id = ++seq;
+    if (ofCheck) clock.called(id, method, params);
     ws.send(JSON.stringify({ id, method, params }));
     return new Promise((r, j) => waiting.set(id, (m) => (m.error ? j(new Error(method + ': ' + m.error.message)) : r(m.result))));
   };
+  // On the real clock each call goes out in the order it was made, an
+  // input among them.
+  b.cdp = (method, params = {}) => (clock.on && method.startsWith('Input.') ? clock.named(params).then((p) => sendCall(method, p, true)) : sendCall(method, params, true));
   // Every press a check sends, a mouse's mousePressed or a finger's
   // touchStart, starts as the reader's does: he looks before he presses,
   // so it waits until the page would take it by the still rule
@@ -1132,6 +1138,7 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   await b.cdp('Runtime.enable');
   await b.cdp('Log.enable');
   await b.cdp('Page.enable');
+  await clock.attach(sendCall);
   await b.cdp('Runtime.addBinding', { name: CLIPBOARD_NODE });
   await b.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${clipboardStandIn})(${JSON.stringify(CLIPBOARD_NODE)}, ${JSON.stringify(CLIPBOARD_PAGE)})` });
   b.clipboard = {
@@ -1575,6 +1582,7 @@ export function done() {
   if (layerBreaks.length) check('with a layer open, the cursor is inside the top layer after every act (page.js, cursorToTop)', false, layerBreaks.slice(0, 12));
   wholeDone();
   if (presses.sent) console.log(`INFO presses: ${presses.sent} sent, ${presses.waited} waited for the still time, named as refused at the start: ${JSON.stringify(Object.fromEntries(presses.named))}`);
+  if (clock.on) console.log(clock.says());
   console.log(`${passes} passed, ${failures} failed`);
   // On macOS a pipe takes writes asynchronously: exit once they are out, or
   // the last lines of a long run are lost.
