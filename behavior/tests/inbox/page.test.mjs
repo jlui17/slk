@@ -13,6 +13,9 @@ const chrome = chromeForThisFile();
 const OPEN = '↵\nOpen';
 const DONE = 'e\nMark done';
 const BACK = 'Esc\nBack';
+// A waiting row's own Mark done button, which shows on the selected row
+// alone while the mouse is on none.
+const ROW_DONE = 'Mark done (e)';
 const hasButton = async (page, label) => (await page.buttons()).some((b) => b.label === label);
 const hasField = async (page, label) => (await page.fields()).some((f) => label.test(f.label));
 
@@ -30,17 +33,21 @@ async function unchanged(s, was, what, sent = true) {
   });
 }
 
-// inboxOpen opens the page of s on #general, shows the Inbox over it and
-// puts the keyboard on its first row.
-async function inboxOpen(s, firstWords) {
+// inboxOpen opens the page of s on #general, shows the Inbox over it
+// (words are on a row of it) and puts the keyboard in it with l. The
+// keyboard coming into the Inbox starts on its first row, the row with
+// first: that row's own Mark done button shows, and no other row's.
+async function inboxOpen(s, words, first = words) {
   const page = await chrome.open(s.w, s.app);
   await page.until((text) => text.includes('Reminder: the floor plan is pinned in the lobby.'), '#general');
   await page.press((await page.buttons()).find((b) => /^Inbox/.test(b.label)).label);
-  await page.until((text) => text.includes('Waiting for you') && text.includes(firstWords), 'the Inbox over the conversation, with its rows');
+  await page.until((text) => text.includes('Waiting for you') && text.includes(words), 'the Inbox over the conversation, with its rows');
   await page.key('l');
   await page.until(() => hasButton(page, BACK), 'the keyboard in the Inbox (Back in the key line)');
-  await page.key('j');
-  await page.until(() => hasButton(page, DONE), 'the first row selected (Mark done in the key line)');
+  await page.until(async () => {
+    const own = (await page.buttons()).filter((b) => b.label === ROW_DONE);
+    return own.length === 1 && own[0].near.includes(first) && (await hasButton(page, DONE));
+  }, `the first row selected as the keyboard came in: Mark done in the key line, and a Mark done button of its own on the row with "${first}" alone`);
   return page;
 }
 
@@ -234,7 +241,7 @@ behavior('inbox/hint-acts-only-on-its-row', 'with the Inbox\'s last row selected
   }
   const rows = await inboxRows(r);
   assert.equal(rows.at(-1).channel, launch.id, 'the last row is #launch\'s, the oldest ask');
-  const page = await inboxOpen(s, 'sign for the banner');
+  const page = await inboxOpen(s, 'sign for the banner', `who has the key to ${BAYS.at(-1)}`);
   await page.key('G');
   // A row's own button (the mention in its text) is on screen only while
   // the row is.
