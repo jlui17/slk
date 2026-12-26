@@ -20,8 +20,10 @@
 // than the column shows its start on j, to be read from there, and G
 // puts the column at its end whatever the message's height.
 //
-// SELECTED_ONLY=<regex> runs the cells whose name matches. Run on
-// lib.mjs's stub and headless Chrome; every name is invented.
+// A landing's gate runs the cells of GATE; the full pass on main
+// (PAGE_TEST_FULL=1) runs every cell. SELECTED_ONLY=<regex> runs those of
+// every cell whose name matches. Run on lib.mjs's stub and headless
+// Chrome; every name is invented.
 //
 //   node tools/pagetest/selected-whole.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
@@ -251,7 +253,10 @@ const view = async (m, w, h, id) => {
   await page.asReader(`slk.pinned.view(${JSON.stringify(m)})`);
   await keysIn(id);
   await still(id);
-  await wheel(6000, id);
+  // Only as far as the end is: after a wheel that has nowhere to go, a
+  // Chrome with the skipping clock's switches draws no more frames.
+  const left = await js(`(() => { const s = document.getElementById('${id}'); return Math.round(s.scrollHeight - s.scrollTop - s.clientHeight); })()`);
+  if (left) await wheel(left, id);
   await park();
 };
 const pick = async (id) => {
@@ -322,47 +327,74 @@ async function cell({ col, m, w, h, kind = 'one line', reach, theme = '', sessio
 const SIZES = [[1440, 900], [1100, 900], [760, 900], [1440, 520]];
 const REACHES = Object.keys(reaches);
 const SLUG = Object.fromEntries(REACHES.map((r, i) => [r, ['G', 'j-to-the-last', 'j-to-the-one-before', 'k-up'][i]]));
-// Every size, both columns, each way to the foot: a one-line message.
-for (const [w, h] of SIZES) {
-  for (const col of ['thread', 'channel']) {
-    for (const reach of REACHES) await cell({ col, m: col === 'thread' ? 'thread' : 'slack', w, h, reach, shot: w === 1440 && h === 900 && col === 'thread' ? `selected-whole-1440-thread-${SLUG[reach]}` : '' });
+// The gate's cells, all of them among the whole set's: by G and by j down
+// to the last message in both columns at the three widths, the Claude
+// Code panel there and gone, the last message of one line and of several;
+// and the two steps that stop by the message's margin alone, j to the one
+// before the last and k past the top edge.
+const [G, J_LAST, J_BEFORE, K_UP] = REACHES;
+const thread = { col: 'thread', m: 'thread', h: 900 };
+const channel = { col: 'channel', m: 'slack', h: 900 };
+const GATE = [
+  { ...thread, w: 1440, reach: G, kind: 'several lines' },
+  { ...thread, w: 1440, reach: J_LAST },
+  { ...thread, w: 1440, reach: J_BEFORE },
+  { ...thread, w: 1440, reach: K_UP },
+  { ...thread, w: 1440, reach: J_LAST, session: false },
+  { ...thread, w: 1100, reach: G },
+  { ...thread, w: 1100, reach: J_LAST },
+  { ...thread, w: 760, reach: G, session: false },
+  { ...thread, w: 760, reach: J_LAST },
+  { ...channel, w: 1440, reach: G },
+  { ...channel, w: 1440, reach: J_LAST, kind: 'several lines' },
+  { ...channel, w: 1100, reach: J_LAST },
+  { ...channel, w: 760, reach: G },
+];
+async function everyCell() {
+  // Every size, both columns, each way to the foot: a one-line message.
+  for (const [w, h] of SIZES) {
+    for (const col of ['thread', 'channel']) {
+      for (const reach of REACHES) await cell({ col, m: col === 'thread' ? 'thread' : 'slack', w, h, reach, shot: w === 1440 && h === 900 && col === 'thread' ? `selected-whole-1440-thread-${SLUG[reach]}` : '' });
+    }
   }
-}
-// The other look, where both columns always show.
-for (const col of ['thread', 'channel']) {
-  for (const reach of REACHES) await cell({ col, m: 'thread', w: 1440, h: 900, reach, look: 'slk' });
-}
-// Every kind of last message, in both columns, by G and by j.
-for (const kind of Object.keys(KINDS).filter((k) => k !== 'one line')) {
+  // The other look, where both columns always show.
   for (const col of ['thread', 'channel']) {
-    if (kind === 'a replies line' && col === 'thread') continue;
-    for (const reach of REACHES.slice(0, 2)) await cell({ col, m: col === 'thread' ? 'thread' : 'slack', w: 1440, h: 900, kind, reach });
+    for (const reach of REACHES) await cell({ col, m: 'thread', w: 1440, h: 900, reach, look: 'slk' });
   }
+  // Every kind of last message, in both columns, by G and by j.
+  for (const kind of Object.keys(KINDS).filter((k) => k !== 'one line')) {
+    for (const col of ['thread', 'channel']) {
+      if (kind === 'a replies line' && col === 'thread') continue;
+      for (const reach of REACHES.slice(0, 2)) await cell({ col, m: col === 'thread' ? 'thread' : 'slack', w: 1440, h: 900, kind, reach });
+    }
+  }
+  // The box holding four lines, the typing line, no Claude Code panel.
+  for (const reach of REACHES) {
+    await cell({ col: 'thread', m: 'thread', w: 1440, h: 900, reach, lines: 4 });
+    await cell({ col: 'thread', m: 'thread', w: 1440, h: 900, reach, live: 'Claude is thinking...' });
+    await cell({ col: 'thread', m: 'thread', w: 1440, h: 900, reach, live: 'Claude is thinking...', look: 'slk' });
+    await cell({ col: 'thread', m: 'thread', w: 1440, h: 900, reach, session: false });
+    await cell({ col: 'thread', m: 'thread', w: 760, h: 900, reach, session: false });
+  }
+  // A theme that draws a picture on the box, for which the box keeps room.
+  await load();
+  await view('thread', 1440, 900, 'stream');
+  await pick('harbor-night');
+  for (const [w, h] of SIZES) {
+    for (const reach of REACHES) await cell({ col: 'thread', m: 'thread', w, h, reach, theme: 'harbor-night', shot: w === 1440 && h === 900 ? `selected-whole-1440-thread-theme-${SLUG[reach]}` : '' });
+  }
+  for (const reach of REACHES) {
+    await cell({ col: 'thread', m: 'thread', w: 1440, h: 900, reach, theme: 'harbor-night', kind: 'several lines' });
+    await cell({ col: 'thread', m: 'thread', w: 1440, h: 900, reach, theme: 'harbor-night', lines: 4 });
+    await cell({ col: 'channel', m: 'slack', w: 1440, h: 900, reach, theme: 'harbor-night' });
+  }
+  await pick('');
 }
-// The box holding four lines, the typing line, no Claude Code panel.
-for (const reach of REACHES) {
-  await cell({ col: 'thread', m: 'thread', w: 1440, h: 900, reach, lines: 4 });
-  await cell({ col: 'thread', m: 'thread', w: 1440, h: 900, reach, live: 'Claude is thinking...' });
-  await cell({ col: 'thread', m: 'thread', w: 1440, h: 900, reach, live: 'Claude is thinking...', look: 'slk' });
-  await cell({ col: 'thread', m: 'thread', w: 1440, h: 900, reach, session: false });
-  await cell({ col: 'thread', m: 'thread', w: 760, h: 900, reach, session: false });
-}
-// A theme that draws a picture on the box, for which the box keeps room.
-await load();
-await view('thread', 1440, 900, 'stream');
-await pick('harbor-night');
-for (const [w, h] of SIZES) {
-  for (const reach of REACHES) await cell({ col: 'thread', m: 'thread', w, h, reach, theme: 'harbor-night', shot: w === 1440 && h === 900 ? `selected-whole-1440-thread-theme-${SLUG[reach]}` : '' });
-}
-for (const reach of REACHES) {
-  await cell({ col: 'thread', m: 'thread', w: 1440, h: 900, reach, theme: 'harbor-night', kind: 'several lines' });
-  await cell({ col: 'thread', m: 'thread', w: 1440, h: 900, reach, theme: 'harbor-night', lines: 4 });
-  await cell({ col: 'channel', m: 'slack', w: 1440, h: 900, reach, theme: 'harbor-night' });
-}
-await pick('');
+if (process.env.PAGE_TEST_FULL === '1' || only) await everyCell();
+else for (const c of GATE) await cell(c);
 
 const cut = results.filter((r) => r.fits && !whole(r));
 console.log(`INFO ${results.length} cells, ${cut.length} with a message that fits its column and is not whole${cut.length ? `: hidden by ${[...new Set(cut.map((r) => r.by))].join(', ')}; the most ${Math.max(...cut.flatMap((r) => Object.values(r.under).filter((v) => v !== null)))} px` : ''}`);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
-// page-test: areas=thread
+// page-test: gate skips areas=thread
