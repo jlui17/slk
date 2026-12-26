@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { placers } from './placers/table.mjs';
-import { assets, check, done, here } from './lib.mjs';
+import { assets, check, done, here, assetNames, assetText } from './lib.mjs';
 import { always, jumping, realOnly } from './clock/checks.mjs';
 import { areaNames, checkNames, tierOf } from '../page-test-tiers.mjs';
 import { scrollers } from './scrollers/table.mjs';
@@ -43,8 +43,8 @@ function code(text) {
 // Each script's lines, comments out; and page.js's and select.js's own
 // choke points cut out of what is looked at (blank lines in their place).
 const scripts = new Map();
-for (const f of fs.readdirSync(assets).filter((f) => f.endsWith('.js') || f.endsWith('.html')).sort()) {
-  scripts.set(f, code(fs.readFileSync(path.join(assets, f), 'utf8')));
+for (const f of assetNames().filter((f) => f.endsWith('.js') || f.endsWith('.html')).sort()) {
+  scripts.set(f, code(assetText(f)));
 }
 
 // cut blanks the lines of file from the line that starts with from to
@@ -441,9 +441,9 @@ const postSites = {
   'jump.js': [1, 'Jump\'s search in Slack, a read'],
   'search.js': [1, 'a search of messages, a read'],
 };
-const fresh = (f) => code(fs.readFileSync(path.join(assets, f), 'utf8'));
+const fresh = (f) => code(assetText(f));
 const posting = [];
-for (const f of fs.readdirSync(assets).filter((x) => x.endsWith('.js') || x.endsWith('.html'))) {
+for (const f of assetNames().filter((x) => x.endsWith('.js') || x.endsWith('.html'))) {
   fresh(f).forEach((l, i) => /method:\s*'POST'|\.open\(\s*'POST'/i.test(l) && posting.push([f, i + 1]));
 }
 const linesOf = (f) => posting.filter(([x]) => x === f).map(([, n]) => n);
@@ -498,7 +498,7 @@ check('every action slk takes from the page declares where it leaves his keys (l
 const guardSrc = scripts.get('page.js').join('\n');
 // pageCode is page.js with nothing cut (slk.post is one of its choke
 // points).
-const pageCode = code(fs.readFileSync(path.join(assets, 'page.js'), 'utf8')).join('\n');
+const pageCode = code(assetText('page.js')).join('\n');
 const tables = new Function(`${guardSrc.match(/^const landings = \{[\s\S]*?^\};$/m)[0]}\n${guardSrc.match(/^const movesSame = [\s\S]*?^const groundMoves = \{[\s\S]*?^\};$/m)[0]}\n${guardSrc.match(/^const slashMoves = .*$/m)[0]}\n${guardSrc.match(/^const threadsViewMoves = .*$/m)[0]}\nreturn { landings, groundMoves, slashMoves, threadsViewMoves };`)();
 const groundLanding = (l) => l.split('|').some((d) => ['list', 'channel', 'thread', 'here'].includes(d));
 const needRow = Object.keys(tables.landings).filter((t) => groundLanding(tables.landings[t]));
@@ -548,14 +548,14 @@ check("the page's onceTypes is slk's rows that wait for Slack and are not marked
 // Each script that posts one names that field (an edit names its own),
 // and the Claude Code panel's send names its box for a prompt and for an
 // answer typed in it (session.js, send's from).
-const textPosts = [...scripts.keys()].filter((f) => f.endsWith('.js')).flatMap((file) => [...fs.readFileSync(path.join(assets, file), 'utf8').matchAll(/slk\.post\(\{\s*type: ('send'|'reply'|'edit'|o\.type),[\s\S]*?\}(, \{[^}]*\})?\);/g)].map((m) => ({ file, type: m[1], opts: m[2] || '' })));
+const textPosts = [...scripts.keys()].filter((f) => f.endsWith('.js')).flatMap((file) => [...assetText(file).matchAll(/slk\.post\(\{\s*type: ('send'|'reply'|'edit'|o\.type),[\s\S]*?\}(, \{[^}]*\})?\);/g)].map((m) => ({ file, type: m[1], opts: m[2] || '' })));
 const sessionSrc = scripts.get('session.js').join('\n');
 check('every send, reply and edit names the field whose text it sends, the Claude Code panel\'s prompt and typed answer name its box, and slk.post asks whether slk changed where that box sends of that field, not of the cursor',
   textPosts.length >= 2 && textPosts.every((p) => /\bfield: area\b/.test(p.opts))
     && /slk\.post\(\{ type, id, [^\n]*\}, \{ on, field: from \}\);/.test(sessionSrc) && /send\('answer-session', [^\n]*, null, null, field\);/.test(sessionSrc) && /send\('send-to-session', [^\n]*, null, field\);/.test(sessionSrc)
     && /^ {4}if \(sendTypes\.has\(action\.type\) && field && retargeted\.has\(field\)\) \{$/m.test(pageSrc) && (pageSrc.match(/retargeted\.has\(/g) || []).length === 1,
   textPosts);
-check('slk.post refuses an action on a message that names no message before anything else', /^ {2}post\(action, [^\n]*\n {4}if \(onAMessage\.has\(action\.type\) && !shownMessage\(action\)\) \{\n {6}return Promise\.resolve\(\{ status: 0,/m.test(fs.readFileSync(path.join(assets, 'page.js'), 'utf8')), '');
+check('slk.post refuses an action on a message that names no message before anything else', /^ {2}post\(action, [^\n]*\n {4}if \(onAMessage\.has\(action\.type\) && !shownMessage\(action\)\) \{\n {6}return Promise\.resolve\(\{ status: 0,/m.test(assetText('page.js')), '');
 // No action goes to slk around that lookup: slk.post's fetch is the one
 // request to the action endpoint in the page's scripts (an upload goes to
 // its own endpoint).
@@ -671,8 +671,8 @@ rule('no list of modifier names but modifierKeys (page.js)', [...scripts].flatMa
 // (drawsNothing), never both: page.js placeIn and lib's keepsLayerRule
 // pass over a layer with no el only when it says so.
 const layerSpecs = [];
-for (const f of fs.readdirSync(assets).filter((x) => x.endsWith('.js')).sort()) {
-  const text = code(fs.readFileSync(path.join(assets, f), 'utf8')).join('\n');
+for (const f of assetNames().filter((x) => x.endsWith('.js')).sort()) {
+  const text = code(assetText(f)).join('\n');
   for (const m of text.matchAll(/slk\.layer\(\{/g)) {
     let depth = 0;
     let end = m.index + 'slk.layer('.length;
@@ -763,8 +763,8 @@ check(`every layer has an el or says it draws nothing (drawsNothing), never both
   // [selector, its declarations], a rule inside a [data-look="t3"] block
   // or one whose selector starts with it.
   const t3 = [];
-  for (const f of fs.readdirSync(assets).filter((x) => x.endsWith('.css')).sort()) {
-    const text = fs.readFileSync(path.join(assets, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  for (const f of assetNames().filter((x) => x.endsWith('.css')).sort()) {
+    const text = assetText(f).replace(/\/\*[\s\S]*?\*\//g, '');
     const open = [];
     let from = 0;
     for (let i = 0; i < text.length; i++) {
@@ -798,7 +798,7 @@ check(`every layer has an el or says it draws nothing (drawsNothing), never both
 }
 const libText = fs.readFileSync(new URL('./lib.mjs', import.meta.url), 'utf8');
 check('placeIn and lib\'s keepsLayerRule pass over a layer with no el only when it says it draws nothing',
-  /^function placeIn\(t\) \{\n {2}if \(!t \|\| t\.drawsNothing\) return null;\n {2}const el = t\.el\(\);\n/m.test(fs.readFileSync(path.join(assets, 'page.js'), 'utf8'))
+  /^function placeIn\(t\) \{\n {2}if \(!t \|\| t\.drawsNothing\) return null;\n {2}const el = t\.el\(\);\n/m.test(assetText('page.js'))
   && /if \(t\.drawsNothing\) \{[\s\S]*?\n {6}\}\n {6}const el = t\.el\?\.\(\);\n {6}if \(!el\) return open \+ /.test(libText), '');
 check('the gate stops a modifier alone before any listener', /^function gate\(e\) \{\n {2}if \(!trusted\(e\)\) return;\n {2}if \(modifierAlone\(e\)\) \{\n {4}e\.stopImmediatePropagation\(\);\n {4}return;\n {2}\}$/m.test(scripts.get('page.js').join('\n')), '');
 // The keep (page.js, keepPlace) is the one keeper of a stream's place.
@@ -808,8 +808,8 @@ check('the gate stops a modifier alone before any listener', /^function gate\(e\
 // until it is named, and a named one the scripts no longer have fails as
 // stale. The same for the calls of slk.keepScroll, the page's write that
 // says the scroll is its own.
-const anchorRules = fs.readdirSync(assets).filter((f) => f.endsWith('.css')).sort()
-  .flatMap((f) => fs.readFileSync(path.join(assets, f), 'utf8').split('\n').map((l, i) => [f, i + 1, l]).filter(([, , l]) => /overflow-anchor/.test(l)).map(([f, n, l]) => `${f}:${n}: ${l.trim()}`));
+const anchorRules = assetNames().filter((f) => f.endsWith('.css')).sort()
+  .flatMap((f) => assetText(f).split('\n').map((l, i) => [f, i + 1, l]).filter(([, , l]) => /overflow-anchor/.test(l)).map(([f, n, l]) => `${f}:${n}: ${l.trim()}`));
 check("every stream's scroll anchoring is off in the stylesheet (.stream), and no other rule names it", anchorRules.length === 1 && /^page\.css:\d+: \.stream \{[^}]*overflow-anchor: none;/.test(anchorRules[0]), anchorRules);
 // One box that is no stream names it from script: the Claude Code panel's
 // transcript, whose place the browser keeps through a draw that finds
@@ -818,15 +818,15 @@ check("every stream's scroll anchoring is off in the stylesheet (.stream), and n
 // to leave the transcript short of its end, and Chrome's anchoring took
 // it there by itself).
 const anchorSetter = "session.js: const anchoring = (end) => { if ((talk.style.overflowAnchor === 'none') !== end) talk.style.overflowAnchor = end ? 'none' : ''; };";
-const anchorSets = fs.readdirSync(assets).filter((f) => f.endsWith('.js')).sort()
+const anchorSets = assetNames().filter((f) => f.endsWith('.js')).sort()
   .flatMap((f) => fresh(f).map((l) => l.trim()).filter((l) => /overflowAnchor|overflow-anchor/.test(l)).map((l) => `${f}: ${l}`));
 rule("no script sets scroll anchoring (overflowAnchor, overflow-anchor) but the Claude Code panel, for its transcript at its end", JSON.stringify(anchorSets) === JSON.stringify([anchorSetter]) ? [] : anchorSets.length ? anchorSets : ['session.js no longer sets it: take anchorSetter out']);
 // Every rule that lets a box scroll is a row of the scrollers' table
 // (scrollers/table.mjs), with its gain cells in still-scrollers.mjs or
 // why it needs none, and every row is such a rule; no script makes a box
 // scroll.
-const scrollRules = fs.readdirSync(assets).filter((f) => f.endsWith('.css')).sort()
-  .flatMap((f) => [...fs.readFileSync(path.join(assets, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+const scrollRules = assetNames().filter((f) => f.endsWith('.css')).sort()
+  .flatMap((f) => [...assetText(f).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .filter(([, , body]) => /(^|;)\s*overflow(-[xy])?\s*:[^;]*\b(auto|scroll)\b/.test(body)).map(([, sel]) => `${f} ${sel.trim()}`));
 const scrollRows = scrollers.map((r) => `${r.css} ${r.rule}`);
 check('every rule that lets a box scroll is a row of the scrollers\' table, and every row is one', scrollRules.length === new Set(scrollRules).size && scrollRules.every((r) => scrollRows.includes(r)) && scrollRows.every((r) => scrollRules.includes(r)), { notInTable: scrollRules.filter((r) => !scrollRows.includes(r)), noSuchRule: scrollRows.filter((r) => !scrollRules.includes(r)) });
@@ -834,8 +834,8 @@ check('each row of the scrollers\' table has its gain cells or why it needs none
 // A rule makes a box of the chain fixed or sticky when the last compound
 // of one of its selectors has that box's selector among its simple
 // selectors (.stream, not .stream-in; body as a tag).
-const pinRules = fs.readdirSync(assets).filter((f) => f.endsWith('.css')).sort()
-  .flatMap((f) => [...fs.readFileSync(path.join(assets, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+const pinRules = assetNames().filter((f) => f.endsWith('.css')).sort()
+  .flatMap((f) => [...assetText(f).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
     .filter(([, , body]) => /(^|;)\s*position\s*:\s*(fixed|sticky)\b/.test(body)).map(([, sel]) => [f, sel.trim()]));
 const holds = (sel, box) => sel.split(',').some((s) => {
   const last = s.trim().split(/\s*[>+~]\s*|\s+/).at(-1);
@@ -975,7 +975,7 @@ const keepCallers = [
   ['threadstate.js', 'if (top < 12) slk.keepScroll(stream, stream.scrollTop + top - 12);', "a pinned thread opened at its newest message: the smallest scroll that shows its New line, only while the stream is at its end"],
   ['page.js', "slk.keepScroll(s, want === 'end' ? s.scrollHeight : want);", 'givePlacesBack: a batch of parts and marks ends with each stream where it was, or at its end, where the browser pulled it back into range in the middle of the batch'],
 ];
-const sitesOf = (re) => fs.readdirSync(assets).filter((f) => f.endsWith('.js')).sort().flatMap((f) => fresh(f).map((l) => [f, l.trim()]).filter(([, l]) => re.test(l)));
+const sitesOf = (re) => assetNames().filter((f) => f.endsWith('.js')).sort().flatMap((f) => fresh(f).map((l) => [f, l.trim()]).filter(([, l]) => re.test(l)));
 const named = (sites, list) => ({
   unnamed: sites.filter(([f, l]) => !list.some(([lf, ll]) => lf === f && ll === l)).map(([f, l]) => `${f}: ${l}`),
   stale: list.filter(([lf, ll]) => !sites.some(([f, l]) => f === lf && l === ll)).map(([f, l]) => `${f}: ${l}`),
@@ -1018,7 +1018,7 @@ check(`every call of slk.keepScroll is a named caller (${keepCallers.length}: ${
 
 // ---------- The button-down rules: what a press acts on held still ----------
 // Read from the scripts as written (the cuts above blank some lines).
-const raw = (f) => code(fs.readFileSync(path.join(assets, f), 'utf8'));
+const raw = (f) => code(assetText(f));
 const pageRaw = raw('page.js');
 const selectRaw = raw('select.js');
 const lineOf = (lines, re) => lines.findIndex((l) => re.test(l));
@@ -1158,7 +1158,7 @@ const hisOwn = {
   // through every element under it before the next frame
   // (gesture-restyle.mjs counts them).
   {
-    const sheet = fs.readFileSync(path.join(assets, 'session.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const sheet = assetText('session.css').replace(/\/\*[\s\S]*?\*\//g, '');
     const own = [...sheet.matchAll(/^\[data-look="t3"\] #session \.sp-scroll \{([^}]*)\}/gm)].map((m) => m[1]);
     const writes = find(/\btalk\.style\.clipPath\s*=(?!=)/).map((l) => l.replace(/:\d+:/, ':'));
     const want = ["session.js: talk.style.clipPath = cut ? `inset(${cut}px 0 0 0)` : '';"];
@@ -1166,7 +1166,7 @@ const hisOwn = {
       [...(own.length === 1 && /(^|;)\s*clip-path:\s*inset\(-100vmax\)\s*(;|$)/.test(own[0]) ? [] : [`session.css: the rule of [data-look="t3"] #session .sp-scroll has no clip-path: inset(-100vmax) (${own.length} such rules)`]),
         ...(JSON.stringify(writes) === JSON.stringify(want) ? [] : [`the transcript's clip is written at ${JSON.stringify(writes)}, not at ${JSON.stringify(want)}`])]);
   }
-  const reveal = /--reveal:\s*([\d.]+)(ms|s)\b/.exec(fs.readFileSync(path.join(assets, 'motion.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+  const reveal = /--reveal:\s*([\d.]+)(ms|s)\b/.exec(assetText('motion.css').replace(/\/\*[\s\S]*?\*\//g, ''));
   const still = /^const clickStill = (\d+);/m.exec(pageRaw.join('\n'));
   const ms = reveal ? Number(reveal[1]) * (reveal[2] === 's' ? 1000 : 1) : NaN;
   rule('a glide is shorter than the still time: --reveal (motion.css), the time a glide takes, is under clickStill (page.js), so no measure in the middle of a glide is that old at its end', ms > 0 && ms < Number(still?.[1]) ? [] : [`--reveal is ${reveal ? reveal[0] : 'not found'}, clickStill ${still ? still[1] : 'not found'}`]);
@@ -1294,7 +1294,7 @@ rule("a press selects only a row of a stream, the one the still rule judges (sel
 // which no press listener reads, and the message a layer outside it was
 // opened for (data-of).
 const pressListeners = [];
-for (const f of fs.readdirSync(assets).filter((x) => x.endsWith('.js'))) {
+for (const f of assetNames().filter((x) => x.endsWith('.js'))) {
   const text = raw(f).join('\n');
   for (const m of text.matchAll(/addEventListener\('(click|mousedown|pointerdown|mouseup|pointerup|touchend|auxclick|dblclick|contextmenu)'/g)) {
     let d = 0;
@@ -1505,7 +1505,7 @@ rule("a cut press's touch mousedown lands nothing, as its release and click (the
 // a new one fails until it is named, and a named one gone fails as stale.
 {
   const clears = [];
-  for (const f of fs.readdirSync(assets).filter((x) => x.endsWith('.js')).sort()) {
+  for (const f of assetNames().filter((x) => x.endsWith('.js')).sort()) {
     const ls = fresh(f);
     ls.forEach((l, i) => {
       const m = l.match(/^(\s*)clear\(\) \{$/);
@@ -1538,7 +1538,7 @@ rule("a cut press's touch mousedown lands nothing, as its release and click (the
   const LISTISH = /#list|\.ls\b|\.lsec|\.lviews|\.lrow|\.lhead|\.ws\b|\.vin\b|\.vrow|\.vlist|\.me-group|\.me-row|\[data-key/;
   const MERGED = /(\.ls|\.lsec|\.lviews|\.me-group)['"`]?\)?$/;
   const sites = [];
-  for (const f of fs.readdirSync(assets).filter((x) => x.endsWith('.js')).sort()) {
+  for (const f of assetNames().filter((x) => x.endsWith('.js')).sort()) {
     const ls = fresh(f);
     const from = new Map(); // a name -> the selector it was found by
     for (const l of ls) {
@@ -2031,7 +2031,7 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 // one, and every stamp takes its time from whenShown, which gives the
 // presentationTime of its marker's frame and adds shownSlack.
 {
-  const assetScripts = fs.readdirSync(assets).filter((f) => f.endsWith('.js')).sort();
+  const assetScripts = assetNames().filter((f) => f.endsWith('.js')).sort();
   const frameArgs = assetScripts.flatMap((f) => {
     const lines = raw(f);
     const src = lines.join('\n');
@@ -2111,10 +2111,10 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   if ((src.match(/\bmarkShown\(/g) || []).length !== 3) whenShownHits.push('markShown is called from somewhere other than the entries');
   // The marker counts for an entry only while it paints: transparent ink,
   // opacity 0 or a place below the window got none (page.css).
-  const css = fs.readFileSync(path.join(assets, 'page.css'), 'utf8');
+  const css = assetText('page.css');
   const markRule = css.match(/^\.shown-mark \{\n([\s\S]*?)\n\}$/m)?.[1].replace(/\s+/g, ' ').trim();
   if (markRule !== 'position: fixed; left: 0; top: 0; z-index: 2147483647; font: 1px/1px sans-serif; color: rgba(0, 0, 0, 0.01); pointer-events: none; user-select: none;') whenShownHits.push(`page.css .shown-mark is: ${markRule}`);
-  const marksStyled = fs.readdirSync(assets).filter((f) => f.endsWith('.css')).reduce((n, f) => n + (fs.readFileSync(path.join(assets, f), 'utf8').match(/\.shown-mark\b/g) || []).length, 0);
+  const marksStyled = assetNames().filter((f) => f.endsWith('.css')).reduce((n, f) => n + (assetText(f).match(/\.shown-mark\b/g) || []).length, 0);
   if (marksStyled !== 1) whenShownHits.push(`the stylesheets name .shown-mark ${marksStyled} times, not in its one rule only`);
   rule("whenShown gives a change the presentationTime of the frame its marker painted in ('element' entries), plus shownSlack; three frames deep only where the browser has no 'element' entries", whenShownHits);
   const slack = +pageRaw.join('\n').match(/^const shownSlack = (\d+);/m)?.[1];
@@ -2266,9 +2266,9 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 // page's table (session.js, optionKeys) and slk's rows
 // (threadpage_sessionoptions_fork.go) hold the same keys.
 {
-  const pinnedSrc = fs.readFileSync(path.join(assets, 'look-t3-pinned.js'), 'utf8');
+  const pinnedSrc = assetText('look-t3-pinned.js');
   const sidebar = [...(pinnedSrc.match(/\n  keys: \{([\s\S]*?)\n  \},/)?.[1] || '').matchAll(/^\s*(\w+): '([^']+)'/gm)].map((m) => [m[2], m[1]]);
-  const sessionSrc = fs.readFileSync(path.join(assets, 'session.js'), 'utf8');
+  const sessionSrc = assetText('session.js');
   const panel = [...(sessionSrc.match(/const optionKeys = \{([^}]*)\};/)?.[1] || '').matchAll(/(\w+): '(\w+)'/g)].map((m) => [m[1], m[2]]);
   const goSrc = fs.readFileSync(path.join(here, '..', '..', 'internal', 'ui', 'threadpage_sessionoptions_fork.go'), 'utf8');
   const rows = [...goSrc.matchAll(/\{claudesession\.Option(\w+), "\w+", "(\w*)"\}/g)].filter((m) => m[2]).map((m) => [m[2], m[1].toLowerCase()]);
@@ -2290,7 +2290,7 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   const inRepo = (name) => tracked.some((t) => t === name || t.endsWith(`/${name}`));
   const text = /\.(js|mjs|css|html|sh|py|txt)$/;
   const files = [
-    ...fs.readdirSync(assets).filter((f) => text.test(f)).map((f) => path.join(assets, f)),
+    ...fs.readdirSync(assets, { recursive: true }).filter((f) => text.test(f)).map((f) => path.join(assets, f)),
     ...tracked.filter((t) => t.startsWith('tools/') && text.test(t) && !/(^|\/)zz[_-]/.test(t)).map((t) => path.join(root, t)),
   ];
   // comment is the part of a line that is a comment: all of a line that
@@ -2318,10 +2318,10 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 // the one stylesheet that draws by them, so the mark has one look.
 {
   const named = /has-keys|keys-target/;
-  const sheets = fs.readdirSync(assets).filter((f) => f.endsWith('.css') && f !== 'haskeys.css').sort();
+  const sheets = assetNames().filter((f) => f.endsWith('.css') && f !== 'haskeys.css').sort();
   rule('only haskeys.js writes the classes has-keys and keys-target, in one line, and only haskeys.css draws by them', [
     ...find(named, ['haskeys.js']),
-    ...sheets.flatMap((f) => fs.readFileSync(path.join(assets, f), 'utf8').split('\n').flatMap((l, i) => (named.test(l) ? [`${f}:${i + 1}: ${l.trim().slice(0, 120)}`] : []))),
+    ...sheets.flatMap((f) => assetText(f).split('\n').flatMap((l, i) => (named.test(l) ? [`${f}:${i + 1}: ${l.trim().slice(0, 120)}`] : []))),
     ...((scripts.get('haskeys.js') || []).filter((l) => /classList\.(add|toggle)\(/.test(l)).length === 1 ? [] : ['haskeys.js: the classes are not written in exactly one line']),
   ]);
 }

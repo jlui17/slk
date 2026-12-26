@@ -20,11 +20,9 @@
 // Then that the page never says slk moved after a press outside, the
 // page's rule for the cursor and the layers (lib's layerRule, after every
 // act), and that one Esc then closes the top layer. Invented content.
-import { check, done, deadlineIn, sleep, assets } from './lib.mjs';
+import { check, done, deadlineIn, sleep, assetText } from './lib.mjs';
 import { reset, caughtUp, reload } from './holdwalk/table.mjs';
 import { layers, page, js, s, state, isOpen, t3 } from './layers/setup.mjs';
-import fs from 'node:fs';
-import path from 'node:path';
 
 deadlineIn(9_000_000);
 state.refuse = () => false;
@@ -39,7 +37,7 @@ const NOTICE = "document.body.innerText.match(/Keys held|slk moved|on its own|Go
 const quiet = new Set(['seen', 'look', 'typing', 'read', 'draft', 'draft-preview', 'emoji-list', 'forward-list', 'message-more', 'jump-list', 'complete-list', 'people-list', 'profile', 'shortcut-list', 'older']);
 
 // The outcomes as page.js declares them, read from its table.
-const pageJS = fs.readFileSync(path.join(assets, 'page.js'), 'utf8');
+const pageJS = assetText('page.js');
 const table = pageJS.match(/^const outsidePress = \{\n([\s\S]*?)^\};/m)[1];
 const outcome = Object.fromEntries([...table.matchAll(/(?:'([a-z-]+)'|\b([a-z]+)):\s*'([a-z ]+)'/g)].map((m) => [m[1] || m[2], m[3]]));
 

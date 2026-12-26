@@ -209,7 +209,7 @@ page_covers, unplaced = [], []
 for p in sorted(changed):
     if not p.startswith(ASSETS):
         continue
-    c = os.path.basename(p).rsplit(".", 1)[0]
+    c = p[len(ASSETS):].split("/")[0].rsplit(".", 1)[0]  # a part of session.js is in the folder session
     if is_check(c):
         page_covers.append(c)
     else:

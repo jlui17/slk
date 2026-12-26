@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -17,9 +18,17 @@ import (
 // sessionScript is the page's script for the Claude Code panel.
 func sessionScript(t *testing.T) string {
 	t.Helper()
-	js, err := os.ReadFile("../gui/assets/session.js")
-	if err != nil {
-		t.Fatal(err)
+	parts, err := filepath.Glob("../gui/assets/session/*.js")
+	if err != nil || len(parts) == 0 {
+		t.Fatalf("no parts of session.js: %v", err)
+	}
+	var js []byte
+	for _, p := range parts {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		js = append(js, b...)
 	}
 	return string(js)
 }

@@ -6,9 +6,7 @@
 // layers and fields).
 //
 //   node tools/pagetest/layers-mods.mjs   (tools/page-test.sh runs every check)
-import fs from 'node:fs';
-import path from 'node:path';
-import { check, done, sleep, deadlineIn, assets } from './lib.mjs';
+import { check, done, sleep, deadlineIn, assetText } from './lib.mjs';
 import { page, js, until, isOpen, press, showView, layers, closeAll, fields, sel, blur, P } from './layers/setup.mjs';
 
 // Every layer, field and ground place times each modifier alone: about
@@ -126,7 +124,7 @@ await closeAll();
 // the browser does not know (unnamedKeys): '' and 'Unidentified'. Chrome
 // gives the one sent as OS no name (key ''), so OS is one of those too.
 const keyOf = { Shift: ['ShiftLeft', 16, 8], Control: ['ControlLeft', 17, 2], Alt: ['AltLeft', 18, 1], Meta: ['MetaLeft', 91, 4], CapsLock: ['CapsLock', 20, 0], AltGraph: ['AltRight', 225, 0], NumLock: ['NumLock', 144, 0], ScrollLock: ['ScrollLock', 145, 0], OS: ['OSLeft', 91, 0], '': ['', 0, 0], Unidentified: ['', 0, 0] };
-const listIn = (name) => [...fs.readFileSync(path.join(assets, 'page.js'), 'utf8').match(new RegExp(`^const ${name} = new Set\\(\\[(.*)\\]\\);$`, 'm'))[1].matchAll(/'([A-Za-z]*)'/g)].map((m) => m[1]);
+const listIn = (name) => [...assetText('page.js').match(new RegExp(`^const ${name} = new Set\\(\\[(.*)\\]\\);$`, 'm'))[1].matchAll(/'([A-Za-z]*)'/g)].map((m) => m[1]);
 const MODS = [...listIn('modifierKeys'), ...listIn('unnamedKeys')].map((k) => [k, ...keyOf[k] || [k, 0, 0]]);
 const alone = async ([key, code, vk, bit]) => {
   await page.seen();

@@ -116,7 +116,17 @@ export const unreadable = (root, pictures = '') => `(() => {
 })()`;
 
 // ---------- the page's assets, listed as the Go server lists them ----------
-const listed = (ext, first) => fs.readdirSync(assets).filter((f) => f.endsWith(ext)).sort((a, b) => (a === first ? -1 : b === first ? 1 : a < b ? -1 : 1));
+// A script too long for one file is a folder of parts there (assets/page is
+// page.js), which slk joins in name order: assetNames has the script's
+// name, and assetText its text as the page gets it. A copy of the assets
+// from before the parts (PAGE_TEST_ASSETS) has the one file.
+const partsOf = (name) => {
+  const folder = path.join(assets, path.basename(name, '.js'));
+  return name.endsWith('.js') && fs.existsSync(folder) ? fs.readdirSync(folder).filter((f) => f.endsWith('.js')).sort().map((f) => path.join(folder, f)) : [path.join(assets, name)];
+};
+export const assetText = (name) => partsOf(name).map((p) => fs.readFileSync(p, 'utf8')).join('');
+export const assetNames = () => fs.readdirSync(assets).map((f) => (path.extname(f) ? f : `${f}.js`)).sort();
+const listed = (ext, first) => assetNames().filter((f) => f.endsWith(ext)).sort((a, b) => (a === first ? -1 : b === first ? 1 : a < b ? -1 : 1));
 const styles = listed('.css', 'page.css');
 const scripts = listed('.js', 'page.js');
 const icons = listed('.svg', '');
@@ -158,9 +168,9 @@ export const staleExempt = [...anyCounterTypes, 'look'];
 // slashText is the page's test for a slash command (page.js), read from
 // the page so the stub and the page cannot differ: a send or a reply
 // whose text it takes moves slk as a mover does.
-export const slashText = eval(fs.readFileSync(path.join(assets, 'page.js'), 'utf8').match(/^const slashText = (\/.*\/);$/m)[1]);
+export const slashText = eval(assetText('page.js').match(/^const slashText = (\/.*\/);$/m)[1]);
 export const moves = (b) => movers.includes(b.type) || ((b.type === 'send' || b.type === 'reply') && slashText.test(b.text || ''));
-const index = fs.readFileSync(path.join(assets, 'index.html'), 'utf8')
+const index = assetText('index.html')
   .replace(/\{\{range \.PostedAlone\}\}.*?\{\{end\}\}/s, [...postedAlone].sort().map((t) => `${t} `).join(''))
   .replace(/\{\{range \.Moves\}\}.*?\{\{end\}\}/s, [...movers].sort().map((t) => `${t} `).join(''))
   .replace(/\{\{range \.Styles\}\}.*?\{\{end\}\}/s, styles.map((s) => `<link rel="stylesheet" href="${s}">\n`).join(''))
@@ -509,7 +519,7 @@ export async function stub({ part: served, action, other, parts = [], versions =
       res.end(inThread ? page.replace('id="frame" data-view="slack"', 'id="frame" data-view="thread"') : page);
     } else if (req.method === 'GET' && (styles.includes(name) || scripts.includes(name) || icons.includes(name))) {
       res.setHeader('Content-Type', name.endsWith('.css') ? 'text/css; charset=utf-8' : name.endsWith('.svg') ? 'image/svg+xml' : 'text/javascript; charset=utf-8');
-      const file = fs.readFileSync(path.join(assets, name));
+      const file = assetText(name);
       if (s.slowFile?.[0] === name) setTimeout(() => res.end(file), s.slowFile[1]);
       else res.end(file);
     } else if (req.method === 'GET' && name === 'first-paint.css') {

@@ -38,6 +38,13 @@ var notInTheRepo = map[string]string{
 	"default-runs-on.json": "the claude host's record of the model a session with none named runs, in its folder on the Mac",
 	"first-paint.css":      "a stylesheet slk writes as the page asks for it (internal/gui/firstpaint.go)",
 
+	"page.js":                        "the page's core script, which slk joins from its parts (internal/gui/assets/page)",
+	"session.js":                     "the Claude Code panel's script, which slk joins from its parts (internal/gui/assets/session)",
+	"assets/page.js":                 "page.js, above",
+	"assets/session.js":              "session.js, above",
+	"internal/gui/assets/page.js":    "page.js, above",
+	"internal/gui/assets/session.js": "session.js, above",
+
 	// Upstream's files and tests that the fork deleted: docs/fork,
 	// "Upstream files the fork deletes or leaves uncalled", names each so a
 	// merge that brings one back is resolved the same way.

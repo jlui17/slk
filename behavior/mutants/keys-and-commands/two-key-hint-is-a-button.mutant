@@ -1,6 +1,6 @@
 breaks: a hint of two keys in the key line is a button
 kills: keys-and-commands/hint-is-a-button-for-its-key | a hint of two keys is no button
-file: internal/gui/assets/page.js
+file: internal/gui/assets/page/84-the-key-line.js
 --- find
 same.run = null;
 --- replace

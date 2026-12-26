@@ -58,6 +58,20 @@ cache and the rule that keeps it correct) gets its own file in
 the alternatives that were measured and rejected. A change to a design
 edits that design's file; `docs/fork.md` takes no design.
 
+## A feature has files of its own
+
+Many agents work on branches at once, and branches that edit the same file
+wait for each other. So what a feature adds goes in files that only it
+edits:
+
+- its code on the page: `internal/gui/assets/<feature>.js` and `.css`. slk
+  loads every file there. What must be inside `page.js` or `session.js`
+  goes in a part of it, under `internal/gui/assets/page/` or
+  `internal/gui/assets/session/`; the README there says which.
+- its check: `tools/pagetest/<feature>.mjs`; a rule read from the source
+  goes in `tools/pagetest/static.mjs`.
+- its design: a file in `docs/fork/`.
+
 ## Branch workflow
 
 A feature branch lands on main through `tools/land.sh` (one squashed

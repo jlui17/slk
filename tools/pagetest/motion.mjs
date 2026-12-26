@@ -16,8 +16,7 @@
 //
 //   node tools/pagetest/motion.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
-import path from 'node:path';
-import { stub, browser, check, done, sleep, fixture, assets } from './lib.mjs';
+import { stub, browser, check, done, sleep, fixture, assets, assetNames, assetText } from './lib.mjs';
 
 const read = (...p) => fs.readFileSync(fixture(...p), 'utf8');
 const quiet = (n) => read('threadstate', 'quiet', `${n}.html`);
@@ -46,7 +45,7 @@ await page.open(s.url);
 const { js } = page;
 const REVEAL = 0.12; // s, motion.css's --reveal
 // The page's shades, as look.js lists them to hear one open.
-const SHADES = fs.readFileSync(path.join(assets, 'look.js'), 'utf8').match(/const SHADES = '([^']+)';/)[1];
+const SHADES = assetText('look.js').match(/const SHADES = '([^']+)';/)[1];
 
 // hear starts a log of every transition and animation the page runs:
 // { type, of (the element's class), pseudo (the part of it that eased,
@@ -392,7 +391,7 @@ for (const [name, sel, open, cursor] of RAISED) {
 
 // ---------- the rules, read from every stylesheet ----------
 {
-  const sheets = fs.readdirSync(assets).filter((f) => f.endsWith('.css')).map((f) => [f, fs.readFileSync(path.join(assets, f), 'utf8').replace(/\/\*.*?\*\//gs, '')]);
+  const sheets = assetNames().filter((f) => f.endsWith('.css')).map((f) => [f, assetText(f).replace(/\/\*.*?\*\//gs, '')]);
   // Each rule of each sheet: [file, selector, declarations].
   const rules = sheets.flatMap(([f, css]) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, sel, body]) => [f, sel.trim().replace(/\s+/g, ' '), body]));
   const eased = rules.flatMap(([f, sel, body]) => [...body.matchAll(/(?:^|;)\s*transition:\s*([^;]+)/g)].map((m) => [f, sel, m[1].trim()]));
@@ -424,7 +423,7 @@ for (const [name, sel, open, cursor] of RAISED) {
   // What a script may animate: two motions of the Claude Code panel,
   // each by its own section of docs/fork.md, and nothing else. Each
   // call of animate is read with what its keyframes change.
-  const scripts = fs.readdirSync(assets).filter((f) => f.endsWith('.js')).map((f) => [f, fs.readFileSync(path.join(assets, f), 'utf8')]);
+  const scripts = assetNames().filter((f) => f.endsWith('.js')).map((f) => [f, assetText(f)]);
   const animated = scripts.flatMap(([f, js]) => [...js.matchAll(/\.animate\(\s*(\[[\s\S]*?\])?/g)].map((m) => `${f}: ${[...new Set([...(m[1] || '').matchAll(/(\w+):/g)].map((k) => k[1]))].join(' ') || 'unread'}`));
   const byScript = [
     'session.js: opacity', // a block that starts while a reply comes fades in

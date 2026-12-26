@@ -1,6 +1,6 @@
 breaks: a message's keys run while the keyboard is in the channel list
 kills: keys-and-commands/message-keys-do-nothing-in-the-list | the page as it was, the cursor in no field and nothing sent to slk after D, r, E, i, q and b in the list
-file: internal/gui/assets/page.js
+file: internal/gui/assets/page/82-keys.js
 --- find
 const a = slk.actions.find((x) => x.key === k && (!inList || x.inList) && x.applies(msg));
 --- replace

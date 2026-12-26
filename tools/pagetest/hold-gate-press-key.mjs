@@ -28,9 +28,7 @@
 // Invented content.
 import { check, page, reset, caughtUp } from './holdwalk/table.mjs';
 import { state, s, js, sel, until, P } from './layers/setup.mjs';
-import fs from 'node:fs';
-import path from 'node:path';
-import { done, sleep, deadlineIn, assets } from './lib.mjs';
+import { done, sleep, deadlineIn, assetText } from './lib.mjs';
 
 deadlineIn(1_500_000);
 state.refuse = () => false;
@@ -442,7 +440,7 @@ check(`a modifier alone is no act, whether it goes down and up in a press, is he
 // No action on a message reaches slk naming no message: page.js's
 // onAMessage (static.mjs checks it against slk's handlers) refused in
 // slk.post, both posted directly and in every cell above.
-const onAMessage = [...fs.readFileSync(path.join(assets, 'page.js'), 'utf8').match(/^const onAMessage = new Set\(\[(.*)\]\);$/m)[1].matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]);
+const onAMessage = [...assetText('page.js').match(/^const onAMessage = new Set\(\[(.*)\]\);$/m)[1].matchAll(/'([a-z0-9-]+)'/g)].map((m) => m[1]);
 const before = s.posts.length;
 const direct = await js(`Promise.all(${JSON.stringify(onAMessage)}.map((type) => slk.post({ type, id: 'empty-' + type, ...slk.target(null) }).then((r) => type + ' ' + r?.status + ' ' + r?.text)))`);
 await sleep(300);

@@ -116,7 +116,20 @@ func TestOptionTablesAgree(t *testing.T) {
 		}
 		return string(b)
 	}
-	host, page := read("tools", "claude-host", "host.py"), read("internal", "gui", "assets", "session.js")
+	host := read("tools", "claude-host", "host.py")
+	parts, err := filepath.Glob(filepath.Join("..", "..", "internal", "gui", "assets", "session", "*.js"))
+	if err != nil || len(parts) == 0 {
+		t.Fatalf("no parts of session.js: %v", err)
+	}
+	var js []byte
+	for _, p := range parts {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		js = append(js, b...)
+	}
+	page := string(js)
 	names := func(cs []Choice) []string {
 		var out []string
 		for _, c := range cs {

@@ -20,7 +20,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { assets, lookOf, stub, browser, check, done, sleep, esc, fixture, deadlineIn } from './lib.mjs';
+import { assets, lookOf, stub, browser, check, done, sleep, esc, fixture, deadlineIn, assetText } from './lib.mjs';
 import { messageBoxes } from './boxes/table.mjs';
 
 const q = JSON.stringify;
@@ -157,7 +157,7 @@ const codeOf = (k) => (/^\d$/.test(k) ? `Digit${k}` : /^[a-z]$/.test(k) ? `Key${
       // The standard emoji, as slk answers GET emoji-names.
       fetch: (url) => Promise.resolve(url === 'emoji-names' ? { ok: true, json: () => Promise.resolve(JSON.parse(fs.readFileSync(fixture('emoji', 'names.json'), 'utf8'))) } : { ok: false }),
     });
-    for (const f of files) vm.runInContext(fs.readFileSync(path.join(assets, f), 'utf8'), ctx, { filename: f });
+    for (const f of files) vm.runInContext(assetText(f), ctx, { filename: f });
     help = ctx.slk.typingHelp;
     view = ctx.slk.richView;
     await sleep(20); // the emoji table has arrived

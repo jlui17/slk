@@ -81,6 +81,13 @@ lose its sentence in `CLAUDE.md`; its row stays.
 | A fork design that shapes how slk works gets its own file in `docs/fork/` in the same change | prose: which design shapes how slk works is a judgement | |
 | `docs/fork.md` takes no design | check: `TestForkDocTakesNoDesign` | Go suite |
 
+## A feature has files of its own
+
+| Rule | Held by | Runs |
+|---|---|---|
+| A file that became a folder does not take new code again | check: `TestAFileThatIsAFolderNowStaysOne`, and `TestForkDocTakesNoDesign` for `docs/fork.md` | Go suite |
+| What a feature adds goes in files that only it edits | prose: whether code could have been a file of its own is a judgement | |
+
 ## Branch workflow
 
 | Rule | Held by | Runs |

@@ -251,9 +251,15 @@ var icons = assetsEnding(".svg", "")
 
 func assetsEnding(ext, first string) []string {
 	names, _ := fs.Glob(assets, "assets/*"+ext)
+	parts, _ := fs.Glob(assets, "assets/*/*"+ext)
+	for _, p := range parts {
+		names = append(names, path.Dir(p)+ext)
+	}
 	for i, n := range names {
 		names[i] = path.Base(n)
 	}
+	slices.Sort(names)
+	names = slices.Compact(names)
 	slices.SortFunc(names, func(a, b string) int {
 		switch {
 		case a == first:
@@ -264,6 +270,26 @@ func assetsEnding(ext, first string) []string {
 		return strings.Compare(a, b)
 	})
 	return names
+}
+
+// assetText is an asset as the page gets it: its file, or, for one kept as
+// a folder of parts (assets/page is page.js), the parts joined in name
+// order with nothing between them.
+func assetText(name string) ([]byte, error) {
+	ext := path.Ext(name)
+	parts, _ := fs.Glob(assets, "assets/"+strings.TrimSuffix(name, ext)+"/*"+ext)
+	if len(parts) == 0 {
+		return assets.ReadFile("assets/" + name)
+	}
+	var text []byte
+	for _, p := range parts {
+		b, err := assets.ReadFile(p)
+		if err != nil {
+			return nil, err
+		}
+		text = append(text, b...)
+	}
+	return text, nil
 }
 
 var indexTemplate = template.Must(template.ParseFS(assets, "assets/index.html"))
@@ -295,7 +321,7 @@ func (s *Server) index(w http.ResponseWriter, r *http.Request) {
 func (s *Server) asset(w http.ResponseWriter, r *http.Request) {
 	name := path.Base(r.URL.Path)
 	contentType := map[string]string{".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}[path.Ext(name)]
-	body, err := assets.ReadFile("assets/" + name)
+	body, err := assetText(name)
 	if err != nil {
 		http.NotFound(w, r)
 		return

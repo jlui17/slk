@@ -84,6 +84,8 @@ const reach = (file, seen = new Set()) => {
 // lists (tree: with every folder below it), or none with the reason it
 // is no folder of the repository. One the script cannot place fails it.
 const placedByHand = {
+  'tools/pagetest/lib.mjs folder': { at: 'internal/gui/assets', tree: true, why: "the parts of a page script kept as a folder" },
+  'tools/pagetest/static.mjs assets, { recursive: true }': { at: 'internal/gui/assets', tree: true, why: 'every file of the assets, the parts of a script too' },
   "tools/pagetest/guard-long-transcript.mjs fixture('session')": { at: 'tools/pagetest/fixture/session', tree: true, why: 'it reads the session.html of every folder there' },
   "tools/pagetest/session-lines.mjs fixture('session')": { at: 'tools/pagetest/fixture/session', tree: true, why: 'it reads the session.html of every stream- folder there' },
   'tools/pagetest/static.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },

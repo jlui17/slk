@@ -13,8 +13,7 @@
 //
 //   node tools/pagetest/late.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
-import path from 'node:path';
-import { assets, stub, browser, check, done, sleep, esc, fixture, movers, deadlineIn } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc, fixture, movers, deadlineIn, assetNames, assetText } from './lib.mjs';
 
 // With the pinned threads' arrivals and the thread view's sidebar walked
 // too, the walk takes about 10 minutes.
@@ -821,7 +820,7 @@ check('the edit that came after the reader went on says so where it can be seen,
 // frame's from slk.pinned.views, so one added there and not walked here
 // fails.
 const views = await js('slk.viewDefs.map((d) => d.name)');
-const coverFiles = fs.readdirSync(assets).filter((f) => f.endsWith('.js') && fs.readFileSync(path.join(assets, f), 'utf8').split('\n').some((l) => /slk\.cover\((?!null\))/.test(l.split('//')[0])));
+const coverFiles = assetNames().filter((f) => f.endsWith('.js') && assetText(f).split('\n').some((l) => /slk\.cover\((?!null\))/.test(l.split('//')[0])));
 const showView = async (v) => {
   state.view = v;
   s.push('list', 'view-threads', 'view-activity', 'view-drafts', 'view-apphome');

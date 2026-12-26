@@ -15,7 +15,7 @@
 //   node tools/pagetest/scroll-more.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
 import path from 'node:path';
-import { stub, browser, check, done, sleep, esc, fixture, assets } from './lib.mjs';
+import { stub, browser, check, done, sleep, esc, fixture, assets, assetNames, assetText } from './lib.mjs';
 
 const fx = (...p) => fs.readFileSync(fixture(...p), 'utf8');
 const N = 40; // rows in each list, enough to scroll at 1440 by 600
@@ -298,7 +298,7 @@ const defs = await js('slk.viewDefs.map((d) => ({ name: d.name, more: d.more || 
 const noRow = defs.filter((d) => !rows.some((r) => r.view === d.name));
 check('every view the page registers (slk.viewDefs) has a row', defs.length > 0 && !noRow.length, { defs, noRow });
 check('a view that asks for more (def.more) has a row that checks its next rows load', defs.filter((d) => d.more).every((d) => rows.some((r) => r.view === d.name && r.go)), defs);
-const covers = fs.readdirSync(assets).filter((f) => f.endsWith('.js') && f !== 'views.js' && /slk\.cover\((?!null)/.test(fs.readFileSync(path.join(assets, f), 'utf8')));
+const covers = assetNames().filter((f) => f.endsWith('.js') && f !== 'views.js' && /slk\.cover\((?!null)/.test(assetText(f)));
 check('every script that covers the column with a view of its own has a row', covers.length > 0 && covers.every((f) => rows.some((r) => r.cover === f)), { covers });
 const goDir = path.join(assets, '..');
 const paged = fs.readdirSync(goDir).filter((f) => f.endsWith('.go') && !f.endsWith('_test.go') && fs.readFileSync(path.join(goDir, f), 'utf8').includes('data-more'));
