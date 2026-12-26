@@ -50,11 +50,12 @@ const workLine = (() => {
   const at = h.indexOf('<details class="sp-group sp-workfold"');
   return h.slice(at, h.indexOf('<p class="sp-working">', at));
 })();
+// state.verb is another word in the line that says what runs now.
 const session = (name) => {
-  const html = fx(name, 'session').replace('<p class="sp-working">', (state.work ? workLine : '') + '<p class="sp-working">');
+  const html = fx(name, 'session').replace(/(<p class="sp-working">.*?<span class="sp-verb">)[^<]*/, (all, to) => (state.verb ? to + state.verb : all)).replace('<p class="sp-working">', (state.work ? workLine : '') + '<p class="sp-working">');
   return html.slice(0, talkAt(html)) + earlier + html.slice(talkAt(html));
 };
-const state = { name: frame(0), work: false };
+const state = { name: frame(0), work: false, verb: '' };
 const beside = () => ({ 'session-working': 'steps-running', 'session-waits': 'steps-asks' })[fx(state.name, 'session').match(/data-state="([^"]*)"/)[1]] || 'steps';
 const parts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel-box'].map((n) => [n, () => read('merged', 'thread', `${n}.html`)])),
@@ -456,6 +457,39 @@ await row(async () => {
   } finally {
     state.work = false;
   }
+});
+
+// ---------- a draw during a glide that changes the line that says what runs now ----------
+// What the hold says is written on the line (--hold, session.js): a draw
+// that changes the line puts another element in its place (slk.keyed),
+// and that one is to stand where the first did.
+await row(async () => {
+  await to(3);
+  const line = await grows(4);
+  await js(`(window.__glide.line = ${TALK}.querySelector(':scope > .sp-working'), true)`);
+  state.verb = 'Reading';
+  let t2, mid;
+  try {
+    ({ mid } = await during(line, async () => {
+      t2 = await draw(frame(4));
+      if (!(await until(() => js(`${TALK}.querySelector(':scope > .sp-working > .sp-verb')?.textContent === 'Reading'`), 3000))) throw new Error(`the line's other word did not come: ${JSON.stringify(await stands())}`);
+    }));
+  } finally {
+    state.verb = '';
+  }
+  const other = await js(`(() => { const e = ${TALK}.querySelector(':scope > .sp-working'); return !!e && e !== window.__glide.line && !window.__glide.line.isConnected; })()`);
+  await settled();
+  const r = await drawn(line.t);
+  const d1 = r.draws.find((d) => d >= t2);
+  if (d1 === undefined) throw new Error(`no draw in the transcript for the line's other word: ${JSON.stringify(await stands())}`);
+  const last = r.frames.at(-1);
+  const g = glideOf(r, SLOW, last.top);
+  // The frame of the glide's last step lets the line go.
+  const lastIn = g && r.frames.findLast((f) => f.t <= g.last);
+  const second = r.frames.filter((f) => f.t >= d1 && !!lastIn && f.t < lastIn.t);
+  judged(!g || second.length >= 3, `the page drew ${second.length} frames of the glide after the line's other word came: too few to read it by`);
+  check('a draw during a glide that changes the line that says what runs now and adds no line (another word in it) puts another element in the line\'s place, and the glide goes on to the end it went to', other && !!g && g.began < d1 && g.last > d1 && last.end === mid.end && last.end - last.top <= 4, { other, g, d1, mid, last });
+  check(`... and that element stands in every frame of the glide from its first (${second.length}) where the line rests when the glide has ended (${last.now} px over the lower edge), held there, its words in front`, last.now > 0 && second.every((f) => f.now !== null && Math.abs(f.now - last.now) <= 0.5 && f.shows && f.holds), [...new Set(second.map((f) => `${f.now}${f.shows ? '' : ' behind'}${f.holds ? '' : ' not held'}`))]);
 });
 
 // ---------- a draw that adds no line, and the box's fit, during a glide ----------

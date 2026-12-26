@@ -19442,10 +19442,10 @@ text, and a cut leaves them on the px they stood on. A glide alone took
 them under the lower edge with every line that came and brought them
 back: of 14 pictures 25 ms apart of a reply at a piece every 50 ms,
 the line was gone or cut in half in 6, at the spot he looks at while a
-reply comes. So `follow` says, on the transcript, how far over its
-lower edge each of them stands where the glide will rest (`hold` in
-`assets/session.js`: `--hold-row`, `--hold-work`, and the class
-`sp-holds`), and the styles keep each there (`position: sticky`,
+reply comes. So `follow` says, on each of them, how far over the
+transcript's lower edge it stands where the glide will rest (`hold` in
+`assets/session.js`: `--hold` on the line, and the class `sp-holds` on
+the transcript), and the styles keep each there (`position: sticky`,
 session-tools.css) on the panel's ground, from 3 px over the line to
 the lower edge and from side to side. The lines that came are drawn at
 once, as before, behind that ground, and come up from behind it. No
@@ -19465,6 +19465,30 @@ the hold the glide moved it and it waited 400). The line that says what
 runs now is no control. Where the transcript rests may differ from one
 line to the next by up to the slack (4 px): the held lines take the new
 place in the draw's frame, as at a cut, and wait as after any move.
+
+**What the hold says is written on the lines it holds, not on the
+transcript.** As the glide landed, `hold` wrote two custom properties
+on the transcript (`--hold-row`, `--hold-work`) and the held lines read
+them. A custom property inherits, so Chrome restyles every element
+under the one it is written on when its value changes: here the whole
+transcript, at the first line of a reply and at every line that rests
+on another px than the one before (the slack: 3 px and -1 px by turns
+in 6 lines of 24 of a reply with headings and code). Beside a
+transcript of 802 KB (13,021 elements; three runs of each, the median
+line of a run) such a line's style recalc took 78 to 111 ms and its
+longest task 92 to 132 ms, where a line that said nothing new took
+0.3 ms and 16 to 19 ms. Written on the line itself (`stand`), the same
+lines take 0.4 to 0.5 ms and 22 to 23 ms and restyle 115 to 121
+elements, as the others do, where they restyled 42,500. A draw during
+a glide that changes a held line puts another element in its place
+(`slk.keyed`); when the end the glide goes to stands, `follow` starts
+nothing and has `stand` write on the lines as they are now. Not
+chosen: the two properties registered as not inherited (`@property`)
+and asked for by the held lines (`inherit`). A change of value then
+restyles the transcript's own children only, but so does every step of
+a glide, since each step clips the transcript's top edge on the
+transcript itself (`trimTop`): about 390 elements a frame beside that
+transcript, 1,700 a line (one run) where main and this restyle 120.
 
 **It is one step, as before**:
 
@@ -19658,7 +19682,10 @@ and k and his wheel during a glide, a line after he scrolled away, the
 stands at every frame of one glide and of two, whether its words are
 in front, the line of the background work over it with how long a press
 on it would wait, that they are let go at the glide's end and in the
-frame his wheel ends it, and that no hold outlasts its glide; his
+frame his wheel ends it, a draw during a glide that puts another word
+in the line that says what runs now (the element in its place stands
+where the first did: fails with `stand` out of `follow`), and that no
+hold outlasts its glide; his
 wheel and his j toward the end during a glide; a line he reads above
 the end while a box above it grows and while the window narrows; the
 guard's two calls asked directly (a step asks for no measure and marks
@@ -19666,7 +19693,13 @@ nothing it wrote on the transcript, what it changes elsewhere is
 measured, the end asks for the one measure, and stamps the transcript
 as scrolled by a script: each fails with its line taken out); a step
 that throws; and a press on the line of the background work during a
-glide, which opens it and cuts. A row judges by the page's clock and
+glide, which opens it and cuts. What the first line at the end of a
+transcript of 200 blocks restyles is counted in
+`tools/pagetest/gesture-restyle.mjs` (Chrome's own count of each style
+recalc, in a trace: 108 to 122 elements, 4,553 with the hold written on
+the transcript, which has 2,213), and `static.mjs` has the rule that no
+script writes a custom property on the transcript. A row judges by the
+page's clock and
 the frames the page drew, never by when its own reads came or by a
 count of frames in a time: under a landing's load headless Chrome drew
 two frames in a 1200 ms glide and answered the check a second late. A

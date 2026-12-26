@@ -1145,6 +1145,12 @@ const hisOwn = {
   const sites = (name) => find(new RegExp(`slk\\.${name}\\(`)).map((l) => l.replace(/:\d+:/, ':'));
   const want = { ownGlide: ['session.js: slk.ownGlide(talk, () => {'], ownGlideEnd: ['session.js: slk.ownGlideEnd(talk);', 'session.js: slk.ownGlideEnd(talk);'] };
   rule("a glide the guard measures once for is the Claude Code panel's transcript's alone: slk.ownGlide is called in glideStep, slk.ownGlideEnd where that glide ends (toEnd, and the frame a scroll of his ends it), and nowhere else", Object.entries(want).flatMap(([name, at]) => (JSON.stringify(sites(name)) === JSON.stringify(at) ? [] : [`slk.${name} is called at ${JSON.stringify(sites(name))}, not at ${JSON.stringify(at)}`])));
+  // Where a glide's hold has a line stand is written on the line
+  // (session.js, stand): a custom property that inherits restyles every
+  // element below the one it is written on when its value changes, and
+  // on the transcript that was all of a long session's, at the first
+  // line of a reply (gesture-restyle.mjs counts them).
+  rule("no script writes a custom property on the Claude Code panel's transcript (talk.style.setProperty): a glide's hold writes on the lines it holds", find(/\btalk\.style\.setProperty\(/));
   const reveal = /--reveal:\s*([\d.]+)(ms|s)\b/.exec(fs.readFileSync(path.join(assets, 'motion.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
   const still = /^const clickStill = (\d+);/m.exec(pageRaw.join('\n'));
   const ms = reveal ? Number(reveal[1]) * (reveal[2] === 's' ? 1000 : 1) : NaN;

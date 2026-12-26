@@ -1030,13 +1030,24 @@
   // they stood on; a glide would take them under the lower edge at
   // every line that comes and bring them back, at the spot he looks at
   // while a reply comes. So through a glide they hold their place: hold
-  // says, on the transcript, how far over its lower edge each stands
-  // where the glide will rest, and the styles keep each there on the
-  // panel's ground (.sp-holds, session-tools.css), so the new lines
-  // come up from behind them. Nothing is written at a step. Called with
-  // the transcript where it will rest; they are let go wherever a glide
-  // ends (toEnd, and the frame a scroll of his ends it).
+  // says, on each of them (--hold), how far over the transcript's lower
+  // edge it stands where the glide will rest, and the styles keep each
+  // there on the panel's ground (.sp-holds, session-tools.css), so the
+  // new lines come up from behind them. On the lines, not on the
+  // transcript: a property written there restyles every element of the
+  // transcript when its value changes (docs/fork.md, "The transcript
+  // follows a new line by a short glide"). Nothing is written at a step.
+  // Called with the transcript where it will rest; they are let go
+  // wherever a glide ends (toEnd, and the frame a scroll of his ends it).
   const tailRow = ':is(.sp-working, .sp-wants)', tailWork = ':is(.sp-workfold, p.sp-work)';
+  const tail = () => {
+    const row = talk.querySelector(`:scope > ${tailRow}:last-child`);
+    return [row, talk.querySelector(`:scope > ${tailWork}:${row ? 'nth-last-child(2)' : 'last-child'}`)];
+  };
+  let rests = []; // what the last hold said for each of them
+  // stand writes that on the lines as they are now: a draw through a
+  // glide that changes one puts another element in its place.
+  const stand = () => tail().forEach((e, i) => { if (e && rests[i] && e.style.getPropertyValue('--hold') !== rests[i]) e.style.setProperty('--hold', rests[i]); });
   const hold = (on) => {
     if (!on) {
       if (talk.classList.contains('sp-holds')) talk.classList.remove('sp-holds');
@@ -1045,12 +1056,9 @@
     // A line is kept over the foot of the transcript's own room, which
     // ends its padding above the lower edge.
     const foot = talk.getBoundingClientRect().top + talk.clientTop + talk.clientHeight - parseFloat(getComputedStyle(talk).paddingBottom);
-    const row = talk.querySelector(`:scope > ${tailRow}:last-child`);
-    const work = talk.querySelector(`:scope > ${tailWork}:${row ? 'nth-last-child(2)' : 'last-child'}`);
-    const over = (e) => e && `${foot - e.getBoundingClientRect().bottom}px`;
-    const rests = { '--hold-row': over(row), '--hold-work': over(work) }; // both read before either is written
-    for (const name in rests) if (rests[name]) talk.style.setProperty(name, rests[name]);
-    if (row || work) talk.classList.add('sp-holds');
+    rests = tail().map((e) => e && `${foot - e.getBoundingClientRect().bottom}px`); // both read before either is written
+    stand();
+    if (rests.some(Boolean)) talk.classList.add('sp-holds');
   };
   const toEnd = () => {
     glide = null;
@@ -1089,7 +1097,7 @@
   };
   const follow = () => {
     const end = endTop();
-    if (glide && Math.abs(end - glide.end) < 1) return; // the end it goes to stands: a draw that added no line
+    if (glide && Math.abs(end - glide.end) < 1) return stand(); // the end it goes to stands: a draw that added no line
     const from = talk.scrollTop;
     if (end - from <= endSlack || noMotion.matches || end - from > talk.clientHeight || folding.size || slk.hisScrollOn(talk)) return toEnd();
     // Where it will rest is where a cut leaves it: at its end, or short

@@ -19,7 +19,15 @@
 // change it could hold for: session.css had one that hid the panel box's
 // field (.sp-boxrow:has(.sp-field:disabled) > :not(.sp-boxfoot)), and a
 // letter in that box restyled every element of it. That row's bound is
-// PANEL_BOUND. Real parts on the stub; invented content.
+// PANEL_BOUND. A custom property that inherits restyles every element
+// below the one it is written on when its value changes: the glide that
+// follows a new line (session.js, follow) wrote on the transcript how
+// far over its lower edge the lines it holds stand, and the first line
+// of a reply, and each one that rests on another px, restyled the whole
+// transcript (42,000 elements of a long session's, 94 ms of a frame's
+// 16). The row for it is the first line that comes at the end of a
+// transcript of LONG blocks, once: only a hold that says something new
+// writes. Real parts on the stub; invented content.
 //
 //   node tools/pagetest/gesture-restyle.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
@@ -28,6 +36,7 @@ import { fixture, done } from './lib.mjs';
 
 const BOUND = 300;
 const PANEL_BOUND = 100;
+const LONG = 200;
 const THREAD = 'C1/1796290860.000100';
 const h = await setup('gesture-restyle');
 const { js, page, s } = h;
@@ -131,10 +140,36 @@ await gesture('a line arriving in the Claude Code panel', null, async (i) => {
   s.push('session');
   await h.until(async () => (await lines()) !== was, 5000);
 });
+// A transcript of LONG blocks before the turn's own, at its end (a draw
+// that makes it a view's height taller puts it there in one step), and
+// then the first line the transcript follows by a glide: no transcript
+// above was taller than the panel, so no hold has said anything yet.
+const talkAt = turn(4).indexOf('data-slot="talk">') + 'data-slot="talk">'.length;
+const block = (i) => `<div class="sp-text">${`<p>Piece ${i} of an earlier reply, with <code>rows_${i}</code> in it and words enough for a row.</p>`.repeat(5)}</div>`;
+const long = turn(4).slice(0, talkAt) + Array.from({ length: LONG }, (_, i) => block(i)).join('') + turn(4).slice(talkAt);
+const TALK = "document.querySelector('#session .sp-scroll')";
+await js(`(() => {
+  const talk = ${TALK};
+  window.__holds = +talk.classList.contains('sp-holds');
+  new MutationObserver(() => { window.__holds += talk.classList.contains('sp-holds'); }).observe(talk, { attributes: true, attributeFilter: ['class'] });
+})()`);
+state.session = long;
+s.push('session');
+await h.caughtUp();
+const tall = await h.until(() => js(`(() => { const t = ${TALK}; return t.scrollHeight > 20 * t.clientHeight && t.scrollHeight - t.clientHeight - t.scrollTop <= 4; })()`), 5000);
+await sleep(1200);
+const longOf = await js(`({ elements: ${TALK}.querySelectorAll('*').length, heldBefore: window.__holds })`);
+const firstLine = await restyled(async () => {
+  state.session = long.replace('<p class="sp-working">', '<div class="sp-text"><p>A new line of it, with words enough to fill some of a row.</p></div><p class="sp-working">');
+  s.push('session');
+  await h.until(() => js(`window.__holds > 0`), 5000);
+});
+longOf.held = await js(`window.__holds`);
 
-console.log('INFO what each gesture restyled (median elements; each try elements and ms of the thread)', JSON.stringify({ shown, panel, rows }));
+console.log('INFO what each gesture restyled (median elements; each try elements and ms of the thread)', JSON.stringify({ shown, panel, rows, tall, longOf, firstLine }));
 check('the conversation holds 1,000 messages beside the thread in the Slack view, with the sidebar drawn, and the Claude Code panel shows in the thread view', shown.view === 'slack' && shown.sidebar && shown.messages > 1000 && shown.thread && panel, { shown, panel });
 for (const r of rows) check(`${r.name} restyles fewer than ${r.bound} elements of the page (median of 3)`, r.median !== null && r.median > 0 && r.median < r.bound, r);
+check(`the first line arriving at the end of a transcript of ${LONG} blocks in the Claude Code panel, which the transcript follows by a glide that holds its last lines in place, restyles fewer than ${BOUND} elements of the page (the transcript has ${longOf.elements})`, tall && longOf.elements > 7 * BOUND && longOf.heldBefore === 0 && longOf.held > 0 && !!firstLine && firstLine.elements > 0 && firstLine.elements < BOUND, { tall, longOf, firstLine });
 // anyAfterHas is the selectors of the list text that style any element
 // below or beside one a :has() picks: their last step names no class,
 // id, attribute or tag. over is the selectors text is nested in.

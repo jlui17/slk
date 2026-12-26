@@ -84,10 +84,9 @@
    lower edge, on the panel's ground from 3 px over the line to the
    edge and from side to side: the new lines come up from behind them.
    The ground is a shadow, which adds nothing to what the transcript
-   scrolls over. */
-[data-look="t3"] #session .sp-scroll.sp-holds > :is(.sp-working, .sp-wants, .sp-workfold, p.sp-work) { position: sticky; background: var(--ground); box-shadow: 0 0 0 100vmax var(--ground); clip-path: inset(-3px -100vmax -100vmax); }
-[data-look="t3"] #session .sp-scroll.sp-holds > :is(.sp-working, .sp-wants) { bottom: var(--hold-row); }
-[data-look="t3"] #session .sp-scroll.sp-holds > :is(.sp-workfold, p.sp-work) { bottom: var(--hold-work); }
+   scrolls over. How far over the edge is written on each line itself
+   (--hold). */
+[data-look="t3"] #session .sp-scroll.sp-holds > :is(.sp-working, .sp-wants, .sp-workfold, p.sp-work) { position: sticky; bottom: var(--hold); background: var(--ground); box-shadow: 0 0 0 100vmax var(--ground); clip-path: inset(-3px -100vmax -100vmax); }
 [data-look="t3"] #session .sp-working > .sp-verb { font-weight: 500; color: var(--blue); }
 
 /* An edit's lines: the Markdown's diff block, wrapped, as the panel's
