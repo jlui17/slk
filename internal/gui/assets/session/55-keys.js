@@ -5,7 +5,7 @@
   // page; every other key does nothing here. n is Deny here, never New
   // thread: a deny pressed just as the card went must not open the
   // picker.
-  const step = 64; // px a j or k scrolls the transcript
+  const keyStep = 64; // px a j or k scrolls the transcript
   const toPage = ['?', ',', 'h', 'l', 'ArrowLeft', 'ArrowRight', 'Tab', keys.prevThread, keys.nextThread, keys.undo];
   slk.letsThrough.push(() => (inPanel ? toPage : null));
   document.addEventListener('keydown', (e) => {
@@ -41,8 +41,8 @@
       return;
     }
     let fn = null;
-    if (k === 'j' || k === 'ArrowDown') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop += step; });
-    else if (k === 'k' || k === 'ArrowUp') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop -= step; });
+    if (k === 'j' || k === 'ArrowDown') fn = () => stepBy(keyStep, e);
+    else if (k === 'k' || k === 'ArrowUp') fn = () => stepBy(-keyStep, e);
     else if (k === 'G') fn = goEnd; // as in a column: to the newest, where it follows again
     else if (k === 'i' || k === 'Enter') fn = () => !field.disabled && slk.cursor(field);
     else if (k === 'x') fn = () => interrupt(e.timeStamp);

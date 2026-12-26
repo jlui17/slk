@@ -20,6 +20,13 @@
 // there by the same glide (session.js, goEnd): from where it stands, or
 // from the view's height short of the end when it stands further away.
 //
+// k and j move it a step by the same glide (session.js, stepBy and
+// strideStep): a press goes a step from where it stands, or from where
+// a step on its way was going; a key he holds goes on at one speed, a
+// step in the time each repeat took to come; a step that reaches the
+// end is his way to the end. While a step is on its way the transcript
+// is not at its end, and a line that comes is not followed.
+//
 // The frames are a reply after each of its steps (fixture/session/
 // stream-coming-NN, the session part alone), under an earlier turn
 // (fixture/session/markdown) so the transcript is taller than the
@@ -121,7 +128,11 @@ await page.asReader(`slk.pinned.view('thread')`);
 // transcript changed.
 await js(`(() => {
   const talk = ${TALK};
-  const rec = (window.__glide = { frames: [], draws: [], scrolls: [], waits: null, talk });
+  const rec = (window.__glide = { frames: [], draws: [], scrolls: [], keys: [], waits: null, talk });
+  // Each key of his as the page takes it, before the panel's own
+  // listener: the page's time, the event's, whether the key repeats (he
+  // holds it), and where the transcript stands.
+  window.addEventListener('keydown', (e) => rec.keys.push({ key: e.key, now: performance.now(), stamp: e.timeStamp, repeat: e.repeat, top: talk.scrollTop }), true);
   // Each scroll of the page's own on the transcript: when, where it left
   // it, and the functions of session.js it came through.
   const own = slk.ownScroll;
@@ -184,6 +195,8 @@ const drawn = async (t) => {
 // A step's scroll is made in glideStep, through slk.ownGlide (the step's
 // own function has no name).
 const STEP = '?<slk.ownGlide<glideStep';
+// A step of his k or j is scrolled in strideStep, the same way.
+const STRIDE = '?<slk.ownGlide<strideStep';
 // rested waits until the transcript has stood in one place for ten
 // frames, all of them after the call (a glide that the draw before the
 // call began has moved it by the first of them), and no glide is on its
@@ -195,7 +208,7 @@ const STEP = '?<slk.ownGlide<glideStep';
 let heldAtRest = 0; // the times the transcript still held its last lines once it had come to rest
 const rested = async () => {
   const t = await now();
-  const is = await until(() => js(`(() => { const r = window.__glide, f = r.frames.filter((x) => x.t >= ${t}).slice(-10), s = r.scrolls.at(-1); return f.length === 10 && f.every((x) => x.top === f[0].top && x.end === f[0].end) && !(s && s.by === ${JSON.stringify(STEP)} && performance.now() - s.t < ${SLOW + 300}); })()`), 8000);
+  const is = await until(() => js(`(() => { const r = window.__glide, f = r.frames.filter((x) => x.t >= ${t}).slice(-10), s = r.scrolls.at(-1); return f.length === 10 && f.every((x) => x.top === f[0].top && x.end === f[0].end) && !(s && (s.by === ${JSON.stringify(STEP)} || s.by === ${JSON.stringify(STRIDE)}) && performance.now() - s.t < ${SLOW + 300}); })()`), 8000);
   if (await js(`${TALK}.classList.contains('sp-holds')`)) heldAtRest++;
   return is;
 };
@@ -356,6 +369,67 @@ const drew = async (t, n, ms = 0) => {
 // settled is rested for a row that reads the glide it waited out.
 const settled = async () => judged(await rested(), 'the transcript did not come to rest in 8 s');
 const told = (frames) => frames.map((f) => `${Math.round(f.t)}:${f.top}/${f.end}${f.pill ? ' pill' : ''}${f.cut ? ' cut' : ''}`).join(' ');
+// keysFrom(t) is his k and j the page took from its time t on.
+const keysFrom = (t) => js(`window.__glide.keys.filter((k) => k.now >= ${t} && (k.key === 'k' || k.key === 'j'))`);
+const KEYSTEP = 64; // px a k or j goes (session.js, keyStep)
+// strideOf reads the steps of his keys in r (what the recorder has since
+// the first of keys) against where the keys send the transcript: a key
+// goes to KEYSTEP from where the transcript stood when the page took it,
+// or from where the step before was going while that one had not made
+// its last scroll, and then, once that step has made a scroll, it
+// starts where that step has the transcript at the key's time; over ms, easing out, or, a repeat that came inside
+// ms of the key before it, at one speed over one and a half times what
+// the repeats take (the middle of the last three, 16 ms at least; ms at
+// most). Any other repeat is a press: a hold's first, which comes after
+// the keyboard's delay, and one that comes ms or more after another. off
+// is how far the worst step left the transcript from there (offCurve)
+// (px), steps how many there were, frames how many frames the page drew
+// from the first key to the last step, to where the last key sends it;
+// runs is each key's step as numbers (when the page took it, from, to,
+// how long, whether at one speed).
+const strideOf = (r, keys, ms, end) => {
+  const strides = r.scrolls.filter((x) => x.by === STRIDE);
+  // whereAt is where the step g has the transcript at the page's time t.
+  const whereAt = (g, t) => {
+    const p = Math.min(1, (t - g.now) / g.ms);
+    return g.from + (g.to - g.from) * (g.run ? p : ease(p));
+  };
+  const segs = [];
+  let repeats = [];
+  keys.forEach((k, i) => {
+    const prev = segs.at(-1);
+    const alive = prev && !strides.some((x) => x.t >= prev.now + prev.ms && x.t <= k.now);
+    const to = Math.max(0, Math.min(end, (alive ? prev.to : k.top) + (k.key === 'k' ? -KEYSTEP : KEYSTEP)));
+    const since = k.repeat ? k.stamp - keys[i - 1].stamp : 0;
+    const run = k.repeat && since < ms;
+    repeats = run ? [...repeats.slice(-2), since] : [];
+    const took = run ? Math.min(ms, 1.5 * Math.max(16, [...repeats].sort((a, b) => a - b)[repeats.length >> 1])) : ms;
+    const drawn = alive && strides.some((x) => x.t >= prev.now && x.t <= k.now);
+    segs.push({ now: k.now, from: drawn ? whereAt(prev, k.now) : k.top, to, run, ms: took });
+  });
+  const at = (t) => whereAt(segs.findLast((q) => q.now <= t) ?? { ...segs[0], to: segs[0].from }, t);
+  // A step starts when the panel's handler takes the key, which is after
+  // the key's event came (the page's handlers before it, 7 ms on a busy
+  // machine): a scroll is on the curve when it stands where the curve is
+  // at its time, or was up to LATE ms before.
+  const LATE = 12;
+  const offCurve = (x) => {
+    const [a, b] = [at(x.t), at(x.t - LATE)];
+    return Math.max(0, Math.min(a, b) - x.top, x.top - Math.max(a, b));
+  };
+  const last = strides.at(-1);
+  return {
+    steps: strides.length,
+    off: Math.round(Math.max(0, ...strides.map(offCurve)) * 10) / 10,
+    to: segs.at(-1)?.to ?? null,
+    last: last?.t ?? null,
+    frames: last ? r.frames.filter((f) => f.t >= keys[0].now && f.t <= last.t).length : 0,
+    segs: segs.map((q) => `${Math.round(q.now)}: ${q.from} to ${q.to} in ${Math.round(q.ms)}${q.run ? ' at one speed' : ''}`),
+    runs: segs,
+  };
+};
+// up says no frame has the transcript further down than the one before.
+const up = (frames) => frames.every((f, i) => !i || f.top <= frames[i - 1].top + 0.5);
 
 await to(0);
 await inPanel();
@@ -794,11 +868,18 @@ await row(async () => {
 });
 await row(async () => {
   await to(18);
-  const line = await grows(20); // 60 px in one draw: less than k's step, so k leaves the transcript above where it stood before k however far the glide went in between
+  const line = await grows(20);
   const { mid, acted } = await during(line, () => page.key('k'));
-  // To the end of the glide's time and past it: nothing takes it on.
-  const rest = (await drew(acted, 5, SLOW)).frames.slice(1);
-  check('k during a glide ends it where k put the transcript: it rests there, away from its end, and nothing brings it to the end', mid.end - mid.top > 4 && new Set(rest.map((f) => f.top)).size === 1 && rest[0].end - rest[0].top > 4 && rest[0].top < mid.top, { was: line.was, mid, frames: told(rest.slice(0, 12)) });
+  await settled();
+  const rest = await place();
+  const r = await from(line.t);
+  const [key] = await keysFrom(line.t);
+  const st = strideOf(r, [key], SLOW, rest.end);
+  judged(st.frames >= 3, `the page drew ${st.frames} frames inside the step of his k`);
+  const after = r.frames.filter((f) => f.t >= acted);
+  const glideSteps = r.scrolls.filter((x) => isStep(x) && x.t > key.now).length;
+  check(`k during a glide ends it where the transcript stood and goes a step up from there: no step of the line's glide after the key, the transcript ${KEYSTEP} px above where the key found it, on the curve of a glide, none of its last lines held, and nothing brings it to the end`,
+    mid.end - mid.top > 4 && glideSteps === 0 && st.steps >= 2 && st.off <= ON && Math.abs(rest.top - (key.top - KEYSTEP)) <= 1 && rest.end - rest.top > 4 && up(after) && after.every((f) => !f.holds), { was: line.was, mid, key, rest, st, glideSteps, frames: told(after.slice(0, 12)) });
   await atEnd();
 });
 
@@ -1265,20 +1346,24 @@ await row(async () => {
 });
 await row(async () => {
   // A key of his that scrolls the transcript (k, j) is the page's own
-  // scroll, over when the key is: unlike his wheel it keeps nothing on
-  // its way, and G right after it glides.
+  // scroll: unlike his wheel it keeps nothing of his on its way, and G
+  // while its step is on its way glides to the end from where the step
+  // had the transcript.
   await to(15);
   await inPanel();
+  const t0 = await now();
   for (let i = 0; i < 3; i++) await page.key('k');
-  const k = await now();
-  const was = await place();
+  await until(async () => { const at = await place(); return at.end - at.top > 20; }, 2000);
   const his = await js(`slk.hisScrollOn(${TALK})`);
   const t = await now();
   await page.key('G');
   const acted = await now();
-  judged(acted - k < 400, `G came ${Math.round(acted - k)} ms after his k: not within the time a wheel's scrolls are his`);
+  const ks = await keysFrom(t0);
+  const G = (await js(`window.__glide.keys.filter((k) => k.now >= ${t} && k.key === 'G')`))[0];
+  judged(!!G && G.now < ks[0].now + SLOW - 200, `G came ${Math.round(G?.now - ks[0]?.now)} ms after his first k: not while its step of ${SLOW} ms was on its way`);
   const { rest, g, began, frames } = await went(t, acted);
-  check(`G ${Math.round(acted - k)} ms after his k (three took the transcript ${Math.round(was.end - was.top)} px above the end) glides: a key's scroll is over when the key is, and no scroll of his counts as on its way`, was.end - was.top > 100 && !his && !!g && began.by.startsWith('follow<goEnd') && Math.abs(g.from - was.top) <= 1 && onCurve(g) && down(frames) && rest.end - rest.top <= 4, { was, his, rest, g, by: began?.by, frames: told(frames.slice(0, 12)) });
+  const late = (await from(G.now)).scrolls.filter((x) => x.by === STRIDE).length;
+  check(`G ${Math.round(G.now - ks[0].now)} ms after his k, the step of three k on its way (${Math.round(rest.end - G.top)} px above the end): the step ends, and the transcript glides to its end from where it stood; no scroll of his counts as on its way`, ks.length === 3 && rest.end - G.top > 4 && !his && late === 0 && !!g && began.by.startsWith('follow<goEnd') && Math.abs(g.from - G.top) <= 1 && onCurve(g) && down(frames) && rest.end - rest.top <= 4, { G, his, rest, g, late, by: began?.by, frames: told(frames.slice(0, 12)) });
 });
 // A draw of slk's between his press and the event of the scroll the
 // press made. The tab is hidden, so no frame is drawn and no scroll
@@ -1336,19 +1421,376 @@ await row(async () => {
   await to(15);
   await inPanel();
   const was = await away(150);
-  const spot = () => js(`(() => { const talk = ${TALK}, box = talk.getBoundingClientRect(), c = [...talk.querySelectorAll('.md-copy')].findLast((e) => { const b = e.getBoundingClientRect(); return b.top >= box.top && b.bottom <= box.bottom; }); if (!c) return null; const b = c.getBoundingClientRect(); return { now: performance.now(), at: [b.left + b.width / 2, b.top + b.height / 2], top: talk.scrollTop }; })()`);
+  // spot(true) asks the guard about the Copy where it stands, in the
+  // same script: asked in a second one, the glide had moved the Copy off
+  // the place read in the first on a busy machine, and the guard was
+  // asked about whatever stood there then (it waits 0 for no control).
+  const spot = (asks = false) => js(`(() => { const talk = ${TALK}, box = talk.getBoundingClientRect(), c = [...talk.querySelectorAll('.md-copy')].findLast((e) => { const b = e.getBoundingClientRect(); return b.top >= box.top && b.bottom <= box.bottom; }); if (!c) return null; const b = c.getBoundingClientRect(), at = [b.left + b.width / 2, b.top + b.height / 2]; return { now: performance.now(), at, top: talk.scrollTop, waits: ${asks} ? slk.clickWaits(at[0], at[1]) : null }; })()`);
   const before = await spot();
   if (!before) throw new Error('no Copy of a code block stands in the view');
   const still = (await page.untilClickActs(before.at)).left;
   const t = await now();
   await page.key('G');
   await sleep(150);
-  const mid = await spot();
-  const waits = mid && (await js(`slk.clickWaits(${mid.at[0]}, ${mid.at[1]})`));
+  const mid = await spot(true);
+  const waits = mid?.waits;
   const { g } = await went(t, t);
   judged(!g || (!!mid && g.last > mid.now + 20 && mid.top > before.top + 8), `the check asked about the Copy ${Math.round(mid?.now - g?.began)} ms after the glide began, ${Math.round((mid?.top ?? NaN) - before.top)} px on its way: not during it`);
   const left = (await page.untilClickActs((await spot()).at)).left;
   check(`a control G's glide moves (a code block's Copy) takes no press on its way, as in any glide: it took one before G, asked ${Math.round(mid?.now - g?.began)} ms after the glide began a press would wait ${Math.round(waits)} ms, and it takes one again once it has stood still`, still === 0 && !!g && waits > 0 && left === 0, { was, before, mid, waits, g, left });
+});
+
+// ---------- k and j: a step by the same glide ----------
+const key = (k, repeat = false) => page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: k, code: `Key${k.toUpperCase()}`, windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0), text: k, unmodifiedText: k, autoRepeat: repeat });
+const keyUp = (k) => page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: k, code: `Key${k.toUpperCase()}`, windowsVirtualKeyCode: k.toUpperCase().charCodeAt(0) });
+// stepped waits out the steps of his keys since the page's time t and
+// reads them: what the recorder has, the keys, the steps against the
+// keys (strideOf), where the transcript rests, and the frames from the
+// first key on.
+const stepped = async (t, ms = SLOW) => {
+  await settled();
+  const rest = await place();
+  const r = await from(t);
+  const keys = await keysFrom(t);
+  const st = strideOf(r, keys, ms, rest.end);
+  return { rest, r, keys, st, frames: r.frames.filter((f) => f.t >= keys[0]?.now) };
+};
+await row(async () => {
+  await to(11);
+  await inPanel();
+  const was = await place();
+  // What changes in the page from the key on, for the row's own words
+  // when the guard measured inside the step: each kind of change, how
+  // often, and when the first and the last came.
+  await js(`(() => { const seen = (window.__changes = []); const at = (n) => (n.nodeType === 1 ? n : n.parentElement); window.__changesOff = new MutationObserver((list) => { for (const m of list) seen.push([Math.round(performance.now()), m.type + ' ' + (m.attributeName || '') + ' ' + (at(m.target)?.tagName || '') + '.' + String(at(m.target)?.className || '').slice(0, 40) + '#' + (at(m.target)?.id || '') + ([...m.addedNodes, ...m.removedNodes].some((n) => n.className === 'shown-mark') ? ' (a shown-mark)' : '')]); }); window.__changesOff.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true }); return true; })()`);
+  const t = await now();
+  await page.key('k');
+  const { rest, r, keys, st, frames } = await stepped(t);
+  const changes = await js(`(() => { window.__changesOff.disconnect(); const by = {}; for (const [t, k] of window.__changes) (by[k] ||= []).push(t); return Object.entries(by).map(([k, ts]) => ts.length + ' x ' + k + ', ' + ts[0] + ' to ' + ts.at(-1)); })()`);
+  judged(st.frames >= 3, `the page drew ${st.frames} frames inside the step of his k`);
+  // The guard measures once for a step, at its end: none between its
+  // first scroll and its last.
+  const first = r.scrolls.find((x) => x.by === STRIDE);
+  const inside = frames.filter((f) => f.t > first.t && f.t < st.last);
+  const measuredInside = inside.length ? inside.at(-1).measures - inside[0].measures : 0;
+  check(`k with the transcript at its end goes a step up by the glide: ${KEYSTEP} px over the glide's time on its curve, a step in each frame, no frame back down, and it rests ${KEYSTEP} px above the end; the guard measured nothing between the step's first scroll and its last`,
+    was.end - was.top <= 4 && keys.length === 1 && st.steps >= st.frames - 2 && st.off <= ON && st.last - keys[0].now >= SLOW && Math.abs(rest.top - (was.top - KEYSTEP)) <= 1 && up(frames) && measuredInside === 0, { was, rest, key: keys[0], st, measuredInside, measures: inside.map((f) => `${Math.round(f.t)}:${f.measures}`).join(' '), changes, frames: told(frames.slice(0, 12)) });
+  // j from there: a step that reaches the end is his way to the end.
+  const t2 = await now();
+  await page.key('j');
+  const acted = await now();
+  const { rest: back, g, began, frames: f2 } = await went(t2, acted);
+  const pill = await pillShows();
+  await grows(18);
+  await rested();
+  const next = await place();
+  check(`j from ${KEYSTEP} px above the end is his way to the end: the same glide as G's, from where the transcript stood, the button to the end gone, and the next line that comes is followed`, !!g && began.by.startsWith('follow<goEnd<stepBy') && Math.abs(g.from - rest.top) <= 1 && onCurve(g) && down(f2) && back.end - back.top <= 4 && !pill && next.end > back.end && next.end - next.top <= 4, { rest, back, g, by: began?.by, pill, next, frames: told(f2.slice(0, 12)) });
+});
+for (const [name, press, steps] of [['a second k while the first is on its way goes a step from where the first was going', ['k', 'k'], -2], ['k, k and j while each is on its way leave it one step up: a j takes back a k', ['k', 'k', 'j'], -1]]) {
+  await row(async () => {
+    await to(15);
+    await inPanel();
+    const was = await place();
+    const t = await now();
+    for (const k of press) {
+      await page.key(k);
+      await sleep(80);
+    }
+    const { rest, keys, st, frames } = await stepped(t);
+    judged(keys.length === press.length && keys.at(-1).now < keys[0].now + SLOW - 200, `the last key came ${Math.round(keys.at(-1)?.now - keys[0]?.now)} ms after the first: not while its step of ${SLOW} ms was on its way`);
+    judged(st.frames >= 4, `the page drew ${st.frames} frames inside the steps`);
+    check(`${name}: every step on the curve of its key, and the transcript rests ${-steps * KEYSTEP} px above the end`, st.off <= ON && st.to === was.top + steps * KEYSTEP && Math.abs(rest.top - st.to) <= 1, { was, rest, keys, st, frames: told(frames.slice(0, 14)) });
+    await atEnd();
+  });
+}
+// k and j in one frame, away from the end: the j takes the k back before
+// the transcript has moved, so where the j sends it is where it stands.
+await row(async () => {
+  await to(15);
+  await inPanel();
+  await page.key('k');
+  await settled();
+  const was = await place();
+  const t = await now();
+  await js(`(() => { for (const key of ['k', 'j']) document.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); })()`);
+  const { rest, keys, frames } = await stepped(t);
+  judged(keys.length === 2 && keys[1].top === keys[0].top, `the page took ${keys.length} keys, the second with the transcript at ${keys[1]?.top} where the first found it at ${keys[0]?.top}: not in one frame`);
+  check(`k and j in one frame, ${KEYSTEP} px above the end, leave the transcript where it stood: the j takes the k back though the transcript has not moved yet, and no frame has it elsewhere`, was.end - was.top > 4 && Math.abs(rest.top - was.top) <= 1 && frames.every((f) => Math.abs(f.top - was.top) <= 1), { was, rest, keys, frames: told(frames.slice(0, 12)) });
+  await atEnd();
+});
+// Another scroll than the step's own ends a step, which the step learns
+// at its next frame: a k that comes before that frame goes a step from
+// where that scroll left the transcript, not from where the old step was
+// going. The three are in one task of the page, so no frame comes
+// between: k, a scroll of the page's own that takes the transcript
+// FAR px up (as a draw that takes a line off the top does), and k.
+await row(async () => {
+  const FAR = 300;
+  await to(15);
+  await inPanel();
+  const was = await place();
+  const t = await now();
+  await js(`(() => {
+    const k = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', bubbles: true, cancelable: true }));
+    k();
+    slk.ownScroll(${TALK}, (el) => { el.scrollTop -= ${FAR}; });
+    k();
+    return true;
+  })()`);
+  const { rest, keys, frames } = await stepped(t);
+  judged(keys.length === 2 && Math.abs(keys[1].top - (keys[0].top - FAR)) <= 1, `the page took ${keys.length} keys, the second with the transcript at ${keys[1]?.top} where the first found it at ${keys[0]?.top}: not with the scroll between them`);
+  check(`k, a scroll of the page's own ${FAR} px up, and k, with no frame between: the second k goes a step up from where that scroll left the transcript (it rests ${FAR + KEYSTEP} px above where the first found it), and no frame has it further down than the scroll left it`,
+    Math.abs(rest.top - (was.top - FAR - KEYSTEP)) <= 1 && frames.every((f) => f.top <= was.top - FAR + 1), { was, rest, keys, frames: told(frames.slice(0, 12)) });
+  await atEnd();
+});
+// A key he holds. The page's own timers send the keys (a key the check
+// sends comes when a busy machine lets it): the press, the first repeat
+// after a keyboard's delay, longer than a step takes, and seven more,
+// each EVERY after the one before, but one that comes late: LATE times
+// what the repeats before it took, by the page's own count (the middle
+// of the last three), so it is late by a share of a repeat whatever the
+// timers did. The step's time is the slowed one and a repeat's half of
+// it, so that a timer a busy machine fires late is late by a small share
+// of a repeat; the row reads each repeat against what the page counted
+// as usual before it.
+await row(async () => {
+  const EVERY = 600;
+  const LATE = 1.2;
+  const mid = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+  await to(15);
+  await inPanel();
+  const was = await place();
+  const t = await now();
+  await js(`(() => {
+    const stamps = [];
+    const mid = ${mid};
+    const send = () => {
+      const e = new KeyboardEvent('keydown', { key: 'k', repeat: stamps.length > 0, bubbles: true, cancelable: true });
+      stamps.push(e.timeStamp);
+      document.dispatchEvent(e);
+      if (stamps.length === 9) return (window.__held = true);
+      const gaps = stamps.slice(2).map((x, i) => x - stamps[i + 1]);
+      setTimeout(send, stamps.length === 1 ? ${SLOW + 150} : stamps.length === 5 ? ${LATE} * mid(gaps.slice(-3)) : ${EVERY});
+    };
+    window.__held = false;
+    send();
+    return true;
+  })()`);
+  judged(await until(() => js('window.__held'), SLOW + 150 + 9 * EVERY + 3000), 'the page\'s timers did not send the nine keys');
+  const { rest, keys, st, frames } = await stepped(t, SLOW);
+  const gaps = keys.slice(2).map((k, i) => Math.round(k.stamp - keys[i + 1].stamp));
+  const delay = Math.round(keys[1]?.stamp - keys[0]?.stamp);
+  // shares: how long each repeat took to come beside what the page
+  // counted as usual before it (the middle of the three before). The
+  // fourth is the late one. A timer that fired later than that on a busy
+  // machine made another repeat late by more than the row is about.
+  const shares = gaps.map((g, i) => (i ? Math.round(g / mid(gaps.slice(Math.max(0, i - 3), i)) * 100) / 100 : 1));
+  const usual = mid(gaps);
+  const late = shares[3];
+  judged(keys.length === 9 && keys.slice(1).every((k) => k.repeat) && delay >= SLOW, `the page took ${keys.length} keys, the first repeat ${delay} ms after the press`);
+  judged(shares.every((x) => x >= 0.75 && x <= 1.4) && late >= 1.1, `the page's timers sent the repeats ${gaps.join(', ')} ms apart (${shares.join(', ')} of what was usual before each), where the check asks for ${EVERY} and once ${LATE} times the usual`);
+  // From the third repeat on (the first is a press; the second starts
+  // from where that press's step stands): what each repeat found, and how
+  // fast its step goes beside the speed the keyboard repeats at.
+  const even = KEYSTEP / usual;
+  const runs = st.runs.slice(3);
+  const speeds = runs.map((q) => Math.round(Math.abs(q.to - q.from) / q.ms / even * 100) / 100);
+  // Where the page took a repeat, the step before it had not arrived,
+  // by where the transcript stood then and by that step's time.
+  const moving = runs.every((q, i) => Math.abs(keys[i + 3].top - st.runs[i + 2].to) > 1 && q.now < st.runs[i + 2].now + st.runs[i + 2].ms);
+  check(`a k he holds keeps the transcript going: 9 keys (8 repeats, ${usual} ms apart, one of them ${late} times the usual after the one before, the first ${delay} ms after the press) take it ${9 * KEYSTEP} px up; the first repeat eases out as a press, each one after it is a step at one speed from where the transcript stands; from the third repeat on every repeat, the late one too, finds the transcript still on its way, and its step's px per ms are ${Math.min(...speeds)} to ${Math.max(...speeds)} of the speed the key repeats at; no frame back down`,
+    st.off <= 2 && Math.abs(rest.top - (was.top - 9 * KEYSTEP)) <= 1 && up(frames) && !st.runs[1].run && st.runs.slice(2).every((q) => q.run) && moving && Math.min(...speeds) >= 0.65 && Math.max(...speeds) <= 1.45, { was, rest, off: st.off, segs: st.segs, gaps, shares, delay, speeds, moving, frames: told(frames.slice(0, 20)) });
+  await atEnd();
+});
+await row(async () => {
+  // A line that comes while his step is on its way is not followed: he
+  // left the end with the key.
+  await to(11);
+  await inPanel();
+  const was = await place();
+  const t = await now();
+  await page.key('k');
+  await sleep(100);
+  const line = await grows(18);
+  const { rest, keys, st, frames } = await stepped(t);
+  judged(line.d0 < keys[0].now + SLOW - 200, `the line came ${Math.round(line.d0 - keys[0].now)} ms after his k: not while its step of ${SLOW} ms was on its way`);
+  const followed = (await from(t)).scrolls.filter((x) => x.by.startsWith('follow<') || isStep(x)).length;
+  check(`a line that comes (${rest.end - was.end} px) while his k's step is on its way is not followed: the step goes on to ${KEYSTEP} px above where the end was, on its curve, no glide to the end begins, and the button to the end says what came`, rest.end > was.end && followed === 0 && st.off <= ON && Math.abs(rest.top - (was.top - KEYSTEP)) <= 1 && up(frames) && (await pillShows()), { was, rest, st, followed, frames: told(frames.slice(0, 12)) });
+  await atEnd();
+});
+// A line that comes after his k and before the frame of its first
+// step, the transcript still standing at its end: not followed either.
+// The tab is hidden, so no frame comes between the key and slk's draw
+// (as in the rows of G above). Read by how far the transcript is from
+// its end, the draw found it there and followed the line.
+await row(async () => {
+  const href = await js('location.href');
+  tabs.me ||= (await page.tabs()).find((x) => x.url === href)?.id;
+  if (!tabs.me) throw new Error('the page\'s own tab is not listed');
+  tabs.away ||= (await page.cdp('Target.createTarget', { url: 'about:blank', background: true })).targetId;
+  let was, keyed, drawn, steps, hidden;
+  try {
+    await to(11);
+    await inPanel();
+    was = await place();
+    await page.cdp('Target.activateTarget', { targetId: tabs.away });
+    const unseen = await until(() => js(`document.visibilityState === 'hidden'`), 3000);
+    const t = await now();
+    await key('k');
+    await keyUp('k');
+    keyed = await until(async () => (await keysFrom(t)).length === 1, 2000);
+    state.name = frame(18);
+    push();
+    drawn = await until(() => js(`version >= ${s.version} && window.__glide.draws.some((d) => d >= ${t})`), 4000);
+    steps = (await from(t)).scrolls.filter((x) => x.by === STRIDE).length;
+    hidden = unseen && (await js(`document.visibilityState === 'hidden'`));
+  } finally {
+    await page.cdp('Target.activateTarget', { targetId: tabs.me });
+    await until(() => js(`document.visibilityState === 'visible'`), 3000);
+  }
+  judged(hidden && keyed && drawn && steps === 0, `the draw did not come between his k and its first step with the tab hidden: ${JSON.stringify({ hidden, keyed, drawn, steps })}`);
+  await settled();
+  const rest = await place();
+  check(`a line that comes (${rest.end - was.end} px) after his k and before the frame of its first step (the tab hidden: no frame), the transcript still standing at its end, is not followed: the tab shows, and the transcript rests ${KEYSTEP} px above where the end was, with the button to the end`, was.end - was.top <= 4 && rest.end > was.end && Math.abs(rest.top - (was.top - KEYSTEP)) <= 1 && (await pillShows()), { was, rest });
+  await atEnd();
+});
+await row(async () => {
+  // His wheel while a step is on its way: the step ends where the
+  // transcript stands, as a line's glide does.
+  await to(15);
+  await inPanel();
+  const t = await now();
+  await page.key('k');
+  await sleep(150);
+  const mid = await place();
+  await wheel(-80);
+  judged(await until(async () => (await place()).top < mid.top - 40, 2000), 'his wheel did not move the transcript');
+  const wheeled = await now();
+  const { rest, keys, st } = await stepped(t);
+  judged(wheeled < keys[0].now + SLOW - 200, `his wheel showed ${Math.round(wheeled - keys[0].now)} ms after his k: not while its step of ${SLOW} ms was on its way`);
+  const after = (await from(wheeled + 50)).scrolls.filter((x) => x.by === STRIDE).length;
+  check(`his wheel while his k's step is on its way ends the step: no step of it after his wheel's scroll shows, and the transcript rests where his wheel left it, further up than the step was going`, after === 0 && rest.top < keys[0].top - KEYSTEP - 8, { mid, rest, key: keys[0], st, after });
+  await sleep(600);
+  await atEnd();
+});
+// k within the half second after his wheel on the transcript: a scroll
+// of his may still be on its way (a trackpad's tail), and it would end a
+// glide short of its step. So the step is one frame's, as G's way to the
+// end is a cut there.
+await row(async () => {
+  await to(15);
+  await inPanel();
+  const was = await place();
+  await wheel(-80);
+  let stood = was;
+  judged(await until(async () => {
+    const at = await place();
+    const still = at.top === stood.top && at.top < was.top - 40;
+    stood = at;
+    return still;
+  }, 2000), 'his wheel did not move the transcript and leave it standing');
+  const t = await now();
+  await key('k');
+  await keyUp('k');
+  const within = await js(`slk.hisScrollOn(${TALK})`);
+  const { rest, r, keys } = await stepped(t);
+  judged(within && keys.length === 1 && keys[0].top === stood.top, `his k came ${Math.round(keys[0]?.now - stood.now)} ms after the transcript stood where his wheel left it, and found it at ${keys[0]?.top} where it stood at ${stood.top}: not while a scroll of his may be on its way`);
+  const steps = r.scrolls.filter((x) => x.by === STRIDE).length;
+  const first = r.frames.find((f) => f.t > keys[0].now);
+  check(`k within the half second after his wheel on the transcript is one step, as before: no step of a glide, the frame after the key has the transcript ${KEYSTEP} px above where the key found it, and it rests there`, steps === 0 && Math.abs(first?.top - (keys[0].top - KEYSTEP)) <= 1 && Math.abs(rest.top - (keys[0].top - KEYSTEP)) <= 1, { was, stood, key: keys[0], rest, steps, first });
+  await sleep(600);
+  await atEnd();
+});
+// A step's end tells the click guard (strideStep, slk.ownGlideEnd): from
+// then the transcript is no longer scrolled by a script frame by frame,
+// and what his own scroll brings into view is his to press at once. The
+// still time after the step's last scroll is waited out, then his wheel
+// takes the transcript up, and the page asks in the first frame that
+// has a Copy whole in view that was not there before.
+await row(async () => {
+  await to(20);
+  await inPanel();
+  const t = await now();
+  await page.key('k');
+  const { r } = await stepped(t);
+  const lastStep = r.scrolls.findLast((x) => x.by === STRIDE);
+  judged(!!lastStep, 'his k made no step of a glide');
+  await until(async () => (await now()) >= lastStep.t + STILL + 300 && !(await js(`slk.hisScrollOn(${TALK})`)), 4000);
+  const before = await place();
+  const asking = js(`new Promise((done) => {
+    const talk = ${TALK}, t0 = performance.now(), box = talk.getBoundingClientRect();
+    const whole = (c) => { const b = c.getBoundingClientRect(); return b.top > box.top + 20 && b.bottom < box.bottom - 20; };
+    const seen = new Set([...talk.querySelectorAll('.md-copy')].filter(whole));
+    const look = () => {
+      const c = talk.scrollTop < ${before.top} - 100 && [...talk.querySelectorAll('.md-copy')].find((x) => !seen.has(x) && whole(x));
+      if (!c) return performance.now() - t0 > 3000 ? done(null) : requestAnimationFrame(look);
+      const b = c.getBoundingClientRect(), at = [b.left + b.width / 2, b.top + b.height / 2];
+      done({ now: Math.round(performance.now()), top: talk.scrollTop, on: document.elementFromPoint(...at) === c, gliding: gliding.has(talk), waits: Math.round(slk.clickWaits(...at)) });
+    };
+    requestAnimationFrame(look);
+  })`);
+  await wheel(-800);
+  const mid = await asking;
+  judged(mid !== null, 'his wheel brought no Copy into view in 3 s');
+  check(`after a step of his k has ended, a Copy his wheel brings into view is his to press at once: asked in the first frame that has it whole in view, ${Math.round(mid.now - lastStep.t)} ms after the step's last scroll, a press on it would wait ${mid.waits} ms, and the transcript no longer counts as scrolled frame by frame`, mid.on && mid.waits === 0 && !mid.gliding, { before, mid, lastStep });
+  await sleep(600);
+  await atEnd();
+});
+// The panel drawn anew after his k and before the frame of the step's
+// first scroll stands at its end (toEnd ends the step): a panel that
+// opens, another thread's or this one's hidden and shown again, opens
+// at its end, and the step he asked for was the one before's. The tab
+// is hidden, so no frame comes between the key and the draw; the panel
+// is this thread's, hidden and shown again in one task, so its end is
+// where the transcript stood, and a step left on its way would go on
+// from there.
+await row(async () => {
+  const href = await js('location.href');
+  tabs.me ||= (await page.tabs()).find((x) => x.url === href)?.id;
+  if (!tabs.me) throw new Error('the page\'s own tab is not listed');
+  tabs.away ||= (await page.cdp('Target.createTarget', { url: 'about:blank', background: true })).targetId;
+  let was, keyed, anew, steps, hidden, t;
+  try {
+    await to(11);
+    await inPanel();
+    was = await place();
+    await page.cdp('Target.activateTarget', { targetId: tabs.away });
+    const unseen = await until(() => js(`document.visibilityState === 'hidden'`), 3000);
+    t = await now();
+    await key('k');
+    await keyUp('k');
+    keyed = await until(async () => (await keysFrom(t)).length === 1, 2000);
+    // Hidden, the panel shows nothing; shown again, its draw is a first one.
+    anew = await js(`(() => { const k = ${JSON.stringify(OPEN)}; slk.session.toggle(k); const hid = !slk.session.shows(); slk.session.toggle(k); return hid && slk.session.shows(); })()`);
+    steps = (await from(t)).scrolls.filter((x) => x.by === STRIDE).length;
+    hidden = unseen && (await js(`document.visibilityState === 'hidden'`));
+  } finally {
+    await page.cdp('Target.activateTarget', { targetId: tabs.me });
+    await until(() => js(`document.visibilityState === 'visible'`), 3000);
+  }
+  judged(hidden && keyed && anew && steps === 0, `the panel was not drawn anew between his k and its first step with the tab hidden: ${JSON.stringify({ hidden, keyed, anew, steps })}`);
+  await settled();
+  const rest = await place();
+  const after = (await from(t)).scrolls.filter((x) => x.by === STRIDE).length;
+  check(`the panel hidden and shown again after his k and before the frame of its first step (the tab hidden: no frame) stands at its end when the tab shows, as a panel that opens does: the step was the one before's, and no step of it is made`, was.end - was.top <= 4 && rest.end - rest.top <= 4 && after === 0, { was, rest, after });
+  await atEnd();
+});
+await row(async () => {
+  await to(15);
+  await inPanel();
+  const media = (reduce) => page.cdp('Emulation.setEmulatedMedia', { features: [...(reduce ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : []), ...(process.env.PAGE_TEST_THEME ? [{ name: 'prefers-color-scheme', value: process.env.PAGE_TEST_THEME }] : [])] });
+  const was = await place();
+  await media(true);
+  try {
+    const t = await now();
+    await page.key('k');
+    const got = await drew(t, 4, 300);
+    const after = got.frames.slice(1);
+    check(`with reduced motion set k is one step, as before: every frame after the key's has the transcript ${KEYSTEP} px up, and no step of a glide is made`, after.every((f) => Math.abs(f.top - (was.top - KEYSTEP)) <= 1) && !got.scrolls.some((x) => x.by === STRIDE), { was, frames: told(after.slice(0, 10)) });
+  } finally {
+    await media(false);
+  }
+  await atEnd();
 });
 
 check('no hold outlasts its glide: the transcript held its last lines at none of the rests the rows above waited for', heldAtRest === 0, heldAtRest);

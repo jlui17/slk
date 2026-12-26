@@ -164,17 +164,77 @@ ended where it stood, 248 px short of the end from 180 px above it and
 step where a line's glide is: with reduced motion set, within the slack, while a turn's
 work folds, and while a scroll of his may be on its way (G within
 half a second of his wheel on the transcript; not of k or j, the
-page's own scrolls, which are over when the key is); and G or the
-button during a glide is a cut, as before, since the transcript counted
-as at its end already. Not chosen: the glide from a quarter of the view's
+page's own scrolls, which keep nothing of his on its way: G while a
+step of k's is on its way ends the step and glides from where the
+transcript stands); and G or the button during a line's glide is a cut,
+as before, since the transcript counted as at its end already. Not chosen: the glide from a quarter of the view's
 height short of the end when the end is far. The last screen is then
 most of the first frame, but a press from just over a view away and
 one from just under it start from places three quarters of a view
 apart.
 
+**k and j go a step by the same glide** (`stepBy`, `strideStep`). Each
+moved the transcript 64 px in one frame, while a new line and G glided:
+the one move of the panel's that still jumped. T3 Code glides its page
+keys over 150 ms and scrolls on while one is held. Here a press goes a
+step from where the transcript stands, over the page's one time,
+easing out. A press that comes while a step is on its way goes a step
+from where that one was going, so the steps add up as the cuts did: as
+many k as j leave the transcript where it was. A key he holds keeps it
+going. A repeat that comes inside the page's time of the key before it
+is a step more, and the transcript goes from where it stands to there
+at one speed, in one and a half times what his keyboard's repeats take
+(`runMs`: the middle of the last three, 16 ms at least, a tap's time at
+most). It settles half a step behind his key, at the speed the keyboard
+repeats at, the same px a second as by cuts, and it stops with the last
+step: a release the page never got leaves it no further than his last
+repeat sent it. Half a step behind is what keeps it even, since a
+repeat that comes late by less than half a repeat finds the transcript
+still on its way. Built first and taken out: each repeat's step gone in
+the time that repeat took to come. With repeats 33.3 ms apart that went
+1.81 to 2.05 px a ms (even is 1.92), and with one repeat 10 ms late the
+transcript had arrived and stood 8.5 ms, went on at 1.38 and caught up
+at 2.90. Now it goes 1.84 to 1.94 from the third repeat on, and through
+the late one 1.90, then 1.57, 2.08 and 1.99, never standing. The middle
+of three keeps one late repeat, and the early one after it, out of the
+speed. Easing each repeat out as a press is would stop and start it at
+every repeat. Any other press eases out as a tap: the hold's first
+press, its first repeat, which comes after the keyboard's delay (the
+second starts from where that step stands, so nothing catches up: 1.2
+px a ms, then 1.7, then even), and the repeats of a keyboard slower
+than a step. A step starts where the step on its way has the transcript
+at that moment by its own clock (`strideAt`), not where the last frame
+put it: a key comes between two frames, and from the frame's place
+every repeat lost the time since that frame, up to 16 of its 33 ms. A
+step no frame has drawn yet has the transcript where it stands, so a j
+in the frame of a k leaves it there.
+A step that reaches the end is his way to the end
+(`goEnd`). While a step is on its way the transcript is not at its end
+(`seeEnd`, `trimTop`): he left it with the key, and a line that comes
+is not followed, where a distance from the end would still count the
+first frames of a k as at it and a line coming then would pull it back.
+It is one step, as before, with reduced motion set, while a turn's
+work folds, and within half a second of his wheel on the transcript
+(`slk.hisScrollOn`): a trackpad's tail is another scroll than the
+step's own and ended it short of its 64 px, and G cuts there too.
+Another scroll than its own (his wheel, the browser holding
+the scroll in range) ends a step where the transcript stands. The step
+learns that at its next frame, so `stepBy` counts a step as on its way
+only while the transcript stands where the step's last frame left it:
+a key that comes after such a scroll and before that frame (a draw that
+takes a line off the top while he holds the key) goes a step from where
+the transcript stands, where it went to the old step's target, 172 px
+back down after a scroll of 300 px up. A panel drawn anew (another
+thread's, or this one's hidden and shown again) opens at its end and
+ends a step (`toEnd`). The
+guard measures once for a step, at its end, as for a line's glide
+(`slk.ownGlide`), so a control a step moves takes a press the still
+time after the step's last scroll.
+
 **His scroll ends it.** A step that finds the transcript elsewhere than
 the last step left it (his wheel, his key) ends the glide. Away from the
-end (his wheel up, k), it ends where the transcript stands, and whether
+end (his wheel up, k), it ends where the transcript stands (k goes its
+own step from there), and whether
 that is the end is read as after any scroll. Toward the end (his wheel
 down, j), it ends at the end, in one step: that is where he sends it
 and where it was going. Left where a small scroll down put it, it stood
@@ -386,11 +446,42 @@ transcript's top, the button once lines came under where he reads (each
 step on the curve, no frame further than the view's height from the
 end, no button in any frame from the press, the next line followed),
 G with reduced motion set and within the time his wheel's scrolls are
-his (one step), G right after his k (a glide), G from 180 and from
+his (one step), G while a step of his k is on its way (the step ends, a
+glide from where it stood), G from 180 and from
 1500 px above the end with a draw of slk's before the event of its
 scroll, which takes a line off the transcript's top (the tab hidden, so
 that no frame comes between: each fails with `seeEnd` out of `goEnd`,
-248 and 742 px short), and a Copy asked on its way. The row of the Copy
+248 and 742 px short), and a Copy asked on its way. k and j have
+theirs, each step read against where the keys the page took send the
+transcript: k from the end (on the curve, a step in each frame, no
+measure of the guard's between its first scroll and its last) and j
+back (his way to the end, the next line followed); a second k, and k, k
+and j, while a step is on its way; k and j in one frame above the end
+(the transcript stays where it stood; it went the k's step with the
+j's taken for nowhere to go); a k he holds (eight repeats the page's
+own timers send, one of them 1.2 times as long after the one before as
+was usual: the first repeat a tap, each after it a step at one speed,
+and from the third on every repeat finds the transcript still on its
+way and its step's px a ms are 0.65 to 1.45 of the speed the key
+repeats at, 0.84 to 1.04 where the timers are on time; with each step
+gone in the time its repeat took to come the late repeat finds the
+transcript arrived); a line that
+comes during a step, and one that comes after the key and before the
+step's first frame, the transcript still standing at its end (the tab
+hidden: neither is followed; the second is with a step's first frames
+counted as at the end); his wheel during one (it ends); k within the
+half second after his wheel (one step: it glided, 21 steps); k, a
+scroll of the page's own 300 px up and k in one task (it rests 364 px
+up: 128 with a step counted as on its way whatever moved the
+transcript); a Copy his wheel brings into view after a step has ended
+(a press waits 0 ms: 400 with the guard not told of the step's end);
+the panel hidden and shown again after his k and before the frame of
+its first step, the tab hidden (it stands at its end: a step up with
+`toEnd` leaving the step on its way);
+k during a line's glide (the glide ends, the step goes from there); and
+k with reduced motion set (one step). The static rules that name
+every write of a scroll place and every loop that steps one a frame
+name the step's (`static.mjs`, `motion.mjs`). The row of the Copy
 that his wheel on the list finds during a glide is asked by the page itself, in the
 frame that has his wheel's scroll and before the guard measures it, and
 is run again unless his wheel was all the guard had heard of, no measure

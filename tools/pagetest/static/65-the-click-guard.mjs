@@ -129,8 +129,8 @@ const hisOwn = {
 // time is --reveal (motion.css).
 {
   const sites = (name) => find(new RegExp(`slk\\.${name}\\(`)).map((l) => l.replace(/:\d+:/, ':'));
-  const want = { ownGlide: ['session.js: slk.ownGlide(talk, () => {'], ownGlideEnd: ['session.js: slk.ownGlideEnd(talk);', 'session.js: slk.ownGlideEnd(talk);'] };
-  rule("a glide the guard measures once for is the Claude Code panel's transcript's alone: slk.ownGlide is called in glideStep, slk.ownGlideEnd where that glide ends (toEnd, and the frame a scroll of his ends it), and nowhere else", Object.entries(want).flatMap(([name, at]) => (JSON.stringify(sites(name)) === JSON.stringify(at) ? [] : [`slk.${name} is called at ${JSON.stringify(sites(name))}, not at ${JSON.stringify(at)}`])));
+  const want = { ownGlide: ['session.js: slk.ownGlide(talk, () => {', 'session.js: slk.ownGlide(talk, () => {'], ownGlideEnd: ['session.js: slk.ownGlideEnd(talk);', 'session.js: slk.ownGlideEnd(talk);', 'session.js: slk.ownGlideEnd(talk);'] };
+  rule("a glide the guard measures once for is the Claude Code panel's transcript's alone: slk.ownGlide is called in glideStep and in strideStep (a step of his k or j), slk.ownGlideEnd where such a glide ends (toEnd, the frame a scroll of his ends a line's glide, and the end of a step of his), and nowhere else", Object.entries(want).flatMap(([name, at]) => (JSON.stringify(sites(name)) === JSON.stringify(at) ? [] : [`slk.${name} is called at ${JSON.stringify(sites(name))}, not at ${JSON.stringify(at)}`])));
   // Where a glide's hold has a line stand is written on the line
   // (session.js, stand): a custom property that inherits restyles every
   // element below the one it is written on when its value changes, and

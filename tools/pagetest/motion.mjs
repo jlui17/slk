@@ -434,12 +434,13 @@ for (const [name, sel, open, cursor] of RAISED) {
   const other = scripts.filter(([, js]) => /style\.(transition|animation)\s*=|startViewTransition|behavior:\s*['"]smooth/.test(js)).map(([f]) => f);
   check('no script of the page animates but session.js, for two motions: a block of a growing reply fades in (opacity), and a turn\'s work folds (the fold\'s height, and the opacity of what goes)', JSON.stringify(animated) === JSON.stringify(byScript) && !other.length, { animated, other });
   // A third motion of the panel is no animation of an element: the
-  // transcript's glide to a new line steps a scroll each frame (docs/fork.md,
-  // "The transcript follows a new line by a short glide"). A function
-  // that a frame calls and that asks for the next frame itself is a
-  // loop; the loops that scroll are named here. The other is no motion
-  // of the page's: a row he drags near a list's edge scrolls the list a
-  // set step a frame while he holds it there.
+  // transcript's glide to a new line steps a scroll each frame, and a
+  // step of his k or j is the same glide (docs/fork.md, "The transcript
+  // follows a new line by a short glide"). A function that a frame
+  // calls and that asks for the next frame itself is a loop; the loops
+  // that scroll are named here. The other is no motion of the page's: a
+  // row he drags near a list's edge scrolls the list a set step a frame
+  // while he holds it there.
   const body = (js, at) => {
     const open = js.indexOf('{', at);
     let depth = 0;
@@ -454,8 +455,8 @@ for (const [name, sel, open, cursor] of RAISED) {
     const text = def ? body(js, def.index) : '';
     return { f, name, again: new RegExp(`requestAnimationFrame\\((?:\\(\\)\\s*=>\\s*)?${name}\\b`).test(text), scrolls: /\.scroll(Top|Left)\s*[-+]?=(?!=)|\.scroll(By|To|IntoView)\(/.test(text) };
   }).filter((l) => l.again)).map((l) => `${l.f}: ${l.name}${l.scrolls ? ' scrolls' : ''}`);
-  const stepped = ['dragrows.js: edgeScroll scrolls', 'session.js: glideStep scrolls'];
-  check('a scroll is stepped frame by frame in two functions of the page and no other: the glide of the Claude Code panel\'s transcript to a new line (session.js, glideStep), and the list a row is dragged near the edge of (dragrows.js, edgeScroll: a set step a frame while he holds it there)', JSON.stringify(loops.filter((l) => l.endsWith(' scrolls'))) === JSON.stringify(stepped) && loops.length >= 3, loops);
+  const stepped = ['dragrows.js: edgeScroll scrolls', 'session.js: glideStep scrolls', 'session.js: strideStep scrolls'];
+  check('a scroll is stepped frame by frame in three functions of the page and no other: the glide of the Claude Code panel\'s transcript to a new line (session.js, glideStep), a step of his k or j there by the same glide (session.js, strideStep), and the list a row is dragged near the edge of (dragrows.js, edgeScroll: a set step a frame while he holds it there)', JSON.stringify(loops.filter((l) => l.endsWith(' scrolls'))) === JSON.stringify(stepped) && loops.length >= 3, loops);
 }
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());

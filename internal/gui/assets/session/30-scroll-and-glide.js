@@ -68,6 +68,7 @@
   };
   const toEnd = () => {
     glide = null;
+    stride = null;
     hold(false);
     slk.ownScroll(talk, (t) => { t.scrollTop = endAt(t); });
     slk.ownGlideEnd(talk);
@@ -139,9 +140,111 @@
   // at its end already.
   const goEnd = () => {
     if (glide) return toEnd();
+    stride = null; // a step of his on its way: the way to the end goes from where it stands
     follow(true);
     seeEnd();
   };
+  // k and j move the transcript a step (keyStep px) by the same short
+  // glide, where each cut there in one frame: stepBy is their move. A
+  // press goes a step from where the transcript stands, easing out over
+  // the page's one time; one that comes while a step is on its way goes
+  // a step from where that one was going, so as many k as j leave the
+  // transcript where it was. A key he holds keeps it going: a repeat
+  // that comes inside the page's time of the key before it is a step
+  // more, and the transcript goes from where it stands to there at one
+  // speed, in one and a half times what his keyboard's repeats take
+  // (runMs). So it runs half a step behind his key, at the speed the
+  // keyboard repeats at, as it went by cuts: a repeat that comes late by
+  // less than half a repeat finds it still on its way, where a step
+  // gone in the repeat's own time had arrived, stood, and then caught
+  // up at twice the speed. It stops with the last step: a release the
+  // page never got leaves it no further than his last repeat sent it.
+  // Any other press eases out as a tap: the hold's first, its first
+  // repeat (it comes after the keyboard's delay), and the repeats of a
+  // keyboard slower than a step. A step that reaches the end is his way
+  // to the end (goEnd). While a step is on its way the transcript is not
+  // at its end (seeEnd, trimTop): he left it, and a line that comes is
+  // not followed.
+  //
+  // It is one step, as before, with reduced motion set, while a turn's
+  // work folds, and while a scroll of his own may be on its way (his
+  // wheel within the last half second: a trackpad's tail would end a
+  // glide short of its step, and G cuts there too); and j during a
+  // line's glide is a scroll toward the end, which ends that glide at
+  // the end (glideStep). k during one ends it where it stands and goes
+  // from there.
+  let stride = null; // { from, to, t0, ms, run, at, drawn }: as a glide's, whether it goes at one speed (a key held), and whether a frame has drawn it
+  let strideFrame = 0;
+  let stepKeyAt = 0; // when the last k or j came, by its event's time
+  let repeats = []; // how long the repeats of the key he holds took to come, the last three
+  // runMs is how long a held key's step takes: one and a half times the
+  // usual of the last three repeats (the middle one: a late repeat and
+  // the early one after it change nothing), and no longer than a tap.
+  const runMs = (tap) => Math.min(tap, 1.5 * Math.max(16, [...repeats].sort((a, b) => a - b)[repeats.length >> 1]));
+  // strideAt is where the step s has the transcript at time t.
+  const strideAt = (s, t) => {
+    const p = Math.min(1, (t - s.t0) / s.ms);
+    return s.from + (s.to - s.from) * (s.run ? p : 1 - (1 - p) ** 3);
+  };
+  const stepBy = (by, e) => {
+    const since = e.timeStamp - stepKeyAt;
+    stepKeyAt = e.timeStamp;
+    if (noMotion.matches || folding.size || (glide && by > 0) || slk.hisScrollOn(talk)) return slk.ownScroll(talk, (t) => { t.scrollTop += by; });
+    const end = endTop();
+    // A step is on its way only while the transcript stands where the
+    // step's last frame left it: another scroll since (a draw that took a
+    // line off the top, the browser holding the scroll in range) has
+    // ended it, which the step itself learns at its next frame, and a
+    // key that comes before that frame goes from where the transcript
+    // stands, not from where the old step was going.
+    const on = stride && Math.abs(talk.scrollTop - stride.at) <= 1 ? stride : null;
+    const to = Math.max(0, Math.min(end, (on ? on.to : talk.scrollTop) + by));
+    if (end - to <= endSlack) return goEnd();
+    // Nowhere to go (k at the top). With a step on its way there is: the
+    // step that goes on from here is the one that ends it (a j in the
+    // frame of a k leaves the transcript where it stands).
+    if (!on && Math.abs(to - talk.scrollTop) < 1) return;
+    if (glide) {
+      glide = null;
+      hold(false);
+    }
+    const ms = revealMs();
+    const run = e.repeat && since < ms;
+    repeats = run ? [...repeats.slice(-2), since] : [];
+    // It goes from where the step on its way has it now, by that step's
+    // own clock, not from where the last frame put it: a key comes
+    // between two frames, and from the frame's place every key would
+    // lose the time since that frame (16 ms of a repeat's 33). A step no
+    // frame has drawn yet has it where it stands: a j in the frame of a
+    // k leaves it there, however long the k's own call took.
+    const t0 = performance.now();
+    stride = { from: on?.drawn ? strideAt(on, t0) : talk.scrollTop, to, t0, ms: run ? runMs(ms) : ms, run, at: talk.scrollTop, drawn: false };
+    seeEnd();
+    strideFrame ||= requestAnimationFrame(strideStep);
+  };
+  // strideStep is one frame of a step of his. Another scroll than its
+  // own (his wheel, the browser holding the scroll in range) ends it
+  // where the transcript stands, as it ends a glide.
+  function strideStep() {
+    strideFrame = 0;
+    const s = stride;
+    if (!s) return;
+    const now = performance.now();
+    const p = Math.abs(talk.scrollTop - s.at) > 1 ? NaN : Math.min(1, (now - s.t0) / s.ms);
+    if (p < 1) strideFrame = requestAnimationFrame(strideStep); // asked for first, as a glide's
+    if (!Number.isNaN(p)) {
+      slk.ownGlide(talk, () => {
+        slk.ownScroll(talk, (t) => { t.scrollTop = strideAt(s, now); });
+        s.at = talk.scrollTop;
+        s.drawn = true;
+        trimTop();
+      });
+    }
+    if (p < 1) return;
+    stride = null;
+    slk.ownGlideEnd(talk);
+    seeEnd();
+  }
   // glideStep is one frame of a glide. It ends the glide, where the
   // transcript stands, in the frame another scroll than its own moved
   // the transcript (his wheel, his key, the browser holding the scroll
@@ -185,7 +288,7 @@
   // seeEnd reads whether the transcript is at its end. inScroll says the
   // transcript's scroll listener calls it.
   const seeEnd = (inScroll = false) => {
-    atEnd = !!glide || endInView();
+    atEnd = !!glide || (!stride && endInView());
     // Above the end the browser keeps what he reads in place from his
     // scroll on, not from slk's next draw (anchoring). In the scroll's
     // listener it is set as his hover is, which the guard takes for no
@@ -201,7 +304,8 @@
     // nothing again (trimTop reads every line at the top edge). Whatever
     // else changed there, the glide's next step comes before a frame is
     // drawn and sets the clip anew.
-    if (!glide || Math.abs(talk.scrollTop - glide.at) > 1) trimTop();
+    const stepped = glide || stride; // a step of his key sets the clip in its own frame too
+    if (!stepped || Math.abs(talk.scrollTop - stepped.at) > 1) trimTop();
     oMoved();
   };
   // slk holds the transcript at its end, so the line its top edge runs
@@ -227,7 +331,7 @@
   // edge is any scroller's.
   const trimTop = () => {
     let cut = 0;
-    if ((glide || endInView()) && talk.scrollTop > 0) {
+    if ((glide || (!stride && endInView())) && talk.scrollTop > 0) {
       const top = talk.getBoundingClientRect().top;
       const under = (c) => c.getBoundingClientRect().bottom > top;
       let at = [...talk.children].find(under);
