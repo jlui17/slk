@@ -29,7 +29,7 @@ const OWN = 'c-9.0'; // the reader's own message, to edit
 const own = '<article class="msg own" id="c-9.0"><time class="time" title="Today">11:58<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Sam Reyes</span></div><div class="body"><p>The dock opens at nine.</p></div></div></article>';
 const mention = '<article class="msg" id="c-5.0"><time class="time" title="Today">11:52<span class="ampm">AM</span></time><div class="main"><div class="who"><span class="name">Owen Pike</span></div><div class="body"><p>Notes are in <button type="button" class="mention" data-channel="C7" data-name="launch-retro">#launch-retro</button>.</p></div></div></article>';
 const TH = '1764927660.000100';
-const state = { outcomes: [], pressSlow: false, form: '', landing: 0, landTs: '', marks: { landed: 0, at: '' }, more: null, edit: '', thread: false, th: TH, jumpRows: 0, view: '', pinned: 'day.html', notice: '', preview: '' };
+const state = { outcomes: [], pressSlow: false, form: '', landing: 0, landTs: '', marks: { landed: 0, at: '' }, more: null, edit: '', thread: false, th: TH, jumpRows: 0, view: '', pinned: 'day.html', notice: '', preview: '', walks: false };
 const view = (name) => fs.readFileSync(fixture(...(name === 'apphome' ? ['apps', 'apphome.html'] : ['views', `view-${name}.html`])), 'utf8');
 const parts = {
   list: () => fs.readFileSync(fixture('views', `list-${['threads', 'activity', 'drafts'].includes(state.view) ? state.view : 'channel'}.html`), 'utf8'),
@@ -161,6 +161,11 @@ const s = await stub({
     if (b.type === 'jump-to-mark') answer(() => { state.marks = { landed: state.marks.landed + 1, at: `T1 C1/ ${A.slice(2)}` }; }, 'marks');
     if (b.type === 'pins-open') answer(() => { state.landTs = A.slice(2); state.landing++; }, 'landing');
     if (b.type === 'close-thread') answer(() => { state.thread = false; }, 'head', 'thread', 'box');
+    // A walk: slk moves to a conversation, and the thread it showed closes.
+    // Only in a cell that asks for the walk (state.walks): `a` is also the
+    // posting key every other cell's reader presses, and an answer to it
+    // there would close the next cell's thread.
+    if (state.walks && ['walk-unread', 'walk-mentions', 'walk-history', 'toggle-activity'].includes(b.type)) answer(() => { state.thread = false; }, 'head', 'thread', 'box');
     if (b.type === 'message-more') answer(() => { state.more = { id: b.id, ts: b.message }; }, 'more');
     if (b.type === 'begin-edit') answer(() => { state.edit = `<div data-id="${esc(b.id)}" data-message="${esc(b.message)}">The dock opens at nine.</div>`; }, 'edit');
     if (b.type === 'edit') answer(() => { state.edit = ''; }, 'edit');
@@ -506,6 +511,28 @@ const things = {
     moves: true,
     readers: pinnedReaders,
   },
+  // A walk key (a) from the thread view: once slk has moved, the Slack
+  // view shows where it went and the keyboard goes to the conversation.
+  // Once he went on, slk moves all the same, and the thread it showed
+  // closes: the Slack view shows where slk went all the same (shown), with
+  // his keys in the conversation, where the thread view would show nothing.
+  walk: {
+    t3: true,
+    ask: async () => {
+      await enterPinned();
+      await page.key('Enter');
+      await until(() => js("frameEl.dataset.view === 'thread' && slk.col.id === 'thread' && !slk.chosen()?.waiting"));
+      state.walks = true;
+      await page.key('a');
+    },
+    came: () => js("frameEl.dataset.view === 'slack' && slk.col.id === 'channel'"),
+    moves: true,
+    shown: true,
+    readers: {
+      'did nothing': async () => {},
+      'moved in the thread (k)': () => page.key('k'),
+    },
+  },
   // P1.5: the picker (New thread). Enter on a message pins its thread
   // and opens it: once slk has, the thread view shows and the keyboard
   // goes to the thread.
@@ -595,7 +622,7 @@ for (const name of Object.keys(things)) check(`"${name}", walked here, is regist
 // what he does next his, and the answer then comes as above.
 // waitWord is the key line's word for the wait of a thing whose request
 // opens nothing (page.js, waitWords); "Opening…" for the rest.
-const waitWord = { form: 'Sending…', jump: 'Moving…', 'form close': 'Closing…', 'thread close': 'Closing…' };
+const waitWord = { form: 'Sending…', jump: 'Moving…', walk: 'Moving…', 'form close': 'Closing…', 'thread close': 'Closing…' };
 const keyline = () => js(`[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))`);
 // preview-thread is the picker's read of the thread under its cursor,
 // posted by a timer (postedAlone), no act of his. older is what a scroll
@@ -618,6 +645,7 @@ const stopWaiting = async () => {
 const askAgain = async (t) => {
   await closeAll();
   state.more = null;
+  state.walks = false;
   s.push('more');
   const n = s.posts.length;
   await t.ask();

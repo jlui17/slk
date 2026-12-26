@@ -1058,6 +1058,74 @@ check('the sixth he then opens comes in first, and the thread he opened again ke
   a.rows.length === 5 && a.rows[0].endsWith('*') && a.rows.at(-1) === OLDEST && a.titles.at(-1) === before5.titles.at(-1) && !a.titles.includes(before5.titles.at(-2)), { before: before5.titles, after: a.titles });
 await shot('reopened-oldest-sixth');
 
+// ---------- slk's walks, from the thread view ----------
+
+// a, A, Z, Ctrl+H, Ctrl+L and Ctrl+A have slk move to a conversation (or
+// to Activity), which the thread view does not show. slk closes the
+// thread as it goes, but for Ctrl+A, which keeps it (toRentals, keeps).
+const toRentals = (keeps) => () => Object.assign(state, keeps ? { channel: 'rentals' } : { fx: ['threadstate', 'none'], channel: 'rentals' });
+const walked = {};
+for (const [name, key, mods, type] of [['a', 'a', {}, 'walk-unread'], ['A', 'A', {}, 'walk-unread'], ['Z', 'Z', {}, 'walk-mentions'], ['Ctrl+H', 'h', { ctrl: true }, 'walk-history'], ['Ctrl+L', 'l', { ctrl: true }, 'walk-history'], ['Ctrl+A', 'a', { ctrl: true }, 'toggle-activity']]) {
+  await inThreadView({ [type]: toRentals(type === 'toggle-activity') }, 300);
+  from = s.posts.length;
+  await page.key(key, mods);
+  const pressed = (await at()).view;
+  await until(async () => (await at()).conversation === 'C10/');
+  await until(async () => (await at()).view === 'slack', 1000);
+  a = await at();
+  walked[name] = { asked: posts(from, type).length, pressed, view: a.view, conversation: a.conversation, channelShown: a.channelShown, kb: a.kb, thread: a.thread !== '' && a.threadShown ? 'shown' : 'closed', keeps: type === 'toggle-activity' };
+}
+check('a, A, Z, Ctrl+H, Ctrl+L and Ctrl+A from the thread view: the thread view stays until slk has moved, then the Slack view shows where slk went, with his keys in the conversation; Ctrl+A keeps the thread, which shows beside it, and his keys go to the conversation all the same',
+  Object.values(walked).every((w) => w.asked === 1 && w.pressed === 'thread' && w.view === 'slack' && w.conversation === 'C10/' && w.channelShown && w.kb === 'channel' && w.thread === (w.keeps ? 'shown' : 'closed')), walked);
+await shot('walk-from-thread-view');
+// He stops waiting (Esc) and goes on before slk has moved: in the thread
+// (k), or to the sidebar (Esc again).
+const wentOn = {};
+for (const [name, key, kb, keeps = false] of [['k', 'k', 'channel'], ['Esc', 'Escape', 'sidebar'], ['k after Ctrl+A', 'k', 'thread', true]]) {
+  await inThreadView({ [keeps ? 'toggle-activity' : 'walk-unread']: toRentals(keeps) }, 700);
+  await page.key('a', { ctrl: keeps });
+  await page.key('Escape');
+  await page.key(key);
+  const before = await at();
+  await until(async () => (await at()).conversation === 'C10/');
+  await until(async () => (await at()).view === 'slack', 1000);
+  a = await at();
+  wentOn[name] = { before: `${before.view} ${before.conversation} ${before.kb}`, view: a.view, conversation: a.conversation, channelShown: a.channelShown, kb: a.kb, wants: kb, thread: a.thread !== '' && a.threadShown ? 'shown' : 'closed', keeps };
+}
+check('a from the thread view, the reader having stopped waiting (Esc) and gone on in the thread (k) or to the sidebar (Esc): once slk has moved the Slack view shows where slk went all the same, keys he had in the thread are in the conversation, and keys he took to the sidebar stay there; after Ctrl+A, which keeps the thread, keys he had in the thread stay in it',
+  Object.values(wentOn).every((w) => w.before.startsWith('thread ') && !w.before.includes(' C10/ ') && w.view === 'slack' && w.conversation === 'C10/' && w.channelShown && w.kb === w.wants && w.thread === (w.keeps ? 'shown' : 'closed')), wentOn);
+// The picker (n) opened from the thread view goes back to it when he
+// leaves (Esc) while it holds a thread. The thread closed while he
+// picks: by a walk he stopped waiting for, or by slk on its own.
+const picked = {};
+for (const [name, walks] of [['a walk he stopped waiting for', true], ['slk closes the thread on its own', false]]) {
+  await inThreadView({ 'walk-unread': () => Object.assign(state, { fx: ['threadstate', 'none'], channel: 'rentals' }) }, 700);
+  if (walks) {
+    await page.key('a');
+    await page.key('Escape');
+  }
+  await page.key('n');
+  const picking = await at();
+  if (!walks) {
+    state.fx = ['threadstate', 'none'];
+    s.push(...slkParts, { by: '' });
+  }
+  await until(async () => (await at()).thread === '');
+  await sleep(300);
+  await page.key('Escape');
+  await sleep(300);
+  a = await at();
+  picked[name] = { picking: `${picking.view} ${picking.thread === '' ? 'no thread' : 'thread'}`, view: a.view, thread: a.thread, kb: a.kb, channelShown: a.channelShown };
+}
+check('the picker (n) opened from the thread view, the thread closed while he picks (a walk he stopped waiting for; slk closing it on its own): Esc leaves the picker for the Slack view, his keys in the conversation, and not for a thread view with no thread',
+  Object.values(picked).every((p) => p.picking === 'pick thread' && p.view === 'slack' && p.thread === '' && p.kb === 'channel' && p.channelShown), picked);
+await inThreadView({ 'walk-unread': 'No other unread channels.' }, 300);
+await page.key('a');
+await until(() => js(`[...document.querySelectorAll('.move-note')].some((n) => n.textContent !== '')`));
+a = await at();
+const walkNote = await js(`[...document.querySelectorAll('.move-note')].filter((n) => n.getClientRects().length).map((n) => n.textContent).join('')`);
+check('when slk has nowhere to go the thread view stays on its thread, and slk\'s words show under its header', a.view === 'thread' && a.thread !== '' && a.threadShown && walkNote === 'No other unread channels.', { walkNote, ...a });
+
 // ---------- [ and ]: through every row ----------
 
 await start(['unpinned', 'five'], { 'open-pinned-thread': ['unpinned', 'five'] });

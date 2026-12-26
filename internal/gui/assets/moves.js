@@ -46,9 +46,9 @@
   }
 
   // move asks slk to move as one of its keys does (what names the key).
-  // done runs once slk has moved; tell says why it did not (say, by
-  // default). on names what he pressed, where the press landed somewhere
-  // else (slk.post).
+  // done runs once slk has moved, with the request's id; tell says why
+  // it did not (say, by default). on names what he pressed, where the
+  // press landed somewhere else (slk.post).
   async function move(type, fields = {}, { done, tell = say, what = '', on } = {}) {
     const id = newID();
     say('');
@@ -61,17 +61,28 @@
     }
     slk.track(id, (state, reason) => {
       if (state === 'refused' || state === 'failed') tell(reason, state);
-      else if (state === 'done') done?.();
+      else if (state === 'done') done?.(id);
     });
   }
   slk.move = move;
 
-  slk.key('a', () => move('walk-unread', { step: 1 }, { what: 'a' }), { label: 'Go to next unread conversation', group: 'Move', at: 'everywhere' });
-  slk.key('A', () => move('walk-unread', { step: -1 }, { what: 'A' }), { label: 'Go to previous unread conversation', group: 'Move', at: 'everywhere' });
-  slk.key('Z', () => move('walk-mentions', { step: -1 }, { what: 'Z' }), { label: 'Go to previous mention', group: 'Move', at: 'everywhere' });
-  slk.key('Ctrl+H', () => move('walk-history', { step: -1 }, { what: 'Ctrl+H' }), { label: 'Go back', group: 'Move' });
-  slk.key('Ctrl+L', () => move('walk-history', { step: 1 }, { what: 'Ctrl+L' }), { label: 'Go forward', group: 'Move' });
-  slk.key('Ctrl+A', () => move('toggle-activity'), { label: 'Open or leave Activity', inActions: () => (slk.viewKey?.().startsWith('activity ') ? 'Leave Activity' : 'Open Activity'), group: 'Move' });
+  // slk's walks move it to a conversation (or to Activity), which the
+  // thread view does not show: once slk has moved, the Slack view shows
+  // in its place (unpinned.js, toSlack), whatever he did since the key:
+  // slk closes the thread it showed, and the thread view would show
+  // nothing. Ctrl+A alone keeps the thread, which then shows beside
+  // Activity. While he did nothing since (the walk's token) his keys go
+  // to the conversation at once; after Ctrl+A, keys he took on in the
+  // thread stay in it. A walk with nowhere to go leaves the thread view
+  // on its thread, with slk's words under its header.
+  const walked = slk.late('walk', { asks: ['walk-unread', 'walk-mentions', 'walk-history', 'toggle-activity'] });
+  const walk = (type, fields = {}, what = '') => move(type, fields, { what, done: (id) => slk.threadFull?.toSlack(walked.of(id), true) });
+  slk.key('a', () => walk('walk-unread', { step: 1 }, 'a'), { label: 'Go to next unread conversation', group: 'Move', at: 'everywhere' });
+  slk.key('A', () => walk('walk-unread', { step: -1 }, 'A'), { label: 'Go to previous unread conversation', group: 'Move', at: 'everywhere' });
+  slk.key('Z', () => walk('walk-mentions', { step: -1 }, 'Z'), { label: 'Go to previous mention', group: 'Move', at: 'everywhere' });
+  slk.key('Ctrl+H', () => walk('walk-history', { step: -1 }, 'Ctrl+H'), { label: 'Go back', group: 'Move' });
+  slk.key('Ctrl+L', () => walk('walk-history', { step: 1 }, 'Ctrl+L'), { label: 'Go forward', group: 'Move' });
+  slk.key('Ctrl+A', () => walk('toggle-activity'), { label: 'Open or leave Activity', inActions: () => (slk.viewKey?.().startsWith('activity ') ? 'Leave Activity' : 'Open Activity'), group: 'Move' });
 
   // ---------- A pasted link in Jump ----------
 

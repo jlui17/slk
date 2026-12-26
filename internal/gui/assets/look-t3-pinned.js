@@ -32,11 +32,16 @@ slk.pinned.views = ['thread', 'slack', 'pick'];
 // the keyboard or the cursor may be in, so it changes as the selection
 // does: inside the reader's act, or with since, the token of the request
 // whose answer asks for it, while the reader did nothing after that
-// request (slk.may). It says whether it changed. The
+// request (slk.may). The thread view gives way to the Slack view
+// whatever he did since when slk has moved to a conversation (slkMoved:
+// a walk, moves.js): the thread view shows no conversation, so it would
+// hide where slk is, and the thread and the sidebar it shows stay in
+// the Slack view. It says whether it changed. The
 // slk look draws none of the views (look-t3-pinned.css).
-slk.pinned.view = (v, since = null) => {
-  if ((v && !slk.pinned.views.includes(v)) || !slk.may(since)) return false;
+slk.pinned.view = (v, since = null, slkMoved = false) => {
   const frame = document.getElementById('frame');
+  const follows = slkMoved && v === 'slack' && frame.dataset.view === 'thread';
+  if ((v && !slk.pinned.views.includes(v)) || !(slk.may(since) || follows)) return false;
   if (v) frame.dataset.view = v;
   else delete frame.dataset.view;
   slk.keyline();

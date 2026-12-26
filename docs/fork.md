@@ -20272,7 +20272,31 @@ conversation from Jump, at his Enter, and a linked message that has no
 thread, when its landing comes (`landing.js`: a landing on a message of
 the conversation shows the Slack view first, whatever asked for it).
 Before this each opened behind a thread view that said "No thread is
-open".
+open". slk's walks do the same (`a`, `A`, `Z`, Ctrl+H, Ctrl+L, Ctrl+A;
+`moves.js`): the thread view stays until slk has moved, then the Slack
+view shows where it went, with his keys in the conversation. It shows
+whatever he pressed since the key, once he stopped waiting (Esc): slk
+moves all the same and closes the thread it showed, so the thread view
+would show nothing. Ctrl+A alone keeps the thread, which then shows
+beside Activity: his keys go to the conversation's column all the same
+when he did nothing since the key (`unpinned.js`, `toSlack`), and stay
+in the thread when he went on there. This is the one change of view
+that needs neither his act nor a token he has not acted since
+(`slk.pinned.view`,
+`slkMoved`): the thread and the sidebar, all the thread view shows, stay
+in the Slack view. Keys he had in the thread go to the conversation as
+the thread closes, and keys he took to the sidebar stay there. A walk
+with nowhere to go ("No other unread channels.") leaves the thread view
+on its thread, with slk's words under its head. Rejected: the Slack
+view at the key, as Jump's Enter shows it. A walk is refused often, and
+he would be put out of the thread view for nothing. Rejected: the
+thread view kept when he went on, as it was while a key of his was
+held after slk moved. Nothing is held now, and it left him in a thread
+view with no thread while slk stood in a conversation he could not
+see. The picker opened from the thread view (`n`) goes back to it at
+Esc only while it still holds a thread (`picker.js`, `cancel`): one a
+walk closed while he picked, or slk closed on its own, leaves him in
+the Slack view.
 
 **A reload.** The page starts in the thread view when the sidebar
 names an open thread (`internal/gui/firstview.go`), and it names a

@@ -82,9 +82,15 @@
   }
 
   // toSlack shows the Slack view in place of the thread view: inside his
-  // act, or with since (slk.may).
-  function toSlack(since = null) {
-    if (!applies() || !on() || !slk.pinned.view('slack', since)) return;
+  // act, or with since (slk.may). With since slk has moved already, while
+  // the thread view hid the conversation, so his keys go to it now.
+  // slkMoved says slk has moved to a conversation (a walk): the Slack
+  // view shows whatever he did since (slk.pinned.view), and keys he had
+  // in the thread go to the conversation as the thread closes
+  // (slk.focusColumn: the keyboard's column no longer shows).
+  function toSlack(since = null, slkMoved = false) {
+    if (!applies() || !on() || !slk.pinned.view('slack', since, slkMoved)) return;
+    if (since) slk.focusColumn(channel, since);
     slk.redrawMarks();
     slk.keyline();
   }

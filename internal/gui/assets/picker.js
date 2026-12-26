@@ -183,10 +183,12 @@
   slk.pinned.newThread = open;
 
   // cancel closes the picker, pins nothing, and goes back to the view it
-  // opened from, with the keyboard where it was there.
+  // opened from, with the keyboard where it was there. The thread view
+  // it opened from may have lost its thread since (a walk, slk closing
+  // it): the Slack view then, as the thread view would show nothing.
   function cancel() {
     if (!picking()) return;
-    const back = from === 'thread' && thread.firstElementChild ? 'thread' : 'slack';
+    const back = from === 'thread' && thread.firstElementChild?.dataset.thread ? 'thread' : 'slack';
     if (!slk.pinned.view(back)) return;
     inPreview = false;
     if (back === 'thread') slk.focusColumn(thread);
