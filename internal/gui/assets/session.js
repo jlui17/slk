@@ -360,6 +360,9 @@
     // Another thread than the last draw showed: the same thread's name
     // in another workspace is one (boxFor still names the last draw's).
     const fresh = shownFor !== k || boxFor !== boxKey();
+    // Each keeps its own folds: a line both threads have, such as a turn
+    // that reads the same, is not the element he opened in the other.
+    if (boxFor !== boxKey()) talk.replaceChildren();
     let began = false; // his message began a turn in this draw
     anchoring(fresh || atEnd);
     const slots = [[headSlot, 'head'], [talk, 'talk'], [cardSlot, 'card'], [saysSlot, 'says'], [optsSlot, 'opts'], [footSlot, 'foot']];

@@ -324,6 +324,20 @@ check("back on the first thread: its box holds the words he typed there, not the
 await show('working', true);
 bx = await boxHolds();
 check('and on the other thread again: its box holds its own words', bx.shown && bx.thread === OTHER && bx.value === THERE, bx);
+// Both threads' transcripts have the same lines.
+const FOLD = "document.querySelector('#session .sp-scroll details.sp-turnfold')";
+await show('following');
+await js(`(${FOLD}.querySelector('summary').scrollIntoView({ block: 'center' }), true)`);
+await sleep(100);
+const wasOpen = await js(`${FOLD}.open`);
+await page.mouse(...(await js(`(() => { const r = ${FOLD}.querySelector('summary').getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2]; })()`)), true);
+const opened = await until(() => js(`${FOLD}.open`));
+await show('following', true);
+const openThere = await js(`${FOLD}.open`);
+await show('following');
+const openHere = await js(`${FOLD}.open`);
+check('a turn he opened in one thread is shut in another whose transcript has the same lines, and still open in the first', !wasOpen && opened && !openThere && openHere, { wasOpen, opened, openThere, openHere });
+await show('working');
 await page.open(s.url);
 await page.asReader("slk.pinned.view('thread')");
 await show('working');
