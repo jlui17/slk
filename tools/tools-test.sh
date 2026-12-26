@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the tests of the scripts under tools/: one line per suite with ok or
-# FAIL and its seconds, and exit 1 when any failed. The landing gate
-# (tools/land.sh) runs it with --changed.
+# FAIL and its seconds, and exit 1 when any failed. Four run at a time.
+# The landing gate (tools/land.sh) runs it with --changed.
 #
 #   tools/tools-test.sh                  every suite
 #   tools/tools-test.sh --changed BASE   only the suites one of whose files
@@ -17,37 +17,38 @@
 # output is kept in the folder the last line names.
 #
 # In a landing's gate (tools/land.sh sets PAGE_TEST_LANDING=1) a suite that
-# fails runs a second time, after the others, and counts as passed if that
-# run passes: a line "tools-test: passed on a second run: NAME (first run
-# failed: its FAIL lines)" says so.
+# fails runs a second time, alone, after the others, and counts as passed
+# if that run passes: a line "tools-test: passed on a second run: NAME
+# (first run failed: its FAIL lines)" says so.
 set -uo pipefail
 
 # name | the command, run from the repo's root | the files it tests: when
 # one of them changes the suite runs under --changed. A name that ends in
-# / is a folder. The shortest first. The claude-host tests mostly wait,
-# each on a host, folder and socket of its own, so four run at a time.
+# / is a folder. The shortest first: they start from the last. The
+# claude-host tests mostly wait, each on a host, folder and socket of its
+# own, so four of them run at a time.
 suites() {
   cat <<'EOF'
-tools-test|tools/tools-test-test.sh|tools/tools-test.sh tools/tools-test-test.sh tools/unittest-processes.py
 t3slack|tools/t3slack-test.sh|tools/t3slack tools/t3slack-test.sh
 backend|tools/backend-test.sh|tools/backend.sh tools/backend-test.sh
-backend-role|tools/backend-role-test.sh|tools/backend.sh tools/backend-role-test.sh
 backend-ensure|tools/backend-ensure-test.sh|tools/backend.sh tools/backend-ensure-test.sh
-gui-status|tools/gui-status-test.sh|tools/gui-status.sh tools/backend.sh tools/gui-status-test.sh internal/cache/acrossbinaries_fork_test.go
-gui-refresh|tools/gui-refresh-test.sh|tools/gui-refresh.sh tools/backend.sh tools/gui-refresh-test.sh tools/claude-host/host.py
-host-bridge|python3 tools/host-bridge-test.py|tools/host-bridge.py tools/host-bridge-test.py tools/claude-host/host.py
-unittest-processes|python3 tools/unittest-processes-test.py|tools/unittest-processes.py tools/unittest-processes-test.py
-fork-boundary|python3 tools/fork-boundary-test.py|tools/fork-boundary.py tools/fork-boundary-test.py
 page-test|tools/page-test-test.sh|tools/page-test.sh tools/page-test-test.sh
 page-test-full-pass|tools/page-test-full-pass-test.sh|tools/page-test-full-pass.sh tools/page-test-full-pass-test.sh
-page-test-run|tools/page-test-run-test.sh|tools/page-test-run.mjs tools/pagetest/slots.mjs tools/pagetest/clock/checks.mjs tools/pagetest/passes/ tools/page-test-lists.mjs tools/page-test-reads.mjs tools/page-test-per-commit.txt tools/page-test-run-test.sh
+machine-has-room|tools/machine-has-room-test.sh|tools/machine-has-room.sh tools/machine-has-room-test.sh
+unittest-processes|python3 tools/unittest-processes-test.py|tools/unittest-processes.py tools/unittest-processes-test.py
+gui-status|tools/gui-status-test.sh|tools/gui-status.sh tools/backend.sh tools/gui-status-test.sh internal/cache/acrossbinaries_fork_test.go
+backend-role|tools/backend-role-test.sh|tools/backend.sh tools/backend-role-test.sh
+fork-boundary|python3 tools/fork-boundary-test.py|tools/fork-boundary.py tools/fork-boundary-test.py
+host-bridge|python3 tools/host-bridge-test.py|tools/host-bridge.py tools/host-bridge-test.py tools/claude-host/host.py
 page-test-reuse|tools/page-test-reuse-test.sh|tools/page-test-run.mjs tools/pagetest/slots.mjs tools/page-test-reads.mjs tools/pagetest/passes/ tools/page-test-reuse-test.sh tools/land.sh tools/page-test-full-pass.sh tools/prove.py tools/perf.mjs
+gui-refresh|tools/gui-refresh-test.sh|tools/gui-refresh.sh tools/backend.sh tools/gui-refresh-test.sh tools/claude-host/host.py
 prove|tools/prove-test.sh|tools/prove.py tools/prove-test.sh
 perf|tools/perf-test.sh|tools/perf.sh tools/perf.mjs tools/perf-test.sh tools/machine-has-room.sh
-machine-has-room|tools/machine-has-room-test.sh|tools/machine-has-room.sh tools/machine-has-room-test.sh
+claude-host|python3 -I tools/unittest-processes.py 4 discover -s tools/claude-host -p test_*.py|tools/claude-host/ tools/host-bridge.py tools/unittest-processes.py
 land|tools/land-test.sh|tools/land.sh tools/land-test.sh
 land-faults|tools/land-fault-test.sh|tools/land.sh tools/land-fault-test.sh
-claude-host|python3 -I tools/unittest-processes.py 4 discover -s tools/claude-host -p test_*.py|tools/claude-host/ tools/host-bridge.py tools/unittest-processes.py
+tools-test|tools/tools-test-test.sh|tools/tools-test.sh tools/tools-test-test.sh tools/unittest-processes.py
+page-test-run|tools/page-test-run-test.sh|tools/page-test-run.mjs tools/pagetest/slots.mjs tools/pagetest/clock/checks.mjs tools/pagetest/passes/ tools/page-test-lists.mjs tools/page-test-reads.mjs tools/page-test-per-commit.txt tools/page-test-run-test.sh
 EOF
 }
 
@@ -93,7 +94,7 @@ for f in tools/*-test.sh tools/*-test.py tools/claude-host/test_*.py; do
   while IFS='|' read -r name cmd files; do
     case " $cmd " in
       *" $f "*) found=1 ;;
-      *" discover -s $(dirname "$f") -p test_*.py "*) found=1 ;;
+      *" discover -s ${f%/*} -p test_*.py "*) found=1 ;;
     esac
   done < <(suites)
   [ -n "$found" ] || unrun="$unrun $f"
@@ -134,7 +135,7 @@ touched() {
 }
 
 logs=$(mktemp -d "${TMPDIR:-/tmp}/slk-tools-test.XXXXXX")
-# run_suite <name> <command> <log>: runs it and prints its line, and the
+# run_suite <name> <command> <log>: runs it and says its line, and the
 # last lines of one that failed.
 run_suite() {
   local t=$SECONDS
@@ -143,14 +144,108 @@ run_suite() {
     printf 'tools-test: ok    %-12s %ss\n' "$1" "$((SECONDS - t))"
     rm -f "$3"
   else
-    printf 'tools-test: FAIL  %-12s %ss  run it alone: %s\n' "$1" "$((SECONDS - t))" "$2"
-    tail -n 30 "$3" | sed 's/^/tools-test:   | /'
+    say_failed "$1" "$((SECONDS - t))" "$2" "$3"
     return 1
   fi
 }
+# say_failed <name> <seconds> <command> <log>
+say_failed() {
+  printf 'tools-test: FAIL  %-12s %ss  run it alone: %s\n' "$1" "$2" "$3"
+  tail -n 30 "$4" | sed 's/^/tools-test:   | /'
+}
 
-ran=0 again=() start=$SECONDS
-set -f # a command's words are taken as written: test_*.py is unittest's pattern
+# may_start <name> <names running> <how many wait>: whether it may run
+# beside those. perf compares the times of runs with each other, so it has
+# the machine to itself, after the others. gui-refresh lets go of a free
+# port before it uses it, and host-bridge and claude-host, which take free
+# ports too, could be given the same one.
+may_start() {
+  case $1 in
+    perf) [ -z "$2" ] && [ "$3" -eq 1 ] ;;
+    gui-refresh) [[ "$2" != *" host-bridge "* && "$2" != *" claude-host "* ]] ;;
+    host-bridge | claude-host) [[ "$2" != *" gui-refresh "* ]] ;;
+  esac
+}
+
+# run_suites <how many at once> <log's ending> <name|command>...: runs
+# them, the last of the list first, says each one's lines when it has
+# ended, and leaves the names of the failed in $failed_names. Each suite is
+# a process group of its own, so that a stop reaches all it started.
+pids=() names=() cmds=() begun=() failed_names=' '
+run_suites() {
+  local at_once=$1 ending=$2 waiting=() i n name cmd
+  shift 2
+  waiting=("$@")
+  failed_names=' '
+  while [ ${#waiting[@]} -gt 0 ] || [ ${#pids[@]} -gt 0 ]; do
+    for ((i = ${#waiting[@]} - 1; i >= 0 && ${#pids[@]} < at_once; i--)); do
+      name=${waiting[i]%%|*} cmd=${waiting[i]#*|}
+      may_start "$name" "${names[*]+ ${names[*]} }" ${#waiting[@]} || continue
+      set -m
+      (trap - INT TERM HUP && run_suite "$name" "$cmd" "$logs/$name$ending.log") >"$logs/said.$name" 2>&1 &
+      set +m
+      pids+=($!) names+=("$name") cmds+=("$cmd") begun+=("$SECONDS")
+      waiting=(${waiting[@]+"${waiting[@]:0:i}"} ${waiting[@]+"${waiting[@]:i+1}"})
+    done
+    sleep 0.1
+    n=${#pids[@]}
+    for ((i = n - 1; i >= 0; i--)); do
+      ! kill -0 "${pids[i]}" 2>/dev/null || continue
+      wait "${pids[i]}" || {
+        failed_names="$failed_names${names[i]} "
+        # One whose shell was killed has said nothing.
+        grep -q '^tools-test: FAIL ' "$logs/said.${names[i]}" || say_failed "${names[i]}" "$((SECONDS - begun[i]))" "${cmds[i]}" "$logs/${names[i]}$ending.log"
+      }
+      cat "$logs/said.${names[i]}"
+      rm -f "$logs/said.${names[i]}"
+      pids=(${pids[@]+"${pids[@]:0:i}"} ${pids[@]+"${pids[@]:i+1}"})
+      names=(${names[@]+"${names[@]:0:i}"} ${names[@]+"${names[@]:i+1}"})
+      cmds=(${cmds[@]+"${cmds[@]:0:i}"} ${cmds[@]+"${cmds[@]:i+1}"})
+      begun=(${begun[@]+"${begun[@]:0:i}"} ${begun[@]+"${begun[@]:i+1}"})
+    done
+  done
+}
+# How long the suites have to end once told to: claude-host's tests end
+# their hosts first, for up to 60 s.
+STOP_WITHIN=70
+# until_gone <seconds>: waits until no process is left in the groups in
+# $left, and takes each out that is gone.
+until_gone() {
+  local end=$((SECONDS + $1)) group still
+  while :; do
+    still=''
+    for group in $left; do ! kill -0 -- "-$group" 2>/dev/null || still="$still $group"; done
+    left=$still
+    [ -n "$left" ] && [ "$SECONDS" -lt "$end" ] || return 0
+    sleep 0.1
+  done
+}
+# stopped <exit status>: ends the suites that run, with all they started.
+# It asks the shell which those are: one just started is not in pids yet.
+stopped() {
+  local group
+  trap '' INT TERM HUP
+  left=$(jobs -p)
+  for group in $left; do kill -TERM -- "-$group" 2>/dev/null; done
+  until_gone "$STOP_WITHIN"
+  if [ -n "$left" ]; then
+    echo "tools-test: killed what still ran $STOP_WITHIN s after the stop"
+    for group in $left; do kill -KILL -- "-$group" 2>/dev/null; done
+    until_gone 5
+  fi
+  if [ -n "$left" ]; then
+    echo "tools-test: stopped, but these process groups still run:$left. The suites' output so far: $logs"
+  else
+    echo "tools-test: stopped; no suite runs on. Their output so far: $logs"
+  fi
+  exit "$1"
+}
+trap 'stopped 130' INT
+trap 'stopped 143' TERM
+trap 'stopped 129' HUP
+
+chosen=() start=$SECONDS
+set -f # a command's words are taken as written: test_*.py is a pattern for the tests' runner
 while IFS='|' read -r name cmd files <&3; do
   if [ ${#wanted[@]} -gt 0 ]; then
     case " ${wanted[*]} " in *" $name "*) ;; *) continue ;; esac
@@ -160,13 +255,18 @@ while IFS='|' read -r name cmd files <&3; do
     printf 'tools-test: skip  %-12s none of its files differs from %s\n' "$name" "$base"
     continue
   fi
-  ran=$((ran + 1))
-  run_suite "$name" "$cmd" "$logs/$name.log" || again+=("$name|$cmd")
+  chosen+=("$name|$cmd")
 done 3< <(suites)
+ran=${#chosen[@]}
+run_suites 4 '' ${chosen[@]+"${chosen[@]}"}
 
+again=()
+for suite in ${chosen[@]+"${chosen[@]}"}; do
+  [[ "$failed_names" != *" ${suite%%|*} "* ]] || again+=("$suite")
+done
 failed=${#again[@]}
-# In a landing's gate a suite that failed runs once more, after the others,
-# and passes if that run does: never a third time, and nowhere else.
+# In a landing's gate a suite that failed runs once more, alone, after the
+# others, and passes if that run does: never a third time, and nowhere else.
 if [ "${PAGE_TEST_LANDING:-}" = 1 ] && [ "$failed" -gt 0 ]; then
   failed=0
   echo "tools-test: second run of: $(printf '%s\n' "${again[@]}" | cut -d'|' -f1 | tr '\n' ' ')"
@@ -175,7 +275,8 @@ if [ "${PAGE_TEST_LANDING:-}" = 1 ] && [ "$failed" -gt 0 ]; then
     # The lines of the first run that start with FAIL or ERROR, or its last.
     rows=$(awk '/^ *(FAIL|ERROR)[: ]/ { sub(/^ *(FAIL|ERROR):? */, ""); printf "%s%s", sep, $0; sep = "; " }' "$logs/$name.log")
     [ -n "$rows" ] || rows=$(tail -n 1 "$logs/$name.log")
-    if run_suite "$name" "${suite#*|}" "$logs/$name.second.log"; then
+    run_suites 1 .second "$suite"
+    if [ "$failed_names" = ' ' ]; then
       echo "tools-test: passed on a second run: $name (first run failed: $rows)"
       rm -f "$logs/$name.log"
     else

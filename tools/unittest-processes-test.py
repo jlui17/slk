@@ -271,6 +271,8 @@ class D(unittest.TestCase):
             out = "it did not end"
             p.kill()
         hosts = [int(line.split()[-1]) for line in self.noted()]
+        # A host just killed is there until the system has collected it.
+        self.until(lambda: not any(alive(pid) for pid in hosts), 2)
         left = [pid for pid in hosts if alive(pid)]
         for pid in left:
             os.kill(pid, signal.SIGKILL)

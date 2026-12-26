@@ -82,13 +82,20 @@ echo notes >"$r/notes.md"
 git -C "$r" add -A
 git -C "$r" commit -q -m base
 
-# run <args>: the throwaway's runner; $out, $rc, and $ran: the suites
-# whose stand-ins ran, in order.
+# in_order <names, a line each>: the same names in the list's order.
+in_order() {
+  local name
+  for name in $all; do grep -x -e "$name" <<<"$1"; done | tr '\n' ' '
+}
+# run <args>: the throwaway's runner; $out, $rc, $ran: the suites whose
+# stand-ins ran, in the list's order, one that ran twice twice; and $last:
+# the one that started last.
 run() {
   rm -f "$RAN" "$RAN.once"
   out=$("$r/tools/tools-test.sh" "$@" 2>&1)
   rc=$?
-  ran=$(cut -d' ' -f1 "$RAN" 2>/dev/null | tr '\n' ' ')
+  ran=$(in_order "$(cut -d' ' -f1 "$RAN" 2>/dev/null)")
+  last=$(tail -n 1 "$RAN" 2>/dev/null | cut -d' ' -f1)
 }
 # on_a_branch: the checkout as main has it, on a new branch.
 on_a_branch() {
@@ -98,7 +105,7 @@ on_a_branch() {
 
 echo "every suite"
 SLK_ROLE=user run
-is "exit 0, and each suite ran once, in the list's order" "$rc $ran" "0 $all"
+is "exit 0, and each suite ran once" "$rc $ran" "0 $all"
 is "one ok line a suite" "$(printf '%s\n' "$out" | grep -c '^tools-test: ok    ')" "$(wc -w <<<"$all" | tr -d ' ')"
 has "the last line says all passed" "$(printf '%s\n' "$out" | tail -n 1)" "suites passed"
 is "started in the user role, every suite still runs in the agent role" "$(cut -d' ' -f2 "$RAN" | sort -u)" agent
@@ -117,7 +124,7 @@ on_a_branch
 echo changed >>"$r/tools/backend.sh"
 git -C "$r" commit -q -am 'backend.sh'
 run --changed main
-is "a commit that changes backend.sh: the five suites that read it" "$rc $ran" '0 backend backend-role backend-ensure gui-status gui-refresh '
+is "a commit that changes backend.sh: the five suites that read it" "$rc $ran" '0 backend backend-ensure gui-status backend-role gui-refresh '
 on_a_branch
 echo changed >>"$r/internal/cache/acrossbinaries_fork_test.go"
 git -C "$r" commit -q -am 'the cache test gui-status.sh reads'
@@ -163,7 +170,8 @@ on_a_branch
 FAIL_ONCE=backend run
 is "in a builder's own run it fails the run, and no suite runs twice" "$rc $ran" "1 $all"
 PAGE_TEST_LANDING=1 FAIL_ONCE=backend run
-is "in a landing's gate it runs once more, after the others, and the run passes; no other suite ran twice" "$rc $ran" "0 ${all}backend "
+is "in a landing's gate it runs once more, after the others, and the run passes; no other suite ran twice" "$rc $ran" "0 ${all/ backend / backend backend }"
+is "and the second run came last" "$last" backend
 has "its first run's line says FAIL" "$out" 'tools-test: FAIL  backend '
 has "a line says which suites run again" "$out" 'tools-test: second run of: backend'
 is "one line names the suite and the line that failed first" "$(printf '%s\n' "$out" | grep 'passed on a second run')" 'tools-test: passed on a second run: backend (first run failed: backend, the first time)'
@@ -176,12 +184,101 @@ has "a suite that failed with no FAIL line is named with its last line" "$rc $ou
 
 echo "a landing's gate: a suite that fails twice"
 PAGE_TEST_LANDING=1 FAIL_SUITE=backend run
-is "it fails the run after one second run, never a third" "$rc $ran" "1 ${all}backend "
+is "it fails the run after one second run, never a third" "$rc $ran" "1 ${all/ backend / backend backend }"
 is "both runs' FAIL lines are shown, and nothing says it passed" "$(printf '%s\n' "$out" | grep -c '^tools-test: FAIL  backend ')|$(printf '%s\n' "$out" | grep -c 'passed on a second run')" '2|0'
 kept=$(printf '%s\n' "$out" | sed -n 's/.*Their whole output: //p')
 is "the last line names a folder that holds both runs' output" "$(ls "$kept" 2>&1 | tr '\n' ' ')" 'backend.log backend.second.log '
 PAGE_TEST_LANDING=1 run
 is "a landing's gate where every suite passes: none runs twice" "$rc $ran" "0 $all"
+
+echo "suites side by side"
+on_a_branch
+# These stand-ins write down when they begin and end, and what they were
+# told by a signal.
+cat >"$r/tools/slow.sh" <<'EOF'
+#!/bin/bash
+if [ -n "${DEAF:-}" ]; then trap '' TERM; else trap 'sleep 1; echo "told TERM $1" >>"$RAN"; exit 143' TERM; fi
+echo "begins $1" >>"$RAN"
+echo "said by $1"
+[ "$1" != "${DIES:-}" ] || kill -KILL $PPID $$
+# gui-refresh outlasts those it starts with, so that others start beside it.
+[ "$1" != gui-refresh ] || SLOW=${SLOW:-3}
+sleep "${SLOW:-0.6}" &
+echo $! >>"$RAN.pids"
+wait
+echo "ends $1" >>"$RAN"
+[[ " ${FAIL_SUITES:-} " != *" $1 "* ]]
+EOF
+while IFS=$'\t' read -r name cmd files; do
+  case $cmd in
+    'python3 -I '*) printf 'import subprocess\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        self.assertEqual(subprocess.call(["bash", "tools/slow.sh", "%s"]), 0)\n' "$name" >"$r/tools/claude-host/test_standin.py" ;;
+    'python3 '*) printf 'import subprocess\nimport sys\nsys.exit(subprocess.call(["bash", "tools/slow.sh", "%s"]))\n' "$name" >"$r/${cmd#python3 }" ;;
+    *) printf '#!/bin/bash\nexec bash tools/slow.sh %s\n' "$name" >"$r/$cmd" ;;
+  esac
+done < <("$r/tools/tools-test.sh" --list)
+# beside: from $RAN, the most suites that ran at once, and each suite that
+# may not run beside another with those it ran beside.
+beside() {
+  awk '$1 == "begins" { for (o in on) { with[$2] = with[$2] " " o; with[o] = with[o] " " $2 } on[$2] = 1; if (++n > most) most = n }
+    $1 == "ends" { delete on[$2]; n-- }
+    END { print most
+      print "perf:" with["perf"]
+      print "gui-refresh and a suite that takes ports:" (with["gui-refresh"] ~ / (host-bridge|claude-host)( |$)/ ? " together" : "") }' "$RAN"
+}
+run
+is "all pass, each once" "$rc $(in_order "$(sed -n 's/^begins //p' "$RAN")")" "0 $all"
+is "four ran at once and never more; perf ran beside none, and gui-refresh not beside host-bridge or claude-host" "$(beside)" "4
+perf:
+gui-refresh and a suite that takes ports:"
+run gui-refresh host-bridge
+is "gui-refresh, started first, has host-bridge wait" "$rc $(tr '\n' ' ' <"$RAN")" '0 begins gui-refresh ends gui-refresh begins host-bridge ends host-bridge '
+FAIL_SUITES='land t3slack' run
+is "two that fail while others run: exit 1, and each is named" "$rc $(printf '%s\n' "$out" | awk '/^tools-test: FAIL/ { print $3 }' | sort | tr '\n' ' ')" '1 land t3slack '
+has "and the last line counts them" "$(printf '%s\n' "$out" | tail -n 1)" 'tools-test: 2 of '
+is "and every suite ran" "$(in_order "$(sed -n 's/^begins //p' "$RAN")")" "$all"
+DIES=backend run
+is "one killed with the shell that started it: exit 1, and it is named" "$rc $(printf '%s\n' "$out" | awk '/^tools-test: FAIL/ { print $3 }' | tr '\n' ' ')" '1 backend '
+has "with the command that runs it alone" "$out" 'run it alone: tools/backend-test.sh'
+has "and what it said" "$out" 'tools-test:   | said by backend'
+
+echo "a stopped run"
+# stop <signal>: starts the suites, sends the signal to the runner alone
+# once four run, and leaves $rc, $left: how many of the four's processes
+# still run, $told: how many of the four had the time to end by themselves,
+# and $said.
+stop() {
+  local pid i
+  rm -f "$RAN" "$RAN.pids"
+  # In the background bash would have the runner take no SIGINT.
+  SLOW=600 python3 -c 'import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv(sys.argv[1], sys.argv[1:])' "$r/tools/tools-test.sh" >"$tmp/said" 2>&1 &
+  pid=$!
+  for ((i = 0; i < 200; i++)); do
+    [ "$(grep -c . "$RAN.pids" 2>/dev/null)" != 4 ] || break
+    sleep 0.1
+  done
+  kill "-$1" "$pid"
+  for ((i = 0; i < 900; i++)); do kill -0 "$pid" 2>/dev/null && sleep 0.1 || break; done
+  kill -KILL "$pid" 2>/dev/null # one that took no signal
+  wait "$pid"
+  rc=$?
+  said=$(cat "$tmp/said")
+  told=$(grep -c '^told TERM ' "$RAN")
+  left=0
+  while read -r pid; do
+    ! kill -0 "$pid" 2>/dev/null || { left=$((left + 1)) && kill -KILL "$pid"; }
+  done <"$RAN.pids"
+}
+stop TERM
+is "told TERM: exit 143, four suites had begun, each was told and ended by itself, and none of what they started is left" "$rc $(grep -c begins "$RAN") $told $left" '143 4 4 0'
+has "it says so" "$said" 'tools-test: stopped; no suite runs on.'
+stop INT
+is "told INT: exit 130, and the same" "$rc $(grep -c begins "$RAN") $told $left" '130 4 4 0'
+stop HUP
+is "told HUP: exit 129, and the same" "$rc $(grep -c begins "$RAN") $told $left" '129 4 4 0'
+sed 's/^STOP_WITHIN=.*/STOP_WITHIN=2/' "$here/tools-test.sh" >"$r/tools/tools-test.sh"
+DEAF=1 stop TERM
+is "suites that do not end when told: they are killed once their time is over" "$rc $(grep -c begins "$RAN") $told $left" '143 4 0 0'
+has "and it says so" "$said" 'tools-test: killed what still ran 2 s after the stop'
 
 echo "a test no suite runs"
 on_a_branch

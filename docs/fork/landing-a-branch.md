@@ -115,6 +115,21 @@ there take 2 min, land-faults 4 s of it. Rejected: every suite at every
 landing, which adds those minutes to a gate of 17 to 20 for scripts most
 landings do not touch.
 
+The suites run four at a time: all twenty take 213 to 217 s, three runs,
+where one after another took 520 s. They share no file: each works in a
+temp folder of its own, with a stand-in `docker` where it needs one. Two
+exceptions are written in `may_start`: perf compares the times of runs
+with each other and has the machine to itself, after the others; and
+gui-refresh lets go of a free port before it uses it, so it never runs
+beside host-bridge or claude-host, which take free ports too and could be
+given the same one. A suite that fails in a landing's gate has its second
+run alone. Each suite is a process group of its own, so a runner that is
+stopped ends all its suites started: it tells them, gives them 70 s, and
+kills what is left. A runner killed outright lets the suites that run, up
+to four, go on to their end. The seconds of each suite, in its line and in
+the landing's timings.tsv, are measured with three others beside it from
+this commit on, so they do not compare with older ones.
+
 The claude-host suite is the longest of them, and its tests mostly wait:
 each starts a host of its own in a folder of its own and watches what it
 does. So `tools/unittest-processes.py` runs it in four processes, each of
