@@ -200,12 +200,16 @@ for (const at of [[1440, 0], [1440, 240], [760, 0]]) {
   await js(`(document.getElementById('pinned').style.width = ${JSON.stringify(at[1] ? at[1] + 'px' : '')}, 0)`);
   await sleep(200);
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at[0] - 40, y: 450 });
-  await sleep(150);
+  // The "…" fades in with the page's frames (motion.css, --reveal), and
+  // counts as shown once it is whole: each read waits for the state it
+  // reads, where a read after a set 150 ms found the "…" part way in
+  // when the page had drawn too few frames by then.
+  await until(async () => !(await headLayout()).shown);
   const rest = await headLayout();
   await sideShot(`folded-header-rest-${w}`);
   const hp = await pointAt('#pinned .pn-ghead[data-group="1"]');
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: hp[0], y: hp[1] });
-  await sleep(150);
+  await until(async () => (await headLayout()).shown);
   const hover = await headLayout();
   await sideShot(`folded-header-hover-${w}`);
   headShots.push({ w, rest, hover });
