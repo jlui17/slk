@@ -797,7 +797,7 @@ await unprobe();
   await js(`${stream}.scrollTop = ${stream}.scrollHeight`);
   await sleep(600);
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: -240 });
-  await h.until(async () => (await js(`${stream}.scrollTop`)) < (await js(`${stream}.scrollHeight - ${stream}.clientHeight`)) - 100, 2000);
+  await h.until(async () => (await js(`${stream}.scrollTop`)) < (await js(`${stream}.scrollHeight - ${stream}.clientHeight`)) - 100, 15000);
   await h.frame();
   const ctl = await js(`(() => { const s = ${stream}.getBoundingClientRect(); for (const el of document.querySelectorAll('#channel .mention, #channel button, #channel a[href]')) { const r = el.getBoundingClientRect(); if (r.top > s.top + 20 && r.bottom < s.bottom - 20 && r.width) return { x: Math.round(r.left + Math.min(r.width / 2, 6)), y: Math.round(r.top + r.height / 2), what: el.outerHTML.slice(0, 60) }; } return null; })()`);
   await clearToast();
@@ -831,17 +831,22 @@ await unprobe();
   const C = "document.querySelector('[data-aim]')";
   const top = (e) => js(`Math.round(${e}.getBoundingClientRect().top)`);
   // marksAim marks a control of the channel's end (data-aim) and puts a
-  // block of 60 px over it in its message. The channel's first message
-  // gets a tall one: room to scroll the control under the window.
+  // block of 60 px over it in its message. A tall block at each end of the
+  // channel gives every wheel below room to scroll, wherever the row before
+  // left the channel: after a wheel with nowhere to go Chrome scrolls
+  // nothing, and on the skipping clock draws no more frames.
   const marksAim = async () => {
     await h.reset({ width: 1440, thread: true });
     await js(`(() => {
       const s = ${S};
       const c = [...document.querySelectorAll('#channel .mention, #channel .msg a[href]')].filter((e) => e.getBoundingClientRect().width && e.getBoundingClientRect().bottom < s.getBoundingClientRect().bottom - 400).pop();
       c.dataset.aim = '';
-      const room = document.createElement('div');
-      room.style.height = '900px';
-      document.querySelector('#channel .msg .body').before(room);
+      const bodies = document.querySelectorAll('#channel .msg .body');
+      for (const [body, where] of [[bodies[0], 'before'], [bodies[bodies.length - 1], 'after']]) {
+        const room = document.createElement('div');
+        room.style.height = '900px';
+        body[where](room);
+      }
       const over = document.createElement('div');
       over.id = 'over-aim';
       over.style.height = '60px';
@@ -851,11 +856,12 @@ await unprobe();
   // wheel turns his wheel by dy with the pointer at p, and waits for the
   // stream to have scrolled that far. Each row starts with the control
   // startAt px under the channel's top edge; his wheel moves it by dy and
-  // slk by by.
+  // slk by by. Chrome scrolls when it gets to it, late on a busy machine,
+  // so the wait is long: the rows count from the scroll, not from here.
   const wheel = async (p, dy) => {
     const to = (await js(`${S}.scrollTop`)) + dy;
     await page.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p.x, y: p.y, deltaX: 0, deltaY: dy });
-    await h.until(() => js(`Math.abs(${S}.scrollTop - ${to}) < 2`), 2000);
+    return h.until(() => js(`Math.abs(${S}.scrollTop - ${to}) < 2`), 15000);
   };
   const high = await js(`${S}.clientHeight`);
   for (const [name, startAt, dy, by, move] of [
@@ -864,13 +870,17 @@ await unprobe();
     ['his wheel brings a control into view, and what is over it goes in the same frame', high + 300, 560, 60], // from under the window's bottom, not the channel's alone
   ]) {
     await marksAim();
+    // slk keeps the channel's place a frame or more after marksAim's blocks
+    // came: once that is over, the control goes to its start, and stands.
+    await sleep(300);
     await js(`(${S}.scrollTop += ${await top(C)} - ${await top(S)} - ${startAt}, 0)`);
     await sleep(500);
+    const start = (await top(C)) - (await top(S));
     const at = await centre(C);
     const aim = { x: at.x, y: at.y - dy - by };
     await rest(aim);
     if (!move) await js(`(${S}.addEventListener('scroll', () => { document.getElementById('over-aim').remove(); window.shrunkAt = performance.now(); }, { once: true }), 0)`);
-    await wheel(aim, dy);
+    const wheeled = await wheel(aim, dy);
     if (move) await sleep(150);
     const moved = move ? await js(move) : await js('window.shrunkAt');
     await h.frame();
@@ -880,7 +890,7 @@ await unprobe();
     await press(aim, moved + 150);
     await sleep(150);
     const did = h.s.posts.slice(n).map((x) => x.type).filter((x) => !['look', 'draft'].includes(x));
-    check(`${name}: a click 150 ms after does nothing and says why`, under && (await toastNow()) === SAID && !did.length, { under, toast: await toastNow(), did, off: (await centre(C)).y - aim.y });
+    check(`${name}: a click 150 ms after does nothing and says why`, Math.abs(start - startAt) < 2 && wheeled && under && (await toastNow()) === SAID && !did.length, { start, wheeled, under, toast: await toastNow(), did, off: (await centre(C)).y - aim.y });
     await h.closeAll();
   }
 }
@@ -901,7 +911,7 @@ await unprobe();
   const under = () => js(`document.elementFromPoint(${at.x}, ${at.y})?.closest('#list .lrow')?.dataset.id || ''`);
   const from = await js("document.getElementById('list').scrollTop");
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: -120 });
-  await h.until(() => js(`document.getElementById('list').scrollTop <= ${from - 119}`), 2000);
+  const wheeled = await h.until(() => js(`document.getElementById('list').scrollTop <= ${from - 119}`), 15000);
   await sleep(100);
   const was = +(await under()).slice(1) - 100;
   // A row far above goes and a new one comes just over his: the list
@@ -918,7 +928,7 @@ await unprobe();
   await press(at, moved + 150);
   await sleep(150);
   const did = h.s.posts.slice(n).filter((x) => x.type === 'open-conversation').length;
-  check('slk puts a row in the list just after his wheel, and another conversation comes under his pointer: a click 150 ms after opens nothing and says why', (await under()) === comes && !did && (await toastNow()) === SAID, { was, comes, under: await under(), did, toast: await toastNow() });
+  check('slk puts a row in the list just after his wheel, and another conversation comes under his pointer: a click 150 ms after opens nothing and says why', wheeled && (await under()) === comes && !did && (await toastNow()) === SAID, { wheeled, was, comes, under: await under(), did, toast: await toastNow() });
   state.listRows = '';
   await h.closeAll();
 }
