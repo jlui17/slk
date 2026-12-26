@@ -263,11 +263,14 @@ const beforeU = s.posts.length;
 // slk's answer to his U draws the item again, read now (state.marks): the
 // bar of the keyboard's row is a new element on a new row and no new
 // thing to him. It shows whole in the first frame, and no fade of it
-// runs (motion.css).
+// runs (motion.css). Only that new bar's fade is counted: All keys,
+// closed just above, hid every bar, and the two that show again as it
+// goes (the keyboard's row's and the one under the pointer) fade in a
+// frame after Escape, which can be after this listener goes in.
 await page.js(`(() => {
   const was = document.querySelector('.vin .vrow.at'), bar = was.querySelector(':scope > .vacts');
   const seen = window.__again = { fades: 0, first: null };
-  addEventListener('transitionrun', (e) => { if (e.target.classList?.contains('vacts')) seen.fades++; }, true);
+  addEventListener('transitionrun', (e) => { if (e.target.classList?.contains('vacts') && e.target !== bar && e.target.parentElement?.classList.contains('at')) seen.fades++; }, true);
   new MutationObserver((_, o) => {
     const r = document.querySelector('.vin .vrow.at');
     if (!r || r === was) return;
