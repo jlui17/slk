@@ -101,8 +101,8 @@ The Inbox, and the agent's state on a thread (`threadpage_inbox_fork.go`,
 - **The page's rules, as a view's.** The Inbox goes through the choke
   points every script does (page.js "The reader's act"): its keyboard
   row is a `slk.rows` list named `view inbox`, so the checks that walk
-  the views walk it (held keys in `layers-held.mjs`, modifiers in
-  `layers-mods.mjs`, redraws in `rows.mjs`); its key line hints act on the row as the click lands, and
+  the views walk it (held keys in `layers-held.mjs`, redraws in
+  `rows.mjs`); its key line hints act on the row as the click lands, and
   only while it is the selected row, on screen, with the keyboard in the
   Inbox (`hints.mjs`); and slk's answer to its Enter is a late arrival
   (`slk.late('inbox open')`, walked by `late.mjs`): the Inbox closes on

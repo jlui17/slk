@@ -4,11 +4,7 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
 
 - **One command, by hand.** `tools/page-test.sh` runs every check in
   `tools/pagetest/`, one after another; `tools/page-test.sh edit list`
-  runs those two. `pointer-cost`, which times single measures of the
-  click guard in wall time, runs alone, never beside another check, and
-  is not in a landing's gate: run it by
-  name ("A click acts only on what the reader aimed at" says why;
-  "Running the page checks at once" says how a check runs alone).
+  runs those two.
   Each check serves
   the page's real assets from `internal/gui/assets` through a stub
   that plays slk (`lib.mjs`: the parts, their versions on the event

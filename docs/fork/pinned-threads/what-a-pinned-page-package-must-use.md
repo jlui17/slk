@@ -52,7 +52,7 @@ its case by hand: `late.mjs` (`things`, one per `slk.late`),
 `rows.mjs` (`cases`, or `once` with the reason, one per `slk.rows`),
 `results.mjs` (`cases`, one per `slk.results`), `layers/setup.mjs`
 (`layers`: an opener and the layer's own keys, which `layers-keys`,
-`layers-alike`, `layers-review`, `layers-mods` and `layers-held` walk),
+`layers-alike`, `layers-review` and `layers-held` walk),
 `menus-outside.mjs` (`ways`: how the mouse and the key open each menu), `targets.mjs`
 (`openers`, one per layer with a `target`), and
 `questions-answers.mjs`, `questions-lost.mjs` and `questions-late.mjs`

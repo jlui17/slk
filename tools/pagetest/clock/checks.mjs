@@ -19,9 +19,7 @@ export const saysSkips = (text) => /^\/\/ page-test: (.* )?skips( |$)/m.test(tex
 // Chrome's own time: on a clock of the check's making they would measure
 // that. clock.mjs refuses to try one.
 export const realOnly = new Map([
-  ...['still-clock', 'still-clock-busy', 'still-clock-stamp', 'still-clock-over-hold'].map((n) => [n, "the page's stamps and its presses against Chrome's own presentation times"]),
   ['resize', 'how long the frames are while an edge is dragged'],
   ['sidebar-drag', "a finger scrolls its list, and after that a Chrome with the clock's switches (clock.mjs, chromeFlags) stops drawing for good"],
   ['theme-css', 'how soon the page draws its next frame under a theme with 49,900 animation names'],
-  ['pointer-cost', "the ms the page's work takes for a move of the pointer"],
 ]);

@@ -54,17 +54,9 @@
     a stream: the agents' pills inline in a replies line, a Block Kit
     button's Sending word, a deleted thread's gone state, the column
     headers' controls).
-    `commit-keeps.mjs` marks every element of each message or row in the
-    nine lists, gives one commit (its own list's: a message or a row
-    landing, another edited or removed, a count, a presence;
-    and another part's: the typing line, a list count, a message in the
-    other column) and fails for any element of a message or row the
-    commit did not change that leaves the page, even if put back; and
-    presses a message's text, link, reaction and Block Kit button, a view
-    row and its button, a list row and the Jump to button, a presence row
-    and a shortcut while
-    each commit lands: one whose element stayed under the pointer does
-    what it does with no commit, and one the commit changed is refused.
+    `message-change-restyle.mjs` counts what one changed message in a
+    long conversation makes the page restyle, which a stream drawn anew
+    fails.
     `question-stays.mjs` opens the confirm question at the stream's end
     and in its middle, and with nothing open, and gives a message above
     edited longer, the asked message deleted, and both in one commit:

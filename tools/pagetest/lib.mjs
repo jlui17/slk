@@ -48,7 +48,7 @@ export const APP_COOKIE = '__Host-t3slack';
 const APP_COOKIE_VALUE = 'stub-cookie-not-the-token';
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 // A check that runs past this has hung. The longest take about 90 s on
-// their own (layers-held.mjs, layers-mods.mjs).
+// their own (layers-held.mjs).
 const DEADLINE_MS = 480_000;
 // The port slk gui serves a person's own signed-in app at unless his
 // config names another (internal/config, DefaultGUIPort): no check's

@@ -828,12 +828,12 @@ await unprobe();
   // changing it measures nothing, and on a stream of 1,000 messages
   // every measure of ten arrivals and of a fast wheel scroll is in the
   // test's log (./pointer/measures.mjs), each of the scroll's asked by a
-  // cause the test heard. pointer-cost.mjs makes the same gestures and
-  // holds the rest, outside a landing's gate, as a busy machine breaks
-  // it: once per arrival at most (11 measures for 10 arrivals in two
+  // cause the test heard. What a busy machine breaks is held nowhere:
+  // once per arrival at most (11 measures for 10 arrivals in two
   // tries of four, alone on a quiet slot with the machine busy), once a
   // frame at most (two in a frame in two tries of four, beside a
-  // landing's gate), and the bounds in time. The import is here, not at
+  // landing's gate), and any bound in time.
+  // The import is here, not at
   // the top: static.mjs lists lines of this file by number.
   const { watchMeasures, unproved } = await import('./pointer/measures.mjs');
   await h.reset({ width: 1440, thread: true });

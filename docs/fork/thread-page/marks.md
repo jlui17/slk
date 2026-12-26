@@ -50,7 +50,7 @@ slk's marks (`threadpage_marks_fork.go`, `internal/gui/marks.go`,
   under any layer. m on a list row names the conversation it marks
   ("Prompt for a mark letter for #kiosk-app"), and a mark's letter
   jumps from the wait as from the list: the jump's own landing puts
-  his keys at the mark (`mark-prompts.mjs`).
+  his keys at the mark.
 - **The marks list** (`marks-list`, a panel in Jump's look; also
   "Marks…" in the ⋯ menu, slk's `:marks`): each mark's letter, where,
   who and how the message began, from slk's snapshot (`marksRows`'s

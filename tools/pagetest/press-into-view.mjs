@@ -3,8 +3,7 @@
 // the channel's column; the page says nothing of slk moving, and his
 // press on a row of the view acts: his keys are in the view (on an
 // app's Home, in the question its button asks). Before, the page held
-// that press under a notice until he had looked at the view. Every
-// part and target: pressinto/walk.mjs (run by press-into.mjs). Invented
+// that press under a notice until he had looked at the view. Invented
 // content, the stub of layers/setup.mjs.
 import { reset, caughtUp } from './holdwalk/table.mjs';
 import { check, done, deadlineIn, sleep } from './lib.mjs';

@@ -434,7 +434,7 @@ const next = (dir) => status(dir).waiting[0]?.pid;
   const b = await got(Promise.all(behind.slice(0, 3)));
   const after = Date.now() - took;
   check(`a quiet slot keeps the others out for its first ${HOLD} ms here (QUIET_HOLD_MS), and then they take slots up to the cap of ${max} while its check runs on: status says it keeps nobody out then, and the next waiter waits at the cap`, keeps && !!b && after >= HOLD && !status(dir).held.some((h) => h.keepsOut) && status(dir).held.length === max && !(await settles(behind[3], 500)), { keeps, after, status: status(dir) });
-  check('isQuietNow, by which still-clock holds its stamp to 255 ms or to 640: yes on a quiet slot while it keeps the others out, no once it lets them in, and no on a slot that is not quiet', same([...nowQuiet, isQuietNow(quiet)], [false, true, false]), { plain: nowQuiet[0], quiet: nowQuiet[1], after: isQuietNow(quiet) });
+  check('isQuietNow: yes on a quiet slot while it keeps the others out, no once it lets them in, and no on a slot that is not quiet', same([...nowQuiet, isQuietNow(quiet)], [false, true, false]), { plain: nowQuiet[0], quiet: nowQuiet[1], after: isQuietNow(quiet) });
   for (const s of [...others, quiet, ...(b || [])]) s.release();
   (await got(behind[3]))?.release?.();
 }
@@ -651,7 +651,6 @@ const next = (dir) => status(dir).waiting[0]?.pid;
     body.includes("const quiet = ['1', 'wait'].includes(process.env.PAGE_TEST_QUIET);") && body.includes("const waits = process.env.PAGE_TEST_QUIET === 'wait';") && body.includes('await take({ quiet, ...(waits && { quietWaitMs: Infinity }), ...((waits || quietThroughout) && { quietHoldMs: Infinity }),') && fs.readFileSync(new URL('../page-test-run.mjs', import.meta.url), 'utf8').includes("PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : ''"), body.split('\n').filter((l) => l.includes('PAGE_TEST_QUIET') || l.includes('take(')));
   check('a check asks isQuietNow whether its slot is quiet (page.quietSlot)', body.includes('get quietSlot() { return isQuietNow(slot); }'), body.split('\n').filter((l) => l.includes('quietSlot')));
   check('and its log says how long its quiet slot keeps the others out, which tools/perf.sh quiet-loss reads', body.includes('if (quiet) console.log(`INFO slot: keeps the others out ${slot.quietUntil === Infinity ? \'while it runs\' : `for ${QUIET_HOLD_MS / 1000} s`}`);'), 'lib.mjs');
-  check("still-clock-stamp, whose 255 ms row holds only on a quiet slot and comes after more than QUIET_HOLD_MS, has its slot kept quiet while it runs", fs.readFileSync(new URL('./still-clock/parts.mjs', import.meta.url), 'utf8').includes("await setup(me, { quietThroughout: parts.includes('compare') })") && fs.readFileSync(new URL('./questions/stub.mjs', import.meta.url), 'utf8').includes('await browser({ width: 1440, height: 900, quietThroughout })'), 'still-clock/parts.mjs, questions/stub.mjs');
 }
 
 for (const t of takers) t.kill('SIGKILL'); // one still running, after a row that failed

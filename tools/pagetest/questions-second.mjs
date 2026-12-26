@@ -10,6 +10,10 @@
 // alone (select.js) and is not shown (ask.css). Run on lib.mjs's stub and
 // headless Chrome; every person and message is invented.
 //
+// And what must not answer a question that is open: Enter or Space with
+// Shift, Ctrl or Alt, and a key while his button is down on it (page.js,
+// the gate's overLayer), which is dropped with "Finish the click first."
+//
 //   node tools/pagetest/questions-second.mjs   (tools/page-test.sh runs every check)
 import { stub, browser, check, done, sleep } from './lib.mjs';
 
@@ -82,6 +86,27 @@ await key('D');
 await settle();
 a = await asking();
 check('D on his message asks "Delete this message?" under it', is(a, 'delete', 'Delete this message?', 'm-3.0'), a);
+
+// ---------- what must not answer it ----------
+const deleteOpen = () => is(a, 'delete', 'Delete this message?', 'm-3.0') && sent().length === 0;
+for (const k of ['Enter', ' ']) for (const mod of ['shift', 'ctrl', 'alt']) await key(k, { [mod]: true });
+await settle();
+a = await asking();
+check('Enter and Space with Shift, Ctrl or Alt answer nothing: the question is open, and slk was asked for nothing', deleteOpen(), { a, sent: sent() });
+await js('(window.toasts = [], window.toastOwn = slk.toast, slk.toast = (...a) => (toasts.push(String(a[0])), toastOwn(...a)), 0)');
+const own = await js("(() => { const r = document.querySelector('.ask-delete').getBoundingClientRect(); return [r.left + 4, r.top + 4]; })()");
+const mouse = (type, buttons) => tab.cdp('Input.dispatchMouseEvent', { type, x: own[0], y: own[1], button: 'left', buttons, clickCount: 1 });
+await mouse('mouseMoved', 0);
+await settle();
+await mouse('mousePressed', 1);
+await key('y');
+await key('Enter');
+await mouse('mouseReleased', 0);
+await settle();
+a = await asking();
+const said = await js('toasts');
+check('y and Enter while his button is down on the question answer nothing, and the page says "Finish the click first."', deleteOpen() && said.includes('Finish the click first.'), { a, sent: sent(), said });
+
 await click(btn(0));
 await settle();
 a = await asking();
@@ -89,6 +114,13 @@ check('with the delete question open, one click on Deny closes it and asks "Deny
 await key('Escape');
 await settle();
 check('Esc closes it, and no question was answered: slk was asked for nothing', (await asking()) === null && sent().length === 0, { a: await asking(), sent: sent() });
+
+await click(`${q('3.0')} .body p`);
+await key('D');
+await settle();
+await key('y');
+await settle();
+check('asked again, y with no button down answers it, once', (await asking()) === null && sent().length === 1 && sent()[0].type === 'delete', { a: await asking(), sent: sent() });
 
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);

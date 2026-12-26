@@ -21,7 +21,7 @@ const h = await setup('arrival-restyle');
 const { js, page } = h;
 await h.reset({ width: 1440, thread: true });
 // The reader's pointer rests on the conversation, long enough for the
-// page to take it as resting there (1.3 s, as pointer-cost's arrivals):
+// page to take it as resting there (1.3 s):
 // the cost shows only while a message is under the pointer (with none,
 // an arrival restyled under 100 elements before the fix too), so each
 // round says it had one.

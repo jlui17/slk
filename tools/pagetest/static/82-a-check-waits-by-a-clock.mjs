@@ -4,7 +4,6 @@ import { check, here } from '../lib.mjs';
 import { at, holds, isRules, raw, rule, scripts } from './helpers.mjs';
 import { views } from './10-only-his-act.mjs';
 import { shown } from './40-names-he-reads.mjs';
-import { keeps } from './60-scroll-writers.mjs';
 
 // A check waits for the still rule only through lib.mjs's untilClickActs,
 // which asks slk.clickWaits again after each wait: a press after one
@@ -29,7 +28,6 @@ const stillSleeps = {
   'row-actions.mjs:327': 'the sidebar long still, the pointer resting off it, before the hover and the press in the same breath (the cell reads clickWaits)',
   // Owed to the still-time waits commit.
   'choice.mjs:507': 'owed to the still-time waits commit',
-  'commit-keeps.mjs:341': 'owed to the still-time waits commit',
   'pointer.mjs:256': 'owed to the still-time waits commit',
   'pointer.mjs:337': 'owed to the still-time waits commit',
   'pointer.mjs:340': 'owed to the still-time waits commit',
@@ -38,15 +36,12 @@ const stillSleeps = {
   'pointer.mjs:748': 'owed to the still-time waits commit: the still rule under test, to wait on the page\'s clock',
   'pointer.mjs:798': 'owed to the still-time waits commit',
   'pointer.mjs:813': 'owed to the still-time waits commit',
-  'press-commit.mjs:141': 'owed to the still-time waits commit',
-  'press-commit.mjs:234': 'owed to the still-time waits commit',
   'press-still.mjs:373': 'owed to the still-time waits commit',
   'press-still.mjs:600': 'owed to the still-time waits commit',
   'press-still.mjs:670': 'owed to the still-time waits commit',
   'press-still.mjs:686': 'owed to the still-time waits commit',
   'press-still.mjs:734': 'owed to the still-time waits commit',
   'press-under-blur.mjs:249': 'owed to the still-time waits commit',
-  'still-clock/parts.mjs:212':'the mention long still in the middle of the stream before the cell\'s change moves it',
 };
 {
   const sleeps = [];

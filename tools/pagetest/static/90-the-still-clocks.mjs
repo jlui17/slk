@@ -217,8 +217,7 @@ import { writes } from './60-scroll-writers.mjs';
   ]);
   // The limit of the rules above: they hold the writers, a stamp's .at,
   // the stamps' reads and the bindings by name; a value carried
-  // through another name is beyond them, and the runtime cells hold there
-  // (still-clock for a record's moved).
+  // through another name is beyond them.
 }
 // A record's moved is a stamp, { at }: a check that reads a record from
 // the page's records map reads its time as .moved.at, never .moved as a

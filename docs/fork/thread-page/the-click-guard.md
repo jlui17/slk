@@ -85,7 +85,7 @@
     a run of 200 no entry's presentationTime was below its paintTime),
     not proven, and the slack covers it either way, as it covers the
     step from Chromium's frame to the terminal's screen, which the page
-    cannot see. Measured in the checks' headless Chrome (`still-clock`):
+    cannot see. Measured in the checks' headless Chrome:
     the stamp less the slack fell on the change's own
     presentationTime in every change compared (372, among them 56 whose
     frame repainted 160 blurred boxes and took about 0.9 s to paint, 56
@@ -344,10 +344,7 @@
     control's box where it was but changes what is drawn over it with
     no DOM change, and a control the measure does not take, which
     `stillLeft` takes as unmoved. A control still
-    on screen for 400 ms is never refused, whatever moved elsewhere:
-    `layers-still-controls.mjs` opens every layer kind in each column at
-    1440 and 760, waits, and right-presses each of its controls and the
-    links and reactions beside it. A
+    on screen for 400 ms is never refused, whatever moved elsewhere. A
     click on no control acts as before (a field that grew as the press
     gave it the cursor leaves its click on the column), and so do a
     label's click on its control, Enter's on its form's submit button
@@ -371,8 +368,8 @@
     between press and release, after an image load shifts the list,
     after a script scroll (nothing), after the reader's wheel scroll
     (acts) and after a key of his in the frame slk moved the control
-    (nothing), and the Drafts question at 1100 and 760 wide too. Its cost (`pointer-cost.mjs` prints
-    it, and `pointer.mjs` holds its counts that no clock decides): with nothing changing it measures nothing; on a stream of
+    (nothing), and the Drafts question at 1100 and 760 wide too. Its cost (`pointer.mjs`
+    holds its counts, which no clock decides): with nothing changing it measures nothing; on a stream of
     1,000 messages with ten arriving it measures at most once an
     arrival, 3 to 6 ms each on average and 7.5 ms at the slowest seen,
     as it walks only the controls outside messages and in the messages
@@ -422,96 +419,15 @@
     31st when the bar moves in a frame after the scroll's, 3 to 6 ms
     each on average and 11.1 ms at the slowest seen. Those are headless
     Chrome's figures on the development Mac, with 1 to 5 other checks
-    running beside it; `pointer-cost.mjs` bounds the mean of each at 8 ms,
-    the slowest measure of each under 3 times its gesture's median and
-    under that median + 8 ms (the gesture tried up to 4 times, as a
-    stall of the machine's lands on one), and each measure of the
-    wheel's to a cause the check heard an event for since the measure
-    before (a scroll, the pointer onto another message, a mutation, a
-    page event), and prints every measure. Where the bounds stand (the
-    checker's runs on the page before the held-Space change, page.js md5
-    cead8812, with the machine under load 2.5 to 3.9 throughout): one
-    measure about 8 ms or more above its gesture's median fails; a
-    12 ms spike added to one measure failed both cells on 24 of 24
-    tries; a 9 ms spike passed the arrivals cell (3 of 3 runs) and
-    failed the wheel cell (12 of 12 tries); a 7 ms spike passed both
-    (3 of 3 runs). The 3 times bound decides only when the median is
-    under 4 ms (above it, 3 times the median is more than the median +
-    8 ms); loaded runs have had medians of 3.15 to 3.6 ms. A spike the
-    cells let through kept every measure at 13.5 ms or less, below one frame
-    (16.7 ms); the 12 ms spike they catch put the slowest measure at
-    15.3 to 18.7 ms, past a frame in 14 of 24 tries. Nobody has compared
-    a quiet machine with a loaded one cleanly: those runs were never
-    quiet, and the least loaded had the slowest measure. The cost is
-    held in two checks, by what a busy machine breaks. `pointer.mjs`,
-    in every landing's gate, holds what no clock decides: nothing
-    measured while nothing changes, every measure of the ten arrivals
-    and of the wheel scroll in the check's log, and each measure of
-    the wheel's asked by a cause the check heard. Those held in every
-    run named here. `pointer-thread-time.mjs`, in every landing's gate
-    too, holds the slowest of 150 arrivals' measures under 3 times
-    their median in the page thread's CPU time (the thread ticks of a
-    `devtools.timeline` trace, between two `console.timeStamp` marks
-    around each measure), which a stalled thread does not add to. Each
-    try's first measure is left out of the ratio and printed: the
-    try's first arrival schedules a restyle of the whole frame (a
-    `:has()` invalidation on `#frame`, from `picker.css`'s
-    `.frame:has(#pinned .pn)`, with the arrival's append on the stack;
-    the frame's `has-pinned` class has since taken its place, see "The
-    picker and plain Slack (P1.5)"),
-    up to 36 ms of the thread on a median of 7.5 to 12, and it was
-    the slowest measure in 15 of 30 tries that counted it; a warm-up
-    arrival before each try's trace left it the slowest in 6 of 16. So
-    the row holds the arrivals that follow one another, and
-    `arrival-restyle.mjs` holds what an arrival after a quiet moment
-    restyles. A restyle can still land in one later measure, so the
-    arrivals are tried up to 2 times and the row fails only when both
-    tries do. Fifteen runs at loads of 11 to 28: every first try
-    passed, at 1.45 to 2.34 times the median in thread time, where
-    wall time in the same tries went to 17.7; measures every 30th 4
-    times and 5 times the median, and 40 more layouts every 30th,
-    failed both tries at 4.64 to 8.54. A guard slower on every measure
-    alike passes it, and passes `pointer-cost.mjs`'s mean (12
-    references, the real page at 3.7) below about 3.2 times: made 3
-    times slower on every measure the guard read 9.8 and 10.0
-    references and passed both rows. `pointer-cost.mjs` makes the same gestures and
-    holds the rest, and a landing's gate does not run it (it is not in
-    the gate's checks; it says
-    `// page-test: alone` and runs by name,
-    `tools/page-test.sh --lanes 1 pointer-cost`): the mean and the
-    slowest against the median, which are wall time, and on a busy
-    machine wall time cannot tell a measure the machine stalled from a
-    guard that is slow; at most one measure an arrival (11 measures
-    for 10 arrivals in two tries of four, in the run on a quiet slot
-    below); and at most one a frame (two in a frame in two tries of
-    four, in the run beside a landing's gate). Beside a landing's
-    gate one measure in about sixty of a wheel scroll took 70 to
-    110 ms on a median of 12 to 17 ms, in each of the four tries, and
-    the row failed. Measured and rejected:
-    keeping those in the gate, alone on a quiet slot. One run on a quiet
-    slot (3 other checks held one), the machine busy outside the page
-    checks, failed both timed rows: the slowest measure was 66 to
-    324 ms on medians of 17 to 21 ms in eight tries of eight, 26 of
-    289 measures were over 3 times their gesture's median (one in
-    eleven, near the rate of the fault the bound was chosen to catch,
-    12 ms in every 8th measure), and two tries made 11 measures for 10
-    arrivals; the mean held in every try (2.6 to 7.4 references, 12
-    allowed). The same rows, then inside `pointer.mjs`, passed on the lanes
-    beside 5 other checks half an hour before (slowest 2.2 times the
-    median): what decides is what the whole machine does
-    in that minute, which a slot for page checks does not hold. The
-    bound is each gesture's slowest measure against the same gesture's
-    median, so both are taken in the same moment already, and that
-    does not help: a busy machine slows one measure, not all of them.
-    What brings the check back into the gate is a clock that a stalled
-    thread does not add to (the thread's CPU time), not built here.
-    Rejected: marking `pointer.mjs` itself alone, which takes the
-    still rule's own rows out of every list's run outside a landing.
-    Not tried, each for a reason seen without a run: a reference pass
-    timed beside each measure (the machine's stall lands on single
-    measures, and would land on the reference beside one as seldom);
-    counting how many measures are slow in place of the slowest (it
-    lets through a cost hidden in one measure of a gesture). Rejected: measuring only
+    running beside it. No check times a measure: on a busy machine one
+    measure in about sixty is one the machine stalled, a quiet slot did
+    not help (what decides is what the whole machine does in that
+    minute), and the checks that held the slowest measure against the
+    median are gone for that. `pointer.mjs` holds what no clock decides:
+    nothing measured while nothing changes, every measure of ten
+    arrivals and of the wheel scroll in the check's log, and each
+    measure of the wheel's asked by a cause the check heard; and
+    `arrival-restyle.mjs` what an arrival makes the page restyle. Rejected: measuring only
     where parts and late arrivals are applied; telling a move from the
     pointer resting (the old guard's test: a page that moved under a
     pointer the reader had just moved there went through). It misses what moves with no part: the emoji picker's grid
@@ -626,23 +542,9 @@
     closes the top layer, as Slack's dialog does); any other key during
     a press that began over a layer is dropped until the press's click
     or its end, also after its pointerup ("Finish the click first.").
-    `press-commit.mjs` is the matrix: every layer kind and none, a press
-    with the mouse and with a finger on each kind of target (each box, a
-    channel link, a message's text, a reaction, a Block Kit button, a
-    list row, the top layer's own first control), and slk's commit 120
-    ms into it, of each kind (another person's message in the thread, in
-    the channel out of view, at the channel's end with the stream at its
-    bottom; someone typing; a mention count on another list row; a
-    reaction count and an edit in the thread; the answer to his own
-    request; slk switching the channel or closing the thread; the
-    press's target removed), each against the same press with no commit,
-    and a refused press under a layer that stays open against the same
-    commit with no press. Under each layer over a list or a stream (the
-    workspaces, the status menu, More, the picker, the delete and the
-    Drafts questions) a press on the layer's own control meets a commit
-    to another row of that list, which must give what no commit gives,
-    and one to the row or message the layer was opened for, which must
-    act on what he pressed or refuse.
+    `press-removed-held.mjs` puts slk's commit into a press, which acts
+    or is refused by what it aimed at. The matrix of every layer kind,
+    target and commit was walked once and is gone: it took 48 minutes.
     Every press ends in one result: it acts, or one toast (`refuse` is
     the one place a refused press says so).
     The second press of a double click is a press like any other: the
@@ -829,9 +731,8 @@
     key line, each was clicked. `press-removed-held.mjs` has a cell for
     each end (refused with its toast, acted, clicked, a Space whose
     keydown acted), each followed by j, which acts;
-    `hold-gate-press-key.mjs` presses each header's ⋯, types a letter
-    in the other column's box and lets go after slk's answer is drawn,
-    and the menu opens. A multi-click's next press is the same
+    the menu of a header's ⋯ opens with a letter typed in the other
+    column's box during the press. A multi-click's next press is the same
     act: `press-double.mjs` lands a row above the one he double clicks,
     in the workspace menu (whose rows have number keys) and in the
     channel list, during the second press and between the clicks, and

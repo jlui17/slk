@@ -69,8 +69,7 @@ Threads, Activity and Drafts on the page (`threadpage_views_fork.go`,
   draws a person's mention as a button, which opens the person's card
   only in a message (`people.js`), and the row's click left out every
   button, so a click on "@Rowan Ashby" at the start of an Activity row
-  did nothing (`commit-keeps.mjs`, the Activity row pressed with no
-  commit, once the fixture drew the mention as slk does).
+  did nothing.
 - **The views' other keys** are actions where slk has them: in
   Activity `U` (`activity-read`, toward the state the page asks for,
   Pending until Slack answers, put back on its refusal) and `u`

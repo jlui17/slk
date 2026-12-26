@@ -92,9 +92,12 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   check keeps a cell where breaking its rule in page.js on purpose
   fails that cell, not every layer crossed with every target. The press
   checks press with the mouse: a finger runs only when asked
-  (`press-commit`: `PC_INPUTS=mouse|finger`, and `PC_LAYERS=all` for
-  every layer rather than one of each kind; `press-still`: `PA_INPUTS`;
-  `press-under-blur`: `PB_FINGER=1`).
+  (`press-still`: `PA_INPUTS`; `press-under-blur`: `PB_FINGER=1`). A
+  check that takes long to hold one small thing, or needs a quiet
+  machine, goes. Those that took 8 to 48 minutes each went at once:
+  every layer against every target and commit, every key and every
+  modifier over every layer, and the click guard's stamps and cost in
+  milliseconds; the checks that stay press one of each.
 - **Lanes, longest first, under a cap for the whole machine.** A check
   spends most of its time in its own waits: on 8 to 11 lanes the
   machine's CPU was 20 to 55% busy, and 12 checks took 140 s where one
@@ -179,7 +182,7 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   waiter toward the cap and, for the same reason, not toward the 3: it
   takes its slot with 3 others held, as any quiet waiter does. Counted
   there it took one only with 2, and three long checks of builders
-  (`press-commit` runs 58 minutes, `commit-keeps` 41) kept a landing's
+  (two of them ran 58 and 41 minutes) kept a landing's
   quiet check first in line for 7 minutes with 13 slots empty and 28
   checks waiting, until one of the three was ended by hand. A quiet
   waiter that is first holds up everyone behind it for a minute at
@@ -272,40 +275,20 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   `tools/pagetest` and the page's files as each run starts, and a check
   that passed alone after they changed (a builder mended it while the
   run went on) is reported as that, and writes no timing row. A check that
-  needs a quiet machine says `// page-test: alone` (pointer-cost, which
-  the gate leaves out) and runs only in that tail. A list's run (`--fast`, `--area`,
+  needs a quiet machine says `// page-test: alone` (none does now) and
+  runs only in that tail. A list's run (`--fast`, `--area`,
   `--gate`, `--all`) runs such a check only in a landing's gate:
   any other leaves it out, with a line that names it and says how to
   run it, and the run's result is that of the checks it ran. Named on
   the command line it runs, alone on a quiet slot
-  (`tools/page-test.sh --lanes 1 pointer-cost`, or its name after the
-  list's flag). still-clock, which times its presses to a few ms, said
+  (`tools/page-test.sh --lanes 1 NAME`, or its name after the
+  list's flag). still-clock, a check that is gone, timed its presses to a few ms and said
   it too until 23 December, and in every landing held a quiet slot,
   and so the machine to 4 checks, for its 8 minutes, and up to 5
   minutes before them while the line drained: that day from noon,
   checks waited 8,169 s behind its 8 quiet runs, with slots empty, of
-  17,693 s behind every quiet slot (`tools/perf.sh quiet-loss`). It
-  runs on the lanes now, and alone on a quiet slot only when it fails
-  there, as any check: every timed press checks its own moment, so a
-  busy machine makes a try miss or a row fail, never pass, and its
-  compare holds each stamp both ways against Chrome's presentationTime.
-  Its parts run as four checks side by side (`still-clock/parts.mjs`),
-  with every row they had as one: at 484 s (the median of 25 gates) it
-  was the longest check that has to run on the real clock, and no
-  number of lanes makes a landing shorter than its longest check.
-  On the lanes its pending row allows a stamp 640 ms, the over-hold its
-  press rows accept; the 255 ms bound runs only on a quiet slot, so
-  only on the rerun after the lanes failed. That row comes more than 3
-  minutes in, so still-clock's quiet slot keeps the others out while it
-  runs (`quietThroughout`), the one check that asks for it.
-  It had passed in all 19 of its runs from 21 to 23 December, five of
-  them before the slots' queue, at load 18 to 25 with no cap on
-  others. Left out: making it short. Its 8 minutes are 36 tries or
-  more that each reload the page and wait out the real still time, a
-  minute for the machine to settle, and 200 changes compared with
-  Chrome's own presentation times; a made clock would stand in for the
-  paint times it measures, and fewer tries would change what it
-  holds. An alone run waits at the head of the queue
+  17,693 s behind every quiet slot (`tools/perf.sh
+  quiet-loss`). An alone run waits at the head of the queue
   of slots for a quiet one: until 3 other checks at most hold a slot
   (`QUIET_OTHERS`, a first number, not measured), and nobody takes one
   above that for its first 3 minutes. One that has been first in line
@@ -340,7 +323,7 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   slots were held and 10.0 checks waited, with the CPU 89% idle, where
   12.7 were held and 1.5 waited otherwise. A wait of a minute takes 42
   of the 64 minutes away, and 3 minutes of quiet 28 of the 65: 20 of
-  those are one run of layers-mods, and 5 of the runs that passed ran
+  those are one run of one long check, and 5 of the runs that passed ran
   longer than 3 minutes. 6 of the 32 took their slot beside more than 3
   after the 5 minutes, and 5 of those passed. Of 3,039 checks on those
   gates' lanes 14 failed there and passed on the second run, so this is

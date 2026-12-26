@@ -299,7 +299,7 @@ Switching between the terminal and the page
   included: it changes nothing of slk's, so the text being typed, a
   prompt or a picker is there when the terminal comes back. On the page
   it is the one key that acts while a layer is open or a field has the
-  cursor (`layers-mods.mjs` checks it as the exception): page.js hands it to
+  cursor: page.js hands it to
   `slk.switchKey` from a listener registered ahead of every layer's,
   and it leaves the layer, the cursor and the typed text as they were.
 - **The page's action** (`show-pane`, with `pane: "terminal"`) names

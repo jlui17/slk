@@ -1,5 +1,5 @@
-// The log of the click guard's measures that pointer.mjs and
-// pointer-cost.mjs read (page.js, "A click on what the reader aimed at").
+// The log of the click guard's measures that pointer.mjs
+// reads (page.js, "A click on what the reader aimed at").
 //
 // The test keeps a log of each measure, its frame (the document's
 // timeline time, the same for every task of a frame), its time, the

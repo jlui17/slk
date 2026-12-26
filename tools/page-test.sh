@@ -66,10 +66,10 @@
 # with no result. --keep-going among the flags runs them all.
 #
 # For the same reason a list's run (--fast, --area, --gate, --all)
-# leaves out the checks that say "// page-test: alone" (pointer-cost),
+# leaves out the checks that say "// page-test: alone" (none now),
 # outside a landing's gate, and a line names them and how to run them.
 # Named, such a check runs, alone on a quiet slot: tools/page-test.sh
-# --lanes 1 pointer-cost, or its name after the list's flag. A landing's gate runs every one of its list.
+# --lanes 1 NAME, or its name after the list's flag. A landing's gate runs every one of its list.
 #
 # Screenshots go to PAGE_TEST_SHOTS, which is kept. Without it they go
 # to a new temporary folder, removed at the end unless PAGE_TEST_KEEP=1.

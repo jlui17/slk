@@ -539,7 +539,7 @@
       to the column he pressed in or stay where they were, never to a
       third column. A press into a view slk shows over the channel, or
       the page's cover there, takes his keys into it, as his key into
-      that column does (`press-into-view.mjs`, `pressinto/walk.mjs`). A
+      that column does (`press-into-view.mjs`). A
       press on empty ground outside the columns and every open layer
       (the page's margin, the list's empty space, the key line's empty
       space) takes the cursor nowhere: his box keeps it. Nor does a
@@ -620,13 +620,7 @@
       it; each press is aimed at least 12 px clear of the layer's box;
       each target is pressed where its column's stream shows it, and a
       channel message is not the first one, whose selection also asks
-      slk for older messages. `layers-outside-rests.mjs` presses
-      outside the More menu, the remove-preview question and the delete
-      question on seven targets, released after 0 to 700 ms or with his
-      y or j during the press: it does what its `outsidePress` row says
-      every time (a key during the press is dropped with "Finish the
-      click first."), and one the page refuses ("The page moved. Click
-      again.") closes no layer and leaves the cursor in the top one. A
+      slk for older messages. A
       width that closes a layer (a question about a channel message,
       which the page at 760 no longer shows, or one about a thread
       message that has no room on screen there even scrolled back into
@@ -648,9 +642,9 @@
       keyup, and the toast says "Finish the click first.": the press
       lands exactly as its release does, by the layer's `outsidePress`
       row outside it and by the layer inside it, and the key answers no
-      question and acts nowhere. `hold-gate-press-key.mjs` presses each
-      key that acts on a message with the other column's selection
-      where the start leaves it, on another message, and on none. A
+      question and acts nowhere. `questions-second.mjs` presses
+      a question's own button and a key during it, and
+      `hold-walk-middle-cells.mjs` a message of the other column and i. A
       press whose mousedown the page prevents (a button, empty ground
       outside the columns) moved nothing: the key is its own act where
       his keys are, and the press goes on, its click running at the
