@@ -37,6 +37,8 @@ const clockChanges = {
   'session-stream.mjs:1207': 'Date three seconds on',
   'session-stream.mjs:1209': 'Date a minute on',
   'session-stream.mjs:1211': 'Date given back',
+  'session-stream.mjs:1217': 'Date set to a second of the turn, then to the next, whose tick the row presses after',
+  'session-stream.mjs:1232': 'Date given back',
 };
 const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 {

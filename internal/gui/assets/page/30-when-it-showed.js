@@ -258,13 +258,15 @@ slk.acting = (el) => {
 // in its place with another meaning is not. A key cap on it (<kbd>) is
 // no part of its label: the page turns a question's caps as the cursor
 // moves through its buttons, and the button does the same. Nor is its
-// "Sending" (.busy): a press on its way is the same button. The keys'
+// "Sending" (.busy): a press on its way is the same button. Nor is how
+// long a running turn has worked (.sp-took), which the page writes in the
+// turn's line each second (session.js, countTurn). The keys'
 // place (keyboardAt) and the click guard both name controls with it, and
 // '' is no control.
 const textOf = (el) => {
-  if (!el.querySelector('kbd, .busy')) return el.textContent || '';
+  if (!el.querySelector('kbd, .busy, .sp-took')) return el.textContent || '';
   const c = el.cloneNode(true);
-  for (const k of c.querySelectorAll('kbd, .busy')) k.remove();
+  for (const k of c.querySelectorAll('kbd, .busy, .sp-took')) k.remove();
   return c.textContent || '';
 };
 slk.identity = (el) => {

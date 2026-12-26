@@ -72,6 +72,11 @@ moment, so the end of the work adds no line.
   sent it again with the whole turn's work, which is one line with it.
   With 250 calls in the turn that piece now has the page parse 7.6 KB
   and copy 2 elements, where it parsed 143 KB and copied 2,507.
+  The time is no part of what the click guard knows the line by
+  (`slk.identity`): with it in, the line moved once a second, and a click
+  on it in the next 400 ms was answered "The page moved. Click again."
+  The line's other words are part of it: it moves once when the turn
+  starts to wait for him, and once when it ends, as a press folds it then.
 - A turn that ended well in under half a second did no work to time (a
   command Claude Code answers itself: `/context` in a session of
   2.1.355 run for this, `duration_ms` 317, `num_turns` 0), and "Worked

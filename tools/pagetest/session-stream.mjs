@@ -1210,6 +1210,44 @@ await js(`(() => { Date.now = () => ${AT + 61} * 1000 + 300; return true; })()`)
 const minutes = await until(async () => (await turnLine()) === 'Working for 1 min 5 s', 2500);
 await js(`(() => { Date.now = window.__realNow; return true; })()`);
 check('a page whose clock is slk\'s counts the turn on each second, in slk\'s words: 4 s as drawn, 7 s three seconds on, 1 min 5 s a minute after', drawnAt === 'Working for 4 s' && counted && minutes, { drawnAt, counted, minutes, is: await turnLine() });
+// The turn's line as its time goes from one second to the next: how long a
+// press on it would wait then (slk.clickWaits, 0: it acts now), and whether
+// it is the control it was to a press that began before.
+const overTick = async (from) => {
+  const at = (s) => `Date.now = () => ${AT - 4} * 1000 + ${s} * 1000 + 300`;
+  await js(`(() => { ${at(from)}; return true; })()`);
+  await sleep(1700); // drawn, and still since
+  return js(`new Promise((done) => {
+    const el = document.querySelector('#session .sp-scroll .sp-turn'), b = el.querySelector('.sp-took').getBoundingClientRect();
+    const [x, y] = [b.left + 4, (b.top + b.bottom) / 2], was = slk.identity(el), waited = slk.clickWaits(x, y);
+    new MutationObserver((_, o) => {
+      o.disconnect();
+      requestAnimationFrame(() => requestAnimationFrame(() => done({ says: el.textContent.trim(), onIt: el.contains(document.elementFromPoint(x, y)), waited, waits: slk.clickWaits(x, y), same: slk.identity(el) === was })));
+    }).observe(el, { childList: true, characterData: true, subtree: true });
+    ${at(from + 1)};
+  })`);
+};
+await js('(window.__realNow = Date.now, true)');
+const ticks = [await overTick(9), await overTick(59)];
+await js('(Date.now = window.__realNow, true)');
+check('the second that goes by on a running turn\'s line moves nothing: a press on the line acts at once, and one that began before the second ends on what it began on', ticks.map((t) => t.says).join() === 'Working for 10 s,Working for 1 min 0 s' && ticks.every((t) => t.onIt && t.waited === 0 && t.waits === 0 && t.same), ticks);
+// The same turn ended: the same line, which folds its work at a press now.
+await show(frame(9));
+await sleep(500);
+const ends = js(`new Promise((done) => {
+  const el = document.querySelector('#session .sp-scroll .sp-turn'), was = slk.identity(el);
+  new MutationObserver((_, o) => {
+    if (!el.textContent.startsWith('Worked for')) return;
+    o.disconnect();
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const b = el.firstElementChild.getBoundingClientRect(), [x, y] = [b.left + 4, (b.top + b.bottom) / 2];
+      done({ says: el.textContent.trim(), onIt: el.contains(document.elementFromPoint(x, y)), waits: slk.clickWaits(x, y), same: slk.identity(el) === was });
+    }));
+  }).observe(el, { childList: true, characterData: true, subtree: true });
+})`);
+await show(frame(9), fx(frame(9), 'session').replace(' data-live="true" open>', '>').replace(/Working for <span class="sp-took"[^>]*><\/span>/, 'Worked for 12 s'));
+const turnEnded = await ends;
+check('the turn ends: its line is another control, and a press on it waits the still time', turnEnded.says === 'Worked for 12 s' && turnEnded.onIt && turnEnded.waits > 0 && !turnEnded.same, turnEnded);
 // An slk from before the page wrote the time: no clock on the transcript,
 // slk's drawing and the figure in the turn's line.
 const inLine = (now) => fx(frame(9), 'session').replace(` data-now="${AT}"`, '')
