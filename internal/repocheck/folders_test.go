@@ -19,6 +19,7 @@ var nowFolders = []struct {
 }{
 	{"internal/gui/assets/page.js", 0, "internal/gui/assets/page", "its README.md says which part"},
 	{"internal/gui/assets/session.js", 0, "internal/gui/assets/session", "its README.md says which part"},
+	{"tools/pagetest/static.mjs", 20, "tools/pagetest/static", "a file for each group of rules"},
 }
 
 func TestAFileThatIsAFolderNowStaysOne(t *testing.T) {

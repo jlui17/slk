@@ -58,8 +58,10 @@ for (const n of [...run.keys(), ...known.keys()]) {
 }
 
 // The modules each check reaches through its relative imports, static
-// (import … from './x.mjs') or dynamic (await import('./x.mjs')).
-const importsOf = (file) => [...fs.readFileSync(file, 'utf8').matchAll(/^import[^'"]*['"](\.{1,2}\/[^'"]+)['"]|\bimport\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/gm)].filter((m) => !(m[1] || m[2]).includes('${')).map((m) => path.resolve(path.dirname(file), m[1] || m[2]));
+// (import … from './x.mjs') or dynamic (await import('./x.mjs')),
+// or each file of a folder (await import(`./static/${f}`)).
+const eachOf = (file) => [...fs.readFileSync(file, 'utf8').matchAll(/\bimport\(`(\.\/[\w/-]+)\/\$\{\w+\}`\)/g)].flatMap((m) => { const d = path.resolve(path.dirname(file), m[1]); return fs.readdirSync(d).map((f) => path.join(d, f)); });
+const importsOf = (file) => [...eachOf(file), ...[...fs.readFileSync(file, 'utf8').matchAll(/^import[^'"]*['"](\.{1,2}\/[^'"]+)['"]|\bimport\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)/gm)].filter((m) => !(m[1] || m[2]).includes('${')).map((m) => path.resolve(path.dirname(file), m[1] || m[2]))];
 // An import of no file fails: what imports it is not what the script
 // can read.
 const reach = (file, seen = new Set()) => {
@@ -85,10 +87,16 @@ const reach = (file, seen = new Set()) => {
 // is no folder of the repository. One the script cannot place fails it.
 const placedByHand = {
   'tools/pagetest/lib.mjs folder': { at: 'internal/gui/assets', tree: true, why: "the parts of a page script kept as a folder" },
-  'tools/pagetest/static.mjs assets, { recursive: true }': { at: 'internal/gui/assets', tree: true, why: 'every file of the assets, the parts of a script too' },
+  'tools/pagetest/static/92-files-and-assets.mjs assets, { recursive: true }': { at: 'internal/gui/assets', tree: true, why: 'every file of the assets, the parts of a script too' },
   "tools/pagetest/guard-long-transcript.mjs fixture('session')": { at: 'tools/pagetest/fixture/session', tree: true, why: 'it reads the session.html of every folder there' },
   "tools/pagetest/session-lines.mjs fixture('session')": { at: 'tools/pagetest/fixture/session', tree: true, why: 'it reads the session.html of every stream- folder there' },
-  'tools/pagetest/static.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },
+  'tools/pagetest/static/80-what-a-check-may-do.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },
+  'tools/pagetest/static/82-a-check-waits-by-a-clock.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },
+  'tools/pagetest/static/84-a-timed-press.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },
+  'tools/pagetest/static/86-a-check-and-the-clock.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },
+  'tools/pagetest/static/90-the-still-clocks.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },
+  'tools/pagetest/static/92-files-and-assets.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },
+  'tools/pagetest/static/94-colours.mjs dir, { withFileTypes: true }': { at: 'tools/pagetest', tree: true, why: 'walk(here) lists every folder below tools/pagetest' },
   'tools/pagetest/files.mjs downloads': { why: "the browser's downloads, in the check's own temp folder" },
   'tools/pagetest/chrome-leaves-no-folder.mjs tmp': { why: "the TMPDIR its check's Chrome ran in, a temp folder of its own" },
   'tools/pagetest/chrome-leaves-no-folder.mjs own': { why: 'the TMPDIR of a check it starts and ends, a temp folder of its own' },

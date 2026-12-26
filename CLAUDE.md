@@ -69,7 +69,7 @@ edits:
   goes in a part of it, under `internal/gui/assets/page/` or
   `internal/gui/assets/session/`; the README there says which.
 - its check: `tools/pagetest/<feature>.mjs`; a rule read from the source
-  goes in `tools/pagetest/static.mjs`.
+  goes in `tools/pagetest/static/`.
 - its design: a file in `docs/fork/`.
 
 ## Branch workflow
