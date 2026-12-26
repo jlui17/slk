@@ -16,7 +16,7 @@
 //     the page took in before slk's; 300, 600 and 900 ms.
 //   wheel-up-clamp-300: his wheel scrolls the stream 10 px up from its
 //     bottom, and the browser's pull back goes on up inside the window of
-//     that wheel, for that stream and that way (page.js's wheelMs): it
+//     that wheel, for that stream and that way (page.js's hisScrollMs): it
 //     could pass for more of his scroll.
 //   In all, <ms> is on the page's clock: slk's answer waits for a timer
 //   the page sets in his wheel's event (answerAfterWheel).
@@ -62,11 +62,12 @@
 //     his-pagedown-on-button: his scroll key on the channel's stream (or
 //     Space on a link, PageDown on a message's button, his Tab having put
 //     the cursor there) scrolls it, and a click 20 ms after acts.
-//   <key>-in-box, space-on-star, down-in-jump, down-on-pane,
+//   <key>-in-box, space-on-star, space-on-button-in-channel,
+//     end-in-field-in-channel, down-in-jump, down-on-pane,
 //     shift-space-on-pane: his key goes where it scrolls no pane (the
 //     thread's box: every scroll key, the arrows, Shift+Down, Cmd+Down,
-//     Alt+Up, Shift+Space; Space on the header's star; ArrowDown in
-//     Jump; a key the page takes on the stream); a script's scroll 300 ms
+//     Alt+Up, Shift+Space; Space on the header's star, or on a button in
+//     the channel; End in a field there; ArrowDown in Jump; a key the page takes on the stream); a script's scroll 300 ms
 //     later is not his: a click at once does nothing and says why.
 //   his-drag-late, drag-late-gone, drag-late-own, drag-after-up: the
 //     scroll and the end of his press in one frame, so the scroll's event
@@ -289,7 +290,7 @@ for (const change of Object.keys(changes)) {
       // from readings taken before the click. Its two ends: slk's scroll
       // after his wheel, and after his scroll's last event; and slk's
       // scroll inside the second his wheel once made his (page.js now:
-      // wheelMs, of that scroller and that way).
+      // hisScrollMs, of that scroller and that way).
       const a = await js('window.__soAnswer');
       if (a.wheel == null) throw missed('his wheel did not reach the page');
       const his = a.scrolls.filter(([t]) => t < a.released);
@@ -455,9 +456,9 @@ cells['his-key'] = (r) => his(r, async () => {
   await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'End', code: 'End', windowsVirtualKeyCode: 35 });
 });
 
-// The scroll keys. A key opens his scroll second only when its default
-// scrolls a pane (page.js, scrollKeyScrolls); each cell reads back where
-// the key went.
+// The scroll keys. A key makes a scroll his only when its default scrolls
+// a pane (page.js, scrollKeyScrolls), and then only that pane's, that way,
+// for 500 ms (keyHeard); each cell reads back where the key went.
 // his-<key>: his key with the cursor on the channel's stream: the
 // browser's own scroll brings the mention under his resting pointer, and
 // a click 20 ms after its scroll event acts.
@@ -603,6 +604,52 @@ cells['space-on-star'] = (r) => notHis(r, async () => {
     await sleep(200);
     for (let i = 0; i < 4 && !(await js("document.activeElement?.matches('#chan-head .cmd-star') || false")); i++) await page.key('Tab');
     if (!(await js("document.activeElement?.matches('#chan-head .cmd-star') || false"))) throw new Error(`his Tab did not put the cursor on the star: ${await js('document.activeElement?.className')}`);
+  },
+});
+// space-on-button-in-channel, end-in-field-in-channel: what takes his key
+// stands in the pane the script then scrolls, so only that it takes the
+// key keeps the scroll from being his. The first is his Space on a button
+// of a message, put in for the row (it does nothing of its own), reached
+// by his Tab from the message; the second his End in a field
+// there that he pressed.
+const inChannel = (html) => js(`(() => {
+  const s = document.querySelector('#chan-stream').getBoundingClientRect();
+  const m = [...document.querySelectorAll('#chan-stream article.msg')].find((a) => a.getBoundingClientRect().top > s.top + 60);
+  const t = document.createElement('template');
+  t.innerHTML = ${JSON.stringify(html)};
+  const el = t.content.firstElementChild;
+  Object.assign(el.style, { position: 'absolute', zIndex: 9, right: '40px', top: '4px', width: '120px' });
+  m.style.position = 'relative';
+  el.id = 'in-channel';
+  el.addEventListener('click', () => { window.__inChannel = (window.__inChannel || 0) + 1; });
+  m.prepend(el);
+  return true;
+})()`);
+const inChannelHas = "document.activeElement?.id === 'in-channel'";
+const inChannelAt = "(() => { const b = document.getElementById('in-channel').getBoundingClientRect(); return [Math.round((b.left + b.right) / 2), Math.round((b.top + b.bottom) / 2)]; })()";
+cells['space-on-button-in-channel'] = (r) => notHis(r, async () => {
+  if (!(await js(inChannelHas))) throw new Error('the button does not have the cursor');
+  await js('(window.__inChannel = 0)');
+  await page.key(' ');
+  r.key = await js(lastKey);
+  return (await js('__inChannel')) === 1 && r.key?.key === ' ' && !r.key.prevented;
+}, {
+  prep: async () => {
+    await inChannel('<button type="button">Done</button>');
+    await js("(() => { const m = document.getElementById('in-channel').parentElement; m.tabIndex = -1; m.focus({ preventScroll: true }); return 0; })()");
+    for (let i = 0; i < 4 && !(await js(inChannelHas)); i++) await page.key('Tab');
+  },
+});
+cells['end-in-field-in-channel'] = (r) => notHis(r, async () => {
+  if (!(await js(inChannelHas))) throw new Error('the field does not have the cursor');
+  await page.key('End');
+  r.key = await js(lastKey);
+  return (await js("document.getElementById('in-channel').selectionStart")) === 5 && r.key?.key === 'End' && !r.key.prevented;
+}, {
+  prep: async () => {
+    await inChannel('<input value="crane">');
+    await page.click('#in-channel');
+    await js("(document.getElementById('in-channel').setSelectionRange(0, 0), 0)");
   },
 });
 // down-in-jump: his ArrowDown in Jump (Ctrl+P), the cursor in its field:
@@ -1708,7 +1755,7 @@ for (const cell of new Set(rows.map((r) => r.cell))) {
   else if (cell.startsWith('wheel-then-picture-')) check(`${cell}: his wheel scrolls the stream; ${cell.slice(19)} ms after, a picture's header (no event the page hears) pushes a link his wheel brought into view, never measured, under his pointer: a click at once does nothing and says why`, of.every((r) => !r.error && r.out === 'refused' && r.loaded === false), of);
   else if (cell === 'wheel-brings-unseen') check('wheel-brings-unseen: his wheel alone brings a link never in view under his resting pointer: clickWaits 0 at once, and a click at once is not refused', of.every((r) => !r.error && r.clickWaits === 0 && r.out !== 'refused' && r.out !== 'both'), of);
   else if (['his-end', 'his-pagedown', 'his-space', 'his-space-on-link', 'his-pagedown-on-button'].includes(cell)) check(`${cell}: his scroll key on the channel's stream${{ 'his-space-on-link': ' (Space on a link his Tab put the cursor on)', 'his-pagedown-on-button': ' (PageDown on a button his Tab put the cursor on)' }[cell] || ''} scrolls it and brings the mention under his resting pointer; clickWaits 0 and a click 20 ms after acts`, of.every((r) => !r.error && r.out === 'acted' && r.clickWaits === 0), of);
-  else if (/-in-box$|^space-on-star$|^down-in-jump$|-on-pane$/.test(cell)) check(`${cell}: his key goes where it scrolls no pane (read back); a script's scroll 300 ms later brings the mention under his resting pointer: not his, so a click at once does nothing and says why`, of.every((r) => !r.error && r.out === 'refused'), of);
+  else if (/-in-box$|-in-channel$|^space-on-star$|^down-in-jump$|-on-pane$/.test(cell)) check(`${cell}: his key goes where it scrolls no pane (read back); a script's scroll 300 ms later brings the mention under his resting pointer: not his, so a click at once does nothing and says why`, of.every((r) => !r.error && r.out === 'refused'), of);
   else if (cell === 'wheel-scrolls-note-first-moves-later') check(`${cell}: slk's note lands after his wheel's event and before his wheel's scroll is taken in, his scroll brings the mention under his resting pointer, and the note moves it again after (its record dated after his scroll's event, or its box off its record at the press): a click 150 ms after the last scroll event does nothing and says why`, of.every((r) => !r.error && r.out === 'refused' && r.movedAfterHisScroll), of);
   else if (acts.has(cell)) check(`${cell}: his own scroll brings the mention under his resting pointer; a click 150 ms after it acts`, of.every((r) => !r.error && r.out === 'acted'), of);
   else check(`${cell}: slk's own scroll brings the mention under his resting pointer; a click 150 ms after it does nothing and says why`, of.every((r) => !r.error && r.out === 'refused'), of);

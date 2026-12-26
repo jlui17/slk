@@ -196,6 +196,7 @@ still-real
 still-shown
 still-unseen
 guard-long-transcript
+guard-own-marker
 pending-stamp
 
 [look] Settings, themes, the two looks, the mark, sizes and dividers

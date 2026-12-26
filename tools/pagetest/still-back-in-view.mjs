@@ -3,6 +3,7 @@
 // it lands; anything else that brings it back is the page moving, and a
 // click within the still time does nothing and says why. Each row is his
 // real click, at once after the thing came back.
+//   stream-key-up: his PageUp brings it back from above.
 //   stream-wheel, stream-key: his wheel, or his PageUp and PageDown, takes
 //     a channel's mention out of view and brings it back at another height.
 //   stream-renamed: stream-wheel, with what it says changed while it was
@@ -39,6 +40,18 @@
 //     Claude Code panel's transcript, from below the window.
 //   panel-clipped: his wheel brings a line the panel clips (above its top,
 //     inside the window) into what it shows, from the transcript's end.
+//   key-other-way, key-late, key-on-header, panel-key-thread: the same for
+//     his scroll keys. His PageUp scrolled the channel up, and a scroll
+//     nobody marked brings it back down; his PageDown was 600 ms before
+//     it, was on a button of the header (it scrolls nothing), or scrolled
+//     the thread beside the panel.
+//   key-own: his PageDown scrolled the channel, and 350 ms after it the
+//     page's own scroll the same way brings the mention back.
+//   key-pressed-drawn-anew: nothing has the keyboard, so his PageDown
+//     scrolls the pane he pressed in last, though the message he pressed
+//     was drawn anew since; what it brings back is his.
+//   message-renamed: a message has another name when his wheel brings it
+//     back: it is another message.
 //   panel-card: a card over the box covers a line; slk takes the card away
 //     and the line is under his resting pointer.
 //   panel-card-part: the card covers the lower part of a line, and his
@@ -84,8 +97,9 @@ async function back(row, move, test, { point = middle, after = null } = {}) {
   await js(`(window.__back = new Promise((done) => {
     const holds = () => ${test};
     const end = performance.now() + 3000;
-    const tick = () => (holds() ? requestAnimationFrame(() => requestAnimationFrame(() => { const at = ${point}; done({ at, on: __c.contains(document.elementFromPoint(...at)), waits: slk.clickWaits(...at), when: performance.now() }); })) : performance.now() > end ? done(null) : requestAnimationFrame(tick));
-    tick();
+    const next = () => { try { tick(); } catch (e) { done({ threw: String(e) }); } };
+    const tick = () => (holds() ? requestAnimationFrame(() => requestAnimationFrame(() => { try { const at = ${point}; done({ at, on: __c.contains(document.elementFromPoint(...at)), waits: slk.clickWaits(...at), when: performance.now() }); } catch (e) { done({ threw: String(e) }); } })) : performance.now() > end ? done(null) : requestAnimationFrame(next));
+    next();
   }), 0)`);
   await move();
   const r = await js('__back');
@@ -162,6 +176,19 @@ async function stream(row, away = () => wheel(700, 400, -900), out = '__c.getBou
   acts('stream-key', 'his keys took the mention out of view and his PageDown brought it back', r);
 }
 {
+  // Out over the top: the channel has room under its newest message here.
+  const above = `__c.getBoundingClientRect().bottom < ${STREAM}.getBoundingClientRect().top - 20`;
+  await stream('stream-key-up', async () => {
+    await js(`(() => { const s = ${STREAM}; const room = document.createElement('div'); room.style.height = '2000px'; window.__top = s.scrollTop; s.firstElementChild.append(room); s.tabIndex = -1; s.focus({ preventScroll: true }); return 0; })()`);
+    await pastStill();
+    // The channel stayed at its end, past the room: back to the mention.
+    await js(`(slk.ownScroll(${STREAM}, (s) => { s.scrollTop = __top; }), 0)`);
+    await pastStill();
+    await wheel(700, 400, 600);
+  }, above);
+  acts('stream-key-up', 'his wheel took the mention out over the top and his PageUp brought it back', await back('stream-key-up', () => page.key('PageUp'), `!(${above}) && __c.getBoundingClientRect().top > ${STREAM}.getBoundingClientRect().top + 60`));
+}
+{
   const { was, off } = await stream('stream-renamed');
   const y = was[1] + 90;
   await js("(__c.setAttribute('aria-label', 'Dario Bianchi, away'), 0)");
@@ -199,6 +226,53 @@ const unmarked = (el, by) => js(`(addEventListener('wheel', () => setTimeout(() 
   await pastStill();
   const now = await js(middle);
   waits('stream-unmarked', 'a scroll nobody marked, 600 ms after his wheel, brought the mention back', await back('stream-unmarked', () => js(`(${STREAM}.scrollTop += ${now[1] - y}, 0)`), at(y)));
+}
+// The same for a key of his that scrolls: the keyboard is on el, which
+// takes no key of its own.
+const keysOn = (el) => js(`(() => { const e = ${el}; if (e.tabIndex < 0) e.tabIndex = -1; e.focus({ preventScroll: true }); return document.activeElement === e; })()`);
+const unmarkedAfterKey = (el, by, ms = 300) => js(`(addEventListener('keydown', () => setTimeout(() => { ${el}.scrollTop += ${by}; }, ${ms}), { once: true, capture: true }), 0)`);
+{
+  const { was, off } = await stream('key-other-way');
+  const y = was[1] + 90;
+  await keysOn(STREAM);
+  const top = await js(`${STREAM}.scrollTop`);
+  // The page's own scroll goes to where the mention is back, however far
+  // his PageUp went.
+  await js(`(addEventListener('keydown', () => setTimeout(() => { window.__keyTop = ${STREAM}.scrollTop; ${STREAM}.scrollTop = ${top + off[1] - y}; }, 350), { once: true, capture: true }), 0)`);
+  const r = await back('key-other-way', () => page.key('PageUp'), at(y));
+  const up = await js('__keyTop');
+  check('key-other-way: his PageUp scrolled the channel up first', up < top - 50, { top, up });
+  waits('key-other-way', 'his PageUp scrolled the channel up, and a scroll nobody marked brought the mention back down', r);
+}
+{
+  const { was } = await stream('key-late', () => wheel(700, 400, -1800));
+  const y = was[1] + 90;
+  await keysOn(STREAM);
+  await page.key('PageDown');
+  await pastStill();
+  waits('key-late', 'a scroll nobody marked, 600 ms after his PageDown, brought the mention back', await (async () => {
+    const now = await js(middle);
+    if (now[1] < (await js('innerHeight'))) throw new Error(`key-late: his PageDown brought the mention back itself (${now})`);
+    return back('key-late', () => js(`(${STREAM}.scrollTop += ${now[1] - y}, 0)`), at(y));
+  })());
+}
+{
+  const { was, off } = await stream('key-own', () => wheel(700, 400, -1800));
+  const y = was[1] + 90;
+  await keysOn(STREAM);
+  const top = await js(`${STREAM}.scrollTop`);
+  await js(`(addEventListener('keydown', () => setTimeout(() => { window.__keyTop = ${STREAM}.scrollTop; slk.ownScroll(${STREAM}, (s) => { s.scrollTop = ${top + off[1] - y}; }); }, 350), { once: true, capture: true }), 0)`);
+  const r = await back('key-own', () => page.key('PageDown'), at(y));
+  const down = await js('__keyTop');
+  check("key-own: his PageDown scrolled the channel down first, and the page's own scroll went on down", down > top + 50 && down < top + off[1] - y - 50, { top, down, to: top + off[1] - y });
+  waits('key-own', "his PageDown scrolled the channel down, and the page's own scroll brought the mention back", r);
+}
+{
+  const { was, off } = await stream('key-on-header');
+  const y = was[1] + 90;
+  if (!(await keysOn("document.querySelector('#col-chan .head button')"))) throw new Error('key-on-header: no button of the header took the keyboard');
+  await unmarkedAfterKey(STREAM, off[1] - y);
+  waits('key-on-header', "his PageDown on a button of the channel's header scrolled nothing, and a scroll nobody marked brought the mention back", await back('key-on-header', () => page.key('PageDown'), at(y)));
 }
 {
   const { was, off } = await stream('stream-wheel-other-way');
@@ -306,6 +380,42 @@ async function gone(row) {
   const by = (await js("thread.closest('.stream').scrollTop")) - top;
   check('panel-wheel-thread: his wheel scrolled the thread', by === 40, { by });
   waits('panel-wheel-thread', 'his wheel scrolled the thread, and a scroll nobody marked brought the line back in the panel', r);
+}
+{
+  const { rest, y } = await gone('panel-key-thread');
+  await js("(() => { const s = thread.closest('.stream'); s.firstElementChild.style.paddingBottom = '2000px'; s.scrollTop = 0; return 0; })()");
+  await keysOn("thread.closest('.stream')");
+  await pastStill();
+  await unmarkedAfterKey(TALK, y - rest[1] + 60);
+  const r = await back('panel-key-thread', () => page.key('PageDown'), at(rest[1] - 60));
+  const by = await js("thread.closest('.stream').scrollTop");
+  check('panel-key-thread: his PageDown scrolled the thread', by > 50, { by });
+  waits('panel-key-thread', 'his PageDown scrolled the thread, and a scroll nobody marked brought the line back in the panel', r);
+}
+{
+  // Nothing has the keyboard: the browser scrolls the pane he pressed in
+  // last, though slk has drawn what he pressed anew since.
+  await stream('key-pressed-drawn-anew', async () => {
+    const y = await js("(() => { for (let y = 400; y > 100; y -= 4) { window.__pressed = document.elementFromPoint(700, y)?.closest('#chan-stream article.msg'); if (__pressed && !slk.acting(document.elementFromPoint(700, y))) return y; } return null; })()");
+    if (y === null) throw new Error('key-pressed-drawn-anew: no message to press');
+    await h.until(() => js(`slk.clickWaits(700, ${y}) === 0`), 3000);
+    await mouse('mousePressed', 700, y, { button: 'left', buttons: 1, clickCount: 1 });
+    await mouse('mouseReleased', 700, y, { button: 'left', clickCount: 1 });
+    await pastStill();
+    await wheel(700, 400, -900);
+  });
+  const set = await js('(() => { document.activeElement.blur(); const m = __pressed; m.replaceWith(m.cloneNode(true)); return { gone: !m.isConnected, on: document.activeElement === document.body }; })()');
+  await pastStill();
+  check('key-pressed-drawn-anew: nothing has the keyboard, and the message he pressed is another element', set.gone && set.on, set);
+  acts('key-pressed-drawn-anew', 'his PageDown scrolled the pane he pressed in and brought the mention back', await back('key-pressed-drawn-anew', () => page.key('PageDown'), '__c.getBoundingClientRect().bottom < innerHeight - 100'));
+}
+{
+  const { was, off } = await stream('message-renamed');
+  const y = was[1] + 90;
+  await js("(() => { __c = __c.closest('article.msg'); __c.id = 'c-renamed'; return 0; })()");
+  await pastStill();
+  const from = (await js(middle))[1];
+  waits('message-renamed', 'the message took another name while it was out of view, and his wheel brought it back', await back('message-renamed', () => wheel(700, 400, off[1] - y), at(from - (off[1] - y))));
 }
 {
   const { rest } = await panel('panel-fold');

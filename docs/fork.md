@@ -8035,8 +8035,8 @@ The frame (`index.html`, `page.css`, `page.js`):
     classic, so a bare call is the window's; the one bare call is
     ownScroll's own of the scroll it is given, named by its text); and
     it fails a write of `location.hash` or of a location with a `#`.
-    This rule carries the lent second of his scroll keys (under "His
-    scroll keys") and the window of his wheel ("His wheel"): a scroll the page made and did not mark
+    This rule carries the window of his wheel and of his scroll keys
+    (under "His wheel" and "His scroll keys"): a scroll the page made and did not mark
     is the one kind that could use it. Not held by it: a scroll through
     a computed name (`el[k] = 0`, `el[name]()`); `select()` and
     `setSelectionRange`, which the focus rule holds to the caret's
@@ -8715,7 +8715,8 @@ The frame (`index.html`, `page.css`, `page.js`):
     back the same way (stream-renamed); one that acts on something else
     by then (its data attributes, its link, whether it is pressed or his)
     is another control and waits (stream-retargeted), and so does a line
-    of a fold that the page opened out of his sight (panel-fold). What it takes to be his is the table above and nothing less:
+    of a fold that the page opened out of his sight (panel-fold) and a
+    message with another name (message-renamed). What it takes to be his is the table above and nothing less:
     the page's own scroll waits even in his wheel's window or in the
     task of his scroll's event (stream-own, stream-newest, panel-own),
     and so do his scroll within 400 ms of the page's
@@ -8829,7 +8830,30 @@ The frame (`index.html`, `page.css`, `page.js`):
     | `scrolledBy`: slk's own apply's scroll, a scroll not his, one in his act that is no wheel or key of his, the page's or the browser's part of his, an anchoring scroll | a scroll that is not his | yes |
     | `scrolledBy`: his scroll | his wheel, scroll key or drag | no (`his-scroll`) |
 
-    `paneSizesSeen` marks at the measure itself.
+    `paneSizesSeen` marks at the measure itself. The marker that tells
+    when a change showed (`whenShown`) is no change: `changed` and
+    `slkApplies` leave its coming and going out (`isMarker`). Before, every
+    move was measured three times, once for itself, once as its marker
+    went in and once as it went, on a wheel turn, j and the bar following
+    his pointer alike; and what his wheel brought up in a frame with a
+    marker (his turns one after another, each with a move) was not his and
+    waited. `guard-own-marker.mjs` holds one measure for each, and that a
+    real change in such a frame still makes the click wait.
+
+    What the marker's extra measures also did, and no longer do. A move
+    no event reports (a rule put into a style sheet by a script, say), in
+    the frames after a move the page heard, was found by them; now it is
+    found at the press. With one such move and a press 600 ms after it,
+    the press acted; now it is refused, says why, and the next one acts.
+    A control that such moves take away and bring back is taken as never
+    moved, so a press on it acts at once: that hole is older than the
+    marker's change, which only closed it for the first frames after a
+    heard move. And they made a scroll that nobody marked wait when it
+    came after his scroll key's own (still-back-in-view.mjs:
+    key-other-way): with the marker left out and a key's scroll still his
+    in every pane and both ways, a click on what it brought acted. So the
+    marker is left out only together with the key's rule below, one pane
+    and one way.
 
     The costs: a control a change brought into view in the frame of his
     scroll waits the 400 ms, as do the controls in the older messages
@@ -8879,8 +8903,8 @@ The frame (`index.html`, `page.css`, `page.js`):
     brought under the pointer as his).
 
     His wheel. A wheel makes a scroll his for one scroller and one way
-    (`wheelHeard`): the nearest scroller round the pointer that has room
-    that way, for 500 ms (`wheelMs`) from when the page heard the wheel.
+    (`wheelHeard`, `willScroll`): the nearest scroller round the pointer
+    that has room that way, for 500 ms (`hisScrollMs`) from when the page heard the wheel.
     A wheel over a pane at its end or over what cannot scroll opens
     nothing, and an unmarked scroll of another pane, or of that one the
     other way, is no scroll of his (still-back-in-view.mjs:
@@ -8897,8 +8921,9 @@ The frame (`index.html`, `page.css`, `page.js`):
     scroller comes under the pointer; if Chrome names the new one as the
     wheel's target, that scroll counts as a move and a click waits.
 
-    His scroll keys. A key opens his scroll second when
-    `scrollKeyScrolls` says so, asked once at the top of `actEnded`,
+    His scroll keys. A key makes a scroll his the same way (`keyHeard`),
+    for one scroller, one way and 500 ms, when `scrollKeyScrolls` says
+    so, asked once at the top of `actEnded`,
     when the key's event is done; nothing else tests a key against the
     scroll keys (`static.mjs`). It asks that the key is PageUp,
     PageDown, Home, End or Space; that its default is not prevented
@@ -8906,18 +8931,22 @@ The frame (`index.html`, `page.css`, `page.js`):
     modifier but Shift on Space; that it is not in a field (an input, a
     text area, a select, editable text); and, for Space, that it is on
     the page, on a link or on an element that takes no focus of its own
-    (a button presses on Space and keeps it). The page does not test
-    that a pane really scrolled: a scroll key on a control outside
-    every pane, or before his first press, opens the second and scrolls
-    nothing. The
-    checker's figures on 360163df, the test's own scroll of the channel
-    300 ms after the key: Space or PageDown on a link of the channel's
-    header, and PageDown or End on the header's star, each scrolled
-    nothing, and the click on what the test's scroll brought acted, 2 of
-    2 each, where with no key it was refused 2 of 2. It is left so for
-    his keys: only
-    a scroll that neither he nor the page made, and that the page did
-    not mark, can use the lent second, and none is known. The static
+    (a button presses on Space and keeps it). It scrolls the nearest
+    pane with room round what has the keyboard, or with nothing there
+    round what he pressed last (`pressPath`; once slk drew that anew,
+    round what held it), as Chrome does: measured with the keyboard on
+    the page after a press in each column, on a button of the header
+    (nothing scrolls), on a stream, with nothing pressed yet (nothing
+    scrolls), and after what he pressed was replaced. The last scroll
+    event of a key came 152 to 251 ms after the page heard it. Before, a
+    key made every scroll of the next 1000 ms his, in every pane and both
+    ways (still-back-in-view.mjs: key-late, key-on-header and
+    panel-key-thread, each red then; key-other-way, green then for the
+    marker's extra measures alone, and red without them;
+    key-pressed-drawn-anew for the pane he pressed in). The page's own
+    scroll inside a key's 500 ms is the page's (key-own). `willScroll`
+    alone writes what his wheel and his keys scroll, and only the wheel's
+    listener and `keyHeard` call it (`static.mjs`). The static
     rule holds every scroll the page makes to the mark (`slk.ownScroll`,
     above), `scrolledBy` takes the browser's pull back into range out,
     and the browser's scroll anchoring moves nothing under the pointer;
@@ -8934,9 +8963,7 @@ The frame (`index.html`, `page.css`, `page.js`):
     taller with the list at its end (pulled back 200 px): the click on
     what came under the pointer was refused 12 of 12, 2 of 2 in each
     case with his wheel over the header inside the second it then opened
-    and 2 of 2 without. Tightening it would lose real scrolls of his: his
-    PageDown, End and Space on a pane have the body as their target,
-    and Chrome scrolls the pane of his last press. Not verified: a real
+    and 2 of 2 without. Not verified: a real
     trackpad gesture that runs on after the pointer leaves the pane. By
     where his cursor is, with the `still-scrollown.mjs` cell for each:
 
@@ -8944,7 +8971,7 @@ The frame (`index.html`, `page.css`, `page.js`):
     |---|---|---|---|---|---|
     | the page or a pane | his: the pane scrolls (his-end, his-pagedown) | his (his-space) | the page takes it (shift-space-on-pane) | the page takes it, j and k (down-on-pane) | not his |
     | a link his Tab focused | his: the pane holding it scrolls | his (his-space-on-link) | the page takes it | the page takes it | not his |
-    | a button | his: the pane holding it scrolls (his-pagedown-on-button) | the button presses (space-on-star) | the page takes it | the page takes it | not his |
+    | a button | his: the pane holding it scrolls (his-pagedown-on-button) | the button presses (space-on-star, space-on-button-in-channel) | the page takes it | the page takes it | not his |
     | a text box (the message box) | the box's caret or text (pageup-, pagedown-, home-, end-in-box) | types (space-in-box) | types (shift-space-in-box) | the caret (up-, down-, left-, right-, shift-down-in-box) | the box (cmd-down-, alt-up-in-box) |
     | a one-line field (the emoji picker's search; Jump's, the forward and New message pickers', search's) | Home and End move the caret; PageUp and PageDown are not the field's: the pane holding it scrolls, not his, so what it brings waits | types | types | the caret or the picker's rows (down-in-jump) | not his |
 
@@ -8976,11 +9003,14 @@ The frame (`index.html`, `page.css`, `page.js`):
     on a link scrolls its pane; a button takes Space alone. Each
     not-his cell is refused 5 of 5 (361 to 378 ms) and each gain cell
     acts 5 of 5, clickWaits 0; on ff497ebe every not-his cell acted, 5
-    of 5. Taken out, 3 reps each: the target test (every scroll key his
-    wherever it lands) fails the box's PageUp, PageDown, Home, End,
-    Space and Shift+Space and Space on the star; the link allowance
-    fails his-space-on-link; a button taking every key fails
-    his-pagedown-on-button.
+    of 5. The box and the star stand outside the channel's stream, so a
+    key that reached them opens nothing there whatever `scrollKeyScrolls`
+    says; what it says of a target is held where the target stands in the
+    pane that then scrolls. With the target test out,
+    space-on-button-in-channel and end-in-field-in-channel fail; with
+    the field test alone out, the second; with a button taking no Space,
+    the first. The link allowance out fails his-space-on-link; a button
+    taking every key fails his-pagedown-on-button.
   - **A commit takes out only what it changed** (`slk.keyed`, page.js).
     Every list a commit of slk's draws again goes through one keyed
     update: the channel's and the thread's messages (`slk.swap`), the

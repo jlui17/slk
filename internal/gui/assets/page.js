@@ -182,6 +182,7 @@ let pressPointer = null; // the pointerId of his press
 let pressUpSeen = false; // its pointerup came: its click, auxclick or contextmenu ends it
 let pressType = ''; // its pointerType
 let pressDownAt = 0; // its pointerdown's time
+let pressPath = []; // what he pressed last and all that held it then, inmost first
 let pressUpAt = -Infinity; // its pointerup's time, from that pointerup to the first frame after it (heldScroll)
 let pressCount = 0; // the presses so far: a press's own end is for it alone
 const otherPointers = new Set(); // the pointerIds swallowed, from their pointerdown to their click, their pointercancel or their next press
@@ -337,6 +338,7 @@ function gate(e) {
     pressPointer = e.pointerId;
     pressType = e.pointerType;
     pressDownAt = e.timeStamp;
+    pressPath = e.composedPath();
     pressUpAt = -Infinity;
     pressCount++;
   } else if (e.type === 'pointerup') {
@@ -620,7 +622,7 @@ function pressClickAgain(e) {
 // (slk.results), typing gives the row back to the text, and any other
 // act that moved the row makes it the reader's.
 function actEnded(e) {
-  if (scrollKeyScrolls(e)) readerScrolls = e.timeStamp + 1000;
+  if (scrollKeyScrolls(e)) keyHeard(e);
   const a = actOfEvent.get(e) || (focusTypes.has(e.type) && e.target !== window ? act : null);
   if (!a || a !== act || a.closed || !a.admitted || e.type === 'keyup') return;
   // His act began with the cursor in a field and took it out of every
@@ -1721,7 +1723,7 @@ const scrolledTo = new WeakMap(); // a scroller -> its last scroll position, [le
 const scrollers = new Set(); // every scroller scrolledTo holds, to set it at each measure
 const measuredAt = new WeakMap(); // a scroller -> its scroll position at the last measure, [left, top]
 const ownMoved = new WeakMap(); // a scroller -> [dx, dy] the page scrolled it itself since scrolledTo (slk.ownScroll)
-let readerScrolls = -Infinity; // until when a scroll is the reader's (a key, a drag; his wheel's: wheeled)
+let readerScrolls = -Infinity; // until when a scroll is the reader's drag (his wheel's and his keys': hisWays)
 let hisScroll = false; // he scrolled since the last measure
 let changedSince = false; // something asked for a measure since the last (measureSoon)
 // The folds his press or key opened since the last measure. Chrome lays out
@@ -1753,8 +1755,9 @@ const pressOn = (target) => slk.acting(target) || target?.closest?.('.stream-in 
 // name alone, so a reaction or an edit in it keeps its record.
 const recordId = (el) => (isMsg(el) ? `msg ${el.id}` : slk.identity(el));
 // sameButLabel says whether identities a and b (slk.identity) differ in
-// what the control says alone, its label: it acts on what it did.
-const sameButLabel = (a, b) => JSON.stringify(JSON.parse(a).slice(0, -1)) === JSON.stringify(JSON.parse(b).slice(0, -1));
+// what the control says alone, its label: it acts on what it did. A
+// message's (recordId) has no label: one with another name is another.
+const sameButLabel = (a, b) => a[0] === '[' && b[0] === '[' && JSON.stringify(JSON.parse(a).slice(0, -1)) === JSON.stringify(JSON.parse(b).slice(0, -1));
 const inBox = (b, x, y) => !!b && x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3];
 const isFresh = (el) => {
   for (let n = el; n; n = n.parentNode) if (fresh.has(n)) return true;
@@ -2117,23 +2120,29 @@ const changed = (list, cause) => {
   }
   measureFor(list, cause);
 };
-const domWatch = new MutationObserver((list) => changed(list));
+// A marker the page puts in to learn when a change showed, and takes out
+// again (whenShown), lies over nothing and is no change: measured, each
+// move cost two more measures, and what his scroll brought up in that
+// frame was not his.
+const isMarker = (m) => m.target === document.documentElement && m.type === 'childList' && [...m.addedNodes, ...m.removedNodes].every((n) => n.className === 'shown-mark');
+const changes = (list) => list.filter((m) => !isMarker(m));
+const domWatch = new MutationObserver((list) => changed(changes(list)));
 domWatch.observe(document.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
 // slk.hisHover runs change, the bar following his pointer onto the
 // message under it (select.js), which lays nothing out anew: the bar sits
 // over the message (page.css, .acts). What it changes is measured as any
 // change is, but it leaves a control his scroll brought into view his.
 slk.hisHover = (change) => {
-  changed(domWatch.takeRecords());
+  changed(changes(domWatch.takeRecords()));
   change();
-  changed(domWatch.takeRecords(), 'his-hover');
+  changed(changes(domWatch.takeRecords()), 'his-hover');
 };
 // slkApplies takes what slk's apply changed in the page as slk's, for the
 // click guard (slk.watchTyping calls it around the apply), unless the
 // apply is slk's answer to the reader's own request (his(), asked after
 // it): that one his act put there, as it does the keys (chosen).
 const slkApplies = (apply, his) => {
-  changed(domWatch.takeRecords());
+  changed(changes(domWatch.takeRecords()));
   if (measureDue && measureByAct) measure(performance.now());
   applyScrolls = [];
   let scrolls;
@@ -2143,7 +2152,7 @@ const slkApplies = (apply, his) => {
     scrolls = applyScrolls;
     applyScrolls = null;
   }
-  const list = domWatch.takeRecords();
+  const list = changes(domWatch.takeRecords());
   const mine = (list.length > 0 || scrolls.length > 0) && his();
   const slks = list.length > 0 && !mine;
   if (!mine) for (const [el, top] of scrolls) slkScrolls.set(el, top);
@@ -2169,42 +2178,51 @@ document.fonts?.addEventListener('loadingdone', measureSoon);
 addEventListener('wheel', (e) => {
   if (trusted(e)) wheelHeard(e);
 }, { capture: true, passive: true });
-// What his wheel scrolls: the nearest scroller round the pointer with
-// room that way. wheeled holds, for each way ('1 -1': up), until when a
-// scroll of a scroller that way is his wheel's: wheelMs after the page
-// heard the wheel. A wheel's own scroll is made within 200 ms of it (a
-// mouse's notch is animated for as long as that, a trackpad's step is
-// made at once, and its momentum is wheels of its own), and the rest is
-// for a page too busy to hear of it. A wheel over what cannot scroll that
-// way lends no scroll to anything.
-const wheelMs = 500;
-const wheeled = new WeakMap(); // a scroller -> { way: until }
-function wheelHeard(e) {
-  if (e.ctrlKey) return; // a zoom
-  const now = performance.now();
-  for (const [i, d] of [e.deltaX, e.deltaY].entries()) {
-    if (!d) continue;
-    for (let n = e.target; n instanceof Element; n = n.parentElement) {
-      const [at, size, view] = i ? [n.scrollTop, n.scrollHeight, n.clientHeight] : [n.scrollLeft, n.scrollWidth, n.clientWidth];
-      if (size <= view) continue;
-      const css = getComputedStyle(n);
-      if (!/auto|scroll/.test(i ? css.overflowY : css.overflowX)) continue;
-      // Where it stood before this wheel, which may have moved it already.
-      const from = scrolledTo.get(n)?.[i] ?? at;
-      const room = d < 0 ? Math.max(at, from) > 0 : Math.min(at, from) < size - view - 1;
-      if (room) wheeled.set(n, { ...wheeled.get(n), [`${i} ${Math.sign(d)}`]: now + wheelMs });
-      if (room || (i ? css.overscrollBehaviorY : css.overscrollBehaviorX) !== 'auto') break;
-    }
+// hisWays holds, for each scroller and way ('1 -1': up), until when a
+// scroll of it that way is his wheel's or his key's: hisScrollMs after
+// the page heard the input. A wheel's own scroll and a key's are over
+// within 251 ms of it as measured (a mouse's notch and a key are animated,
+// a trackpad's step is made at once, and its momentum is wheels of its
+// own), and the rest is for a page too busy to hear of it.
+const hisScrollMs = 500;
+const hisWays = new WeakMap(); // a scroller -> { way: until }
+// willScroll takes in that his input scrolls from el by d on axis i (0
+// across, 1 down): the browser scrolls the nearest scroller that holds el
+// and has room that way. Where none has, it lends no scroll to anything.
+function willScroll(el, i, d) {
+  for (let n = el; n instanceof Element; n = n.parentElement) {
+    const [at, size, view] = i ? [n.scrollTop, n.scrollHeight, n.clientHeight] : [n.scrollLeft, n.scrollWidth, n.clientWidth];
+    if (size <= view) continue;
+    const css = getComputedStyle(n);
+    if (!/auto|scroll/.test(i ? css.overflowY : css.overflowX)) continue;
+    // Where it stood before this input, which may have moved it already.
+    const from = scrolledTo.get(n)?.[i] ?? at;
+    const room = d < 0 ? Math.max(at, from) > 0 : Math.min(at, from) < size - view - 1;
+    if (room) hisWays.set(n, { ...hisWays.get(n), [`${i} ${Math.sign(d)}`]: performance.now() + hisScrollMs });
+    if (room || (i ? css.overscrollBehaviorY : css.overscrollBehaviorX) !== 'auto') return;
   }
 }
-// byWheel says whether a scroll of el by by ([x, y]) at t is his wheel's.
-// One of nothing is a scroll taken in before its event came (scrollsSeen).
-function byWheel(el, by, t) {
-  const on = wheeled.get(el) || {};
+function wheelHeard(e) {
+  if (e.ctrlKey) return; // a zoom
+  if (e.deltaX) willScroll(e.target, 0, e.deltaX);
+  if (e.deltaY) willScroll(e.target, 1, e.deltaY);
+}
+// keyHeard takes in his scroll key (scrollKeyScrolls). It scrolls from
+// what has the keyboard, or with nothing there from what he pressed last,
+// and once that is gone from what held it.
+function keyHeard(e) {
+  const from = [document.body, document.documentElement].includes(e.target) ? pressPath.find((n) => n.isConnected) : e.target;
+  willScroll(from, 1, e.shiftKey || e.key === 'PageUp' || e.key === 'Home' ? -1 : 1);
+}
+// byHisWay says whether a scroll of el by by ([x, y]) at t is his wheel's
+// or his key's. One of nothing is a scroll taken in before its event came
+// (scrollsSeen).
+function byHisWay(el, by, t) {
+  const on = hisWays.get(el) || {};
   const ways = by.map((d, i) => Math.abs(d) >= 0.5 && `${i} ${Math.sign(d)}`).filter(Boolean);
   return ways.length ? ways.every((way) => t < on[way]) : Object.values(on).some((until) => t < until);
 }
-// His key whose default scrolls a pane opens a second of his, once its
+// His key whose default scrolls a pane is taken in (keyHeard) once its
 // event is done (actEnded asks scrollKeyScrolls): the browser scrolls
 // after the last listener, and goes on scrolling after the act ends (it
 // animates it). The gate stopped the keys it refused. The arrows are not
@@ -2302,7 +2320,7 @@ function scrolledBy(el, t) {
   // Only what is left can be his, when his wheel, his key or his held
   // pointer is there for it; a scroll that was all the page's or the
   // browser's is not.
-  const byHand = t < readerScrolls || byWheel(el, left, t);
+  const byHand = t < readerScrolls || byHisWay(el, left, t);
   const his = (!others || left[0] || left[1]) && (byHand || (act && act.admitted && !act.closed));
   if (!his) {
     scriptScrolled.set(doc ? document : el, shownStamp());

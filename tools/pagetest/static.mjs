@@ -1037,16 +1037,19 @@ rule('a scroller is taken in the first time a measure draws a control it holds (
   ...(heldAt && (measureBody.indexOf('  scrollersHeld(now);') < 0 || measureBody.indexOf('  scrollersHeld(now);') > measureBody.indexOf('  for (const s of scrollers) {')) ? ['page.js: measure does not call scrollersHeld(now) before it sets where each scroller stands'] : []),
   ...find(/\bscrollersHeld\(/).filter((l) => !/^page\.js:\d+: (function scrollersHeld\(els\) \{|scrollersHeld\(now\);)$/.test(l)),
 ]);
-// S1k: whether his key scrolls a pane (and so opens his scroll second) is
+// S1k: whether his key scrolls a pane (and so makes that scroll his) is
 // decided in one function, scrollKeyScrolls, asked once, when the key's
 // event is done (actEnded's first line): nothing else tests a key against
-// the scroll keys.
+// the scroll keys. A second listener that called willScroll itself would
+// make his what no key or wheel of his scrolled, so its callers are held.
 const skAt = block('page.js', /^function scrollKeyScrolls\(e\) \{$/);
-rule('whether his key scrolls a pane is decided in scrollKeyScrolls alone (page.js), asked at the top of actEnded, when the key\'s event is done; nothing else tests a key against the scroll keys', [
+rule('whether his key scrolls a pane is decided in scrollKeyScrolls alone (page.js), asked at the top of actEnded, when the key\'s event is done; nothing else tests a key against the scroll keys. What scrolls are his by a wheel or a key is written in willScroll alone, which the page\'s one wheel listener and that place call', [
   ...(!skAt ? ['page.js: no function scrollKeyScrolls(e)'] : []),
   ...find(/\bscrollKeys\b/).filter((l) => { const [f, n] = l.split(':'); return !(f === 'page.js' && (/^page\.js:\d+: const scrollKeys = new Set\(/.test(l) || (skAt && Number(n) - 1 > skAt[0] && Number(n) - 1 < skAt[1]))); }),
-  ...find(/\bscrollKeyScrolls\(/).filter((l) => !/^page\.js:\d+: (function scrollKeyScrolls\(e\) \{|if \(scrollKeyScrolls\(e\)\) readerScrolls = e\.timeStamp \+ 1000;)$/.test(l)),
-  ...(!/^function actEnded\(e\) \{\n {2}if \(scrollKeyScrolls\(e\)\) readerScrolls = e\.timeStamp \+ 1000;$/m.test(pageRaw.join('\n')) ? ['page.js: actEnded does not ask scrollKeyScrolls first'] : []),
+  ...find(/\bscrollKeyScrolls\(/).filter((l) => !/^page\.js:\d+: (function scrollKeyScrolls\(e\) \{|if \(scrollKeyScrolls\(e\)\) keyHeard\(e\);)$/.test(l)),
+  ...find(/\bhisWays\.set\(/).filter((l) => !/^page\.js:\d+: if \(room\) hisWays\.set\(n, /.test(l)),
+  ...find(/\b(willScroll|keyHeard|wheelHeard)\(/).filter((l) => !/^page\.js:\d+: (function (willScroll\(el, i, d\)|keyHeard\(e\)|wheelHeard\(e\)) \{|if \(e\.deltaX\) willScroll\(e\.target, 0, e\.deltaX\);|if \(e\.deltaY\) willScroll\(e\.target, 1, e\.deltaY\);|willScroll\(from, 1, .*|if \(trusted\(e\)\) wheelHeard\(e\);|if \(scrollKeyScrolls\(e\)\) keyHeard\(e\);)$/.test(l)),
+  ...(!/^function actEnded\(e\) \{\n {2}if \(scrollKeyScrolls\(e\)\) keyHeard\(e\);$/m.test(pageRaw.join('\n')) ? ['page.js: actEnded does not ask scrollKeyScrolls first'] : []),
 ]);
 // Space on a control the browser clicks at the keyup is one act that ends
 // at that click, whatever event comes between: actEnded marks the act
@@ -1661,7 +1664,7 @@ const stillSleeps = {
   'still-folds.mjs:73': 'what a shut fold hides has to have lain under the pointer for longer than the still time, and is no control a click acts on meanwhile',
   // Long still on purpose: the cell needs what lies under the pointer to
   // have held still past the still time before slk moves it.
-  'still-back-in-view.mjs:69': 'what goes out of view or comes back long still before the next scroll or change, so that only that one is judged',
+  'still-back-in-view.mjs:82': 'what goes out of view or comes back long still before the next scroll or change, so that only that one is judged',
   'still-bless.mjs:63': 'the twin under the pointer long still before his 1 px move and the script\'s move',
   'still-unseen.mjs:177': 'the mention long still before the picture\'s header moves it',
   'row-actions.mjs:327': 'the sidebar long still, the pointer resting off it, before the hover and the press in the same breath (the cell reads clickWaits)',
