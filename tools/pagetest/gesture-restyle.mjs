@@ -27,7 +27,18 @@
 // transcript (42,000 elements of a long session's, 94 ms of a frame's
 // 16). The row for it is the first line that comes at the end of a
 // transcript of LONG blocks, once: only a hold that says something new
-// writes. Real parts on the stub; invented content.
+// writes. A clip that comes to the transcript, or goes from it, does
+// the like to Chrome's painting: before the next frame Chrome goes
+// through every box under the clipped element to work out its paint
+// again (4 to 7 ms of a frame beside a long session's), and the cut at
+// the transcript's top edge (session.js, trimTop) was a clip that came
+// with a line to take off and went with none, several times a line. A
+// new value of a clip that is there costs none of that, so the
+// transcript's stylesheet keeps one there that takes nothing off. The
+// row for it counts the boxes Chrome says it went through before its
+// frames (its trace's PaintInvalidator::InvalidatePaint()), for lines
+// that leave the transcript with a cut and with none.
+// Real parts on the stub; invented content.
 //
 //   node tools/pagetest/gesture-restyle.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
@@ -47,8 +58,10 @@ await h.until(() => js(`!!document.getElementById('c-3.999')`), 10000);
 await h.frame();
 const shown = await js(`({ view: document.getElementById('frame').dataset.view, sidebar: !!document.querySelector('#pinned .pn'), messages: document.querySelectorAll('#channel article.msg').length, thread: !!document.querySelector('#thread .msgs')?.dataset.thread })`);
 
-// restyled is what act makes the page restyle, to two frames after it.
-async function restyled(act) {
+// restyled is what act makes the page restyle, to two frames after it;
+// with walked, also how many boxes Chrome went through to work out
+// their paint.
+async function restyled(act, walked = false) {
   const events = [];
   let complete;
   const completed = new Promise((res) => (complete = res));
@@ -56,7 +69,7 @@ async function restyled(act) {
     if (m.method === 'Tracing.dataCollected') events.push(...m.params.value);
     if (m.method === 'Tracing.tracingComplete') complete();
   });
-  await page.cdp('Tracing.start', { categories: 'devtools.timeline', transferMode: 'ReportEvents' });
+  await page.cdp('Tracing.start', { categories: walked ? 'devtools.timeline,disabled-by-default-blink.invalidation' : 'devtools.timeline', transferMode: 'ReportEvents' });
   await js(`console.timeStamp('gesture-start')`);
   await act();
   await h.frame();
@@ -69,7 +82,9 @@ async function restyled(act) {
   const [a, b] = [at('gesture-start'), at('gesture-end')];
   if (!a || !b) return null;
   const recalcs = events.filter((e) => e.name === 'UpdateLayoutTree' && e.ts >= a && e.ts < b);
-  return { elements: recalcs.reduce((k, e) => k + (e.args?.elementCount || 0), 0), ms: +(recalcs.reduce((k, e) => k + (e.tdur || e.dur || 0), 0) / 1000).toFixed(2) };
+  const out = { elements: recalcs.reduce((k, e) => k + (e.args?.elementCount || 0), 0), ms: +(recalcs.reduce((k, e) => k + (e.tdur || e.dur || 0), 0) / 1000).toFixed(2) };
+  if (walked) out.walked = events.filter((e) => e.name === 'PaintInvalidator::InvalidatePaint()' && e.ts >= a && e.ts < b).length;
+  return out;
 }
 
 const rows = [];
@@ -165,11 +180,33 @@ const firstLine = await restyled(async () => {
   await h.until(() => js(`window.__holds > 0`), 5000);
 });
 longOf.held = await js(`window.__holds`);
-
-console.log('INFO what each gesture restyled (median elements; each try elements and ms of the thread)', JSON.stringify({ shown, panel, rows, tall, longOf, firstLine }));
+// The lines after it, each of another height, so the transcript rests
+// with another cut at its top edge after some of them (a line taken off
+// whole, or none): what the cut is where each leaves it, whether the
+// transcript has a clip there, and how many boxes Chrome went through
+// for each.
+const cutNow = () => js(`(() => { const clip = getComputedStyle(${TALK}).clipPath, cut = /^inset\\(([\\d.]+)px/.exec(clip); return { cut: cut ? Number(cut[1]) : 0, clip: clip !== 'none' }; })()`);
+const shapes = ['<p>A second line of it.</p>', '<h3>A heading</h3><p>And a line under the heading.</p>', '<p>A line that goes on for words enough to fill more than one row of the panel at this width, so that it is two rows tall, or three in a narrow one.</p>', '<pre><code>step(rows)</code></pre><p>And a line under the code.</p>'];
+let grown = long.replace('<p class="sp-working">', '<div class="sp-text"><p>A new line of it, with words enough to fill some of a row.</p></div><p class="sp-working">');
+const nextLines = [await cutNow()];
+for (const shape of shapes) {
+  await sleep(1200);
+  const heldWas = await js(`window.__holds`);
+  grown = grown.replace('<p class="sp-working">', `<div class="sp-text">${shape}</div><p class="sp-working">`);
+  const line = await restyled(async () => {
+    state.session = grown;
+    s.push('session');
+    await h.until(() => js(`window.__holds > ${heldWas}`), 5000);
+    await h.until(() => js(`!${TALK}.classList.contains('sp-holds')`), 5000);
+  }, true);
+  nextLines.push({ ...line, ...(await cutNow()) });
+}
+console.log('INFO what each gesture restyled (median elements; each try elements and ms of the thread)', JSON.stringify({ shown, panel, rows, tall, longOf, firstLine, nextLines }));
 check('the conversation holds 1,000 messages beside the thread in the Slack view, with the sidebar drawn, and the Claude Code panel shows in the thread view', shown.view === 'slack' && shown.sidebar && shown.messages > 1000 && shown.thread && panel, { shown, panel });
 for (const r of rows) check(`${r.name} restyles fewer than ${r.bound} elements of the page (median of 3)`, r.median !== null && r.median > 0 && r.median < r.bound, r);
 check(`the first line arriving at the end of a transcript of ${LONG} blocks in the Claude Code panel, which the transcript follows by a glide that holds its last lines in place, restyles fewer than ${BOUND} elements of the page (the transcript has ${longOf.elements})`, tall && longOf.elements > 7 * BOUND && longOf.heldBefore === 0 && longOf.held > 0 && !!firstLine && firstLine.elements > 0 && firstLine.elements < BOUND, { tall, longOf, firstLine });
+check(`each of the ${shapes.length} lines after it, some leaving the transcript with a line taken off at its top edge and some with none, has Chrome go through fewer boxes to work out their paint than the transcript has elements (${longOf.elements}), by its own count: the transcript has a clip at every rest, so a cut is a new value of it and no clip that comes or goes`,
+  nextLines.length === shapes.length + 1 && nextLines.some((l) => l.cut === 0) && nextLines.some((l) => l.cut > 0) && nextLines.every((l) => l.clip) && nextLines.slice(1).every((l) => l.walked > 0 && l.walked < longOf.elements), { nextLines, elements: longOf.elements });
 // anyAfterHas is the selectors of the list text that style any element
 // below or beside one a :has() picks: their last step names no class,
 // id, attribute or tag. over is the selectors text is nested in.

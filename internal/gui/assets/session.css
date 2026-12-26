@@ -72,8 +72,15 @@
    Each block of it is isolated, as a message of a stream is (page.css):
    while the head's spinner turns, Chrome walks every element that shares
    its stacking context before each frame it draws, and a long
-   transcript's took 3 ms of every frame of a letter typed. */
-[data-look="t3"] #session .sp-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 10px 18px 12px; font: 400 14px/22px var(--body-face); }
+   transcript's took 3 ms of every frame of a letter typed.
+
+   The transcript always has a clip, one that takes nothing off: the
+   script clips the line its top edge cuts (session.js, trimTop), and a
+   clip that comes to a box, or goes from it, has Chrome work out the
+   paint of every element under it again, where a new value of a clip
+   that is there does not (docs/fork.md, "The transcript follows a new
+   line by a short glide"). */
+[data-look="t3"] #session .sp-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 10px 18px 12px; font: 400 14px/22px var(--body-face); clip-path: inset(-100vmax); }
 [data-look="t3"] #session .sp-scroll > * { isolation: isolate; max-width: var(--measure); margin-left: auto; margin-right: auto; }
 [data-look="t3"] #session .sp-scroll p { margin: 0; }
 [data-look="t3"] #session .sp-earlier { margin-bottom: 8px; font: 400 12.5px/18px var(--label-face); color: var(--ink-muted); text-align: center; }

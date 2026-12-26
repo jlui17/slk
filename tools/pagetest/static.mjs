@@ -1151,6 +1151,20 @@ const hisOwn = {
   // on the transcript that was all of a long session's, at the first
   // line of a reply (gesture-restyle.mjs counts them).
   rule("no script writes a custom property on the Claude Code panel's transcript (talk.style.setProperty): a glide's hold writes on the lines it holds", find(/\btalk\.style\.setProperty\(/));
+  // The transcript always has a clip (session.css keeps one that takes
+  // nothing off), and the cut at its top edge is a new value of it: a
+  // clip that comes to the transcript, or goes from it, has Chrome go
+  // through every element under it before the next frame
+  // (gesture-restyle.mjs counts them).
+  {
+    const sheet = fs.readFileSync(path.join(assets, 'session.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const own = [...sheet.matchAll(/^\[data-look="t3"\] #session \.sp-scroll \{([^}]*)\}/gm)].map((m) => m[1]);
+    const writes = find(/\btalk\.style\.clipPath\s*=(?!=)/).map((l) => l.replace(/:\d+:/, ':'));
+    const want = ["session.js: talk.style.clipPath = cut ? `inset(${cut}px 0 0 0)` : '';"];
+    rule("the Claude Code panel's transcript always has a clip: its rule in session.css has one that takes nothing off (clip-path: inset(-100vmax)), and the one line of a script that writes its clip (trimTop) sets an inset or gives the clip back to that rule",
+      [...(own.length === 1 && /(^|;)\s*clip-path:\s*inset\(-100vmax\)\s*(;|$)/.test(own[0]) ? [] : [`session.css: the rule of [data-look="t3"] #session .sp-scroll has no clip-path: inset(-100vmax) (${own.length} such rules)`]),
+        ...(JSON.stringify(writes) === JSON.stringify(want) ? [] : [`the transcript's clip is written at ${JSON.stringify(writes)}, not at ${JSON.stringify(want)}`])]);
+  }
   const reveal = /--reveal:\s*([\d.]+)(ms|s)\b/.exec(fs.readFileSync(path.join(assets, 'motion.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
   const still = /^const clickStill = (\d+);/m.exec(pageRaw.join('\n'));
   const ms = reveal ? Number(reveal[1]) * (reveal[2] === 's' ? 1000 : 1) : NaN;

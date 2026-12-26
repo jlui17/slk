@@ -253,7 +253,7 @@ const work = () => js(`(() => {
         height: round(b.height), codeTop: round(c.top - b.top), above: round(b.top - beside(e, 'previousElementSibling').getBoundingClientRect().bottom),
         below: beside(e, 'nextElementSibling') ? round(beside(e, 'nextElementSibling').getBoundingClientRect().top - b.bottom) : null };
     }),
-    sliced: textLines.filter((l) => l.top < edge - 0.5 && l.bottom > edge + 0.5).map((l) => l.text), clipTop: round(edge - box.top), feet,
+    sliced: textLines.filter((l) => l.top < edge - 0.5 && l.bottom > edge + 0.5).map((l) => l.text), clipTop: round(edge - box.top), clipKept: getComputedStyle(t).clipPath !== 'none', feet,
     gone: textLines.filter((l) => l.bottom <= edge + 0.5 && l.bottom > box.top + 0.5).map((l) => l.text),
     place: [Math.round(t.scrollTop), t.clientHeight, t.scrollHeight], atEnd: t.scrollTop + t.clientHeight >= t.scrollHeight - 4, wide: t.scrollWidth > t.clientWidth + 1, scrolls: t.scrollHeight > t.clientHeight + 40,
     word: txt(p.querySelector('.sp-head .st')),
@@ -1099,11 +1099,17 @@ await page.shot('session-work-760-top-edge.png');
 await js(`(() => { const t = document.querySelector('#session .sp-scroll'); t.scrollTop -= 60; return true; })()`);
 await sleep(150);
 d = await work();
+const clipKept = [trimmed.clipKept, d.clipKept];
 check('the reader scrolls up: the transcript is his to place, and nothing is taken off its top', !d.atEnd && d.clipTop === 0 && d.gone.length === 0, { atEnd: d.atEnd, clipTop: d.clipTop, place: d.place });
 await toEnd();
 await sleep(150);
 d = await work();
 check('back at its end, the same line is gone again', d.atEnd && d.clipTop === trimmed.clipTop && JSON.stringify(d.gone) === JSON.stringify(trimmed.gone) && d.sliced.length === 0, { clipTop: [d.clipTop, trimmed.clipTop], gone: d.gone, sliced: d.sliced });
+// The transcript has a clip through all of it, one that takes nothing
+// off while no line is gone (session.css): the line that goes is a new
+// value of that clip, not a clip that comes (session.js, trimTop).
+clipKept.push(d.clipKept);
+check('the transcript has a clip at each of the three: with the line gone, scrolled up with nothing taken off (a clip that takes nothing off), and back at its end', clipKept.length === 3 && clipKept.every(Boolean), clipKept);
 await page.size(1440, 900);
 await inPanel();
 await toEnd();

@@ -1044,8 +1044,10 @@
   // wherever a glide ends (toEnd, and the frame a scroll of his ends it).
   const tailRow = ':is(.sp-working, .sp-wants)', tailWork = ':is(.sp-workfold, p.sp-work)';
   const tail = () => {
-    const row = talk.querySelector(`:scope > ${tailRow}:last-child`);
-    return [row, talk.querySelector(`:scope > ${tailWork}:${row ? 'nth-last-child(2)' : 'last-child'}`)];
+    const last = talk.lastElementChild;
+    const row = last?.matches(tailRow) ? last : null;
+    const over = row ? row.previousElementSibling : last;
+    return [row, over?.matches(tailWork) ? over : null];
   };
   let rests = []; // what the last hold said for each of them
   // stand writes that on the lines as they are now: a draw through a
@@ -1205,7 +1207,14 @@
   // through there is slk's to answer for: trimTop takes that line off
   // whole. It clips the transcript from its top to the foot of the line
   // the edge runs through, and the reader has every line whole or not at
-  // all. The end stays at the end: nothing moves, but for a line that
+  // all. With no line to take off it gives the clip back to the
+  // stylesheet, which keeps one there that takes nothing off
+  // (session.css, .sp-scroll): a clip that comes to the transcript, or
+  // goes from it, has Chrome work out the paint of every element under
+  // it again, 4 to 7 ms of a frame beside a long session's, and a new
+  // value of a clip that is there does not (docs/fork.md, "The
+  // transcript follows a new line by a short glide"). The end stays at
+  // the end: nothing moves, but for a line that
   // stands above the edge by no more than the slack the end has
   // (endSlack), where the transcript rests that much short of its end
   // and the line is whole. That keeps the line turnWork put at the

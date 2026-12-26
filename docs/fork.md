@@ -19532,6 +19532,38 @@ a glide, since each step clips the transcript's top edge on the
 transcript itself (`trimTop`): about 390 elements a frame beside that
 transcript, 1,700 a line (one run) where main and this restyle 120.
 
+**A cut at the top edge is a new value of a clip the transcript always
+has.** `trimTop` clips the transcript from its top to the foot of the
+line its top edge runs through, and through a glide the edge passes
+lines and the gaps between blocks, so the clip came (a line to take
+off) and went (none) several times a line. A clip that comes to a box,
+or goes from it, has Chrome go through every box under it before the
+next frame to work out its paint again (its PrePaint); a new value of a
+clip that is there does not. By Chrome's own count
+(`PaintInvalidator::InvalidatePaint()` in a trace) a line that takes
+the clip from none to an inset goes through 5,400 boxes beside a
+transcript of 2,213 elements and 31,000 to 62,000 beside one of 13,000,
+and a line that changes one inset to another 170 to 260. Beside the
+transcript of 802 KB that was 4 to 12 PrePaints of 4.6 to 8.5 ms in 10
+lines (three runs), in the frames after a line's draw, a glide's
+first. So the transcript's rule keeps a clip there that takes nothing
+off (`clip-path: inset(-100vmax)`, session.css), and `trimTop` sets its
+inset or gives the clip back to that rule. The same 10 lines then have
+no PrePaint over 1 ms (three runs, in turn with the three before), and
+a line's painting takes 1.6 to 1.9 ms of the page's thread where it
+took 2.0 to 9.5. His wheel is as
+it was (12 notches up from the end 34 ms in all where 38, the longest
+task 2.7 ms where 2.5, one run). The transcript is a stacking context
+at all times for it, where it was one while a line was cut; each of its
+blocks is isolated already, so nothing changes order. Not chosen: a
+strip of the panel's ground over the transcript's top in the clip's
+place. It measured the same (no such PrePaint, one run), but it is a
+second element with its own place in the layers, its own colour and its
+own answer to a pointer, where the clip is the one that cut the line
+before. `tail` reads the transcript's last two children; asked for by
+selector, each call went through every element of the transcript
+(0.8 ms a line, profiled).
+
 **It is one step, as before**:
 
 - with reduced motion set;
@@ -19773,7 +19805,14 @@ transcript of 200 blocks restyles is counted in
 `tools/pagetest/gesture-restyle.mjs` (Chrome's own count of each style
 recalc, in a trace: 108 to 122 elements, 4,553 with the hold written on
 the transcript, which has 2,213), and `static.mjs` has the rule that no
-script writes a custom property on the transcript. A row judges by the
+script writes a custom property on the transcript. The same check
+counts the boxes Chrome goes through to work out their paint for four
+lines that leave the transcript with a line cut at its top edge and
+with none (208 to 257 each; 5,440 to 10,699 with no clip in the
+transcript's rule), `static.mjs` has the rule that the transcript's
+rule keeps its clip and that `trimTop`'s is the one line that writes
+it, and `session-work.mjs` that the transcript has a clip with a line
+gone, scrolled up, and back at its end. A row judges by the
 page's clock and
 the frames the page drew, never by when its own reads came or by a
 count of frames in a time: under a landing's load headless Chrome drew
