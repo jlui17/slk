@@ -24,10 +24,11 @@ set -uo pipefail
 
 # name | the command, run from the repo's root | the files it tests: when
 # one of them changes the suite runs under --changed. A name that ends in
-# / is a folder. The shortest first.
+# / is a folder. The shortest first. The claude-host tests mostly wait,
+# each on a host, folder and socket of its own, so four run at a time.
 suites() {
   cat <<'EOF'
-tools-test|tools/tools-test-test.sh|tools/tools-test.sh tools/tools-test-test.sh
+tools-test|tools/tools-test-test.sh|tools/tools-test.sh tools/tools-test-test.sh tools/unittest-processes.py
 t3slack|tools/t3slack-test.sh|tools/t3slack tools/t3slack-test.sh
 backend|tools/backend-test.sh|tools/backend.sh tools/backend-test.sh
 backend-role|tools/backend-role-test.sh|tools/backend.sh tools/backend-role-test.sh
@@ -35,6 +36,7 @@ backend-ensure|tools/backend-ensure-test.sh|tools/backend.sh tools/backend-ensur
 gui-status|tools/gui-status-test.sh|tools/gui-status.sh tools/backend.sh tools/gui-status-test.sh internal/cache/acrossbinaries_fork_test.go
 gui-refresh|tools/gui-refresh-test.sh|tools/gui-refresh.sh tools/backend.sh tools/gui-refresh-test.sh
 host-bridge|python3 tools/host-bridge-test.py|tools/host-bridge.py tools/host-bridge-test.py tools/claude-host/host.py
+unittest-processes|python3 tools/unittest-processes-test.py|tools/unittest-processes.py tools/unittest-processes-test.py
 fork-boundary|python3 tools/fork-boundary-test.py|tools/fork-boundary.py tools/fork-boundary-test.py
 page-test|tools/page-test-test.sh|tools/page-test.sh tools/page-test-test.sh
 page-test-full-pass|tools/page-test-full-pass-test.sh|tools/page-test-full-pass.sh tools/page-test-full-pass-test.sh
@@ -45,7 +47,7 @@ perf|tools/perf-test.sh|tools/perf.sh tools/perf.mjs tools/perf-test.sh tools/ma
 machine-has-room|tools/machine-has-room-test.sh|tools/machine-has-room.sh tools/machine-has-room-test.sh
 land|tools/land-test.sh|tools/land.sh tools/land-test.sh
 land-faults|tools/land-fault-test.sh|tools/land.sh tools/land-fault-test.sh
-claude-host|python3 -I -m unittest discover -s tools/claude-host -p test_*.py|tools/claude-host/ tools/host-bridge.py
+claude-host|python3 -I tools/unittest-processes.py 4 discover -s tools/claude-host -p test_*.py|tools/claude-host/ tools/host-bridge.py tools/unittest-processes.py
 EOF
 }
 

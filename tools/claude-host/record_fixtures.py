@@ -71,8 +71,7 @@ def exited(e):
     return "exit" in e
 
 
-def scenario(name, folder, sock, secret, play):
-    r = Recorder(sock, secret)
+def scenario(name, folder, r, play):
     play(r, folder)
     r.close()
     return name, r.events
@@ -207,13 +206,17 @@ def record(name, play, out):
                              "--chrome-manifest", os.path.join(tmp, "chrome-host.json")],
                             env=dict(os.environ, CLAUDE_CONFIG_DIR=os.path.join(tmp, "claude-config"), FAKE_TASK_SECONDS="0.5"))
     try:
-        for _ in range(200):
-            if os.path.exists(sock) and os.path.exists(secret):
+        # The files are there before the host listens, which refuses.
+        for left in reversed(range(200)):
+            try:
+                with open(secret) as f:
+                    r = Recorder(sock, f.read())
                 break
-            time.sleep(0.05)
-        with open(secret) as f:
-            secret = f.read()
-        _, events = scenario(name, folder, sock, secret, play)
+            except (FileNotFoundError, ConnectionRefusedError):
+                if not left:
+                    raise
+                time.sleep(0.05)
+        _, events = scenario(name, folder, r, play)
         text = "".join(json.dumps(e, sort_keys=True) + "\n" for e in events)
         with open(os.path.join(out, name + ".jsonl"), "w") as f:
             f.write(text.replace(os.path.realpath(folder), FOLDER).replace(folder, FOLDER))

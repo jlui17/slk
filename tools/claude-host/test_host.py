@@ -2614,6 +2614,8 @@ class HostTest(unittest.TestCase):
         # A process the host never ran, listed with another start time: a
         # reused pid. It is left alone.
         other = subprocess.Popen(["/bin/sleep", "60"], start_new_session=True)
+        self.addCleanup(other.wait)
+        self.addCleanup(other.kill)
         with open(os.path.join(self.hostdir, "children.json")) as f:
             rows = json.load(f)
         self.assertEqual([(r["pid"], r["key"]) for r in rows], [(pid, k)])
@@ -2631,8 +2633,6 @@ class HostTest(unittest.TestCase):
         self.assertFalse(alive(pid))
         time.sleep(0.5)
         self.assertIsNone(other.poll())
-        other.kill()
-        other.wait()
         with open(os.path.join(self.hostdir, "children.json")) as f:
             self.assertEqual(json.load(f), [])
 

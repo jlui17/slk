@@ -243,6 +243,28 @@ there take 2 min, land-faults 4 s of it. Rejected: every suite at every
 landing, which adds those minutes to a gate of 17 to 20 for scripts most
 landings do not touch.
 
+The claude-host suite is the longest of them, and its tests mostly wait:
+each starts a host of its own in a folder of its own and watches what it
+does. So `tools/unittest-processes.py` runs it in four processes, each of
+which takes the next test when it has finished one: 62 to 64 s, where one
+after another took 242 to 248 s, three runs each in turn. Each test runs
+alone in its process, as before, because some set the process's
+environment or replace a function of a module while they run. The runner
+compares the tests that began with the ones unittest finds in the folder,
+name by name, and fails on one that ran twice or not at all. A process
+that ends without a result fails the run and names its test. It runs no
+setUpClass, tearDownClass, class cleanup, setUpModule or tearDownModule:
+it fails and names one before it runs anything, as it does two tests of
+one name. Stopped, it hands out no more tests and lets each that runs
+finish, so its tearDown ends its host; then it kills what is left of each
+process's group. A test that still runs 60 s after the stop (the longest
+takes 22 s) is killed and named, and what it started in a session of its
+own may stay. Rejected: an exception raised in the running test, which
+ended a stop sooner, but left a host behind when it came in a setUp or in
+a test that runs another. Rejected: four fixed parts of the list, where
+the longest tests (up to 22 s) can fall into one part and the others wait
+for it; and threads, which share the environment the tests set.
+
 ## Where the fork intentionally diverges in place
 
 These upstream files carry real in-place behavior changes; expect conflicts

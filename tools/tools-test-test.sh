@@ -63,8 +63,8 @@ while IFS=$'\t' read -r name cmd files; do
     esac
   done
   case $cmd in
-    'python3 -I -m unittest discover -s '*)
-      dir=${cmd#python3 -I -m unittest discover -s }
+    'python3 -I tools/unittest-processes.py '*)
+      dir=${cmd#* discover -s }
       dir=${dir%% *}
       printf 'import os\nimport unittest\n\n\nclass T(unittest.TestCase):\n    def test_it(self):\n        with open(os.environ["RAN"], "a") as f:\n            f.write("%s " + os.environ["SLK_ROLE"] + "\\n")\n        print("said by %s")\n        once = os.environ["RAN"] + ".once"\n        if os.environ.get("FAIL_ONCE") == "%s" and not os.path.exists(once):\n            open(once, "w").close()\n            self.fail("the first time")\n        self.assertNotEqual(os.environ.get("FAIL_SUITE"), "%s")\n' "$name" "$name" "$name" "$name" >"$r/$dir/test_standin.py"
       ;;
@@ -77,7 +77,7 @@ while IFS=$'\t' read -r name cmd files; do
       ;;
   esac
 done < <("$here/tools-test.sh" --list)
-cp "$here/tools-test.sh" "$r/tools/tools-test.sh"
+cp "$here/tools-test.sh" "$here/unittest-processes.py" "$r/tools/"
 echo notes >"$r/notes.md"
 git -C "$r" add -A
 git -C "$r" commit -q -m base
