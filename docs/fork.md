@@ -19504,8 +19504,41 @@ transcript, 1,700 a line (one run) where main and this restyle 120.
   (`hisScrollMs`), a press he holds (a drag of the scroll bar is one).
   The guard answers (`slk.hisScrollOn`, page.js). A glide would pull
   against his hand;
-- every other way to the end: another thread, a change of the panel's
-  size, G, the button to the end, his own message, a fold he opens.
+- every other way to the end but his own (next): another thread, a
+  change of the panel's size, his own message, a fold he opens.
+
+**G and the button to the end go there by the same glide** (`goEnd`).
+They cut: G from 200 px above the end moved the transcript 200 px in
+one frame, and from its top 1783 px, with nothing to say which way it
+had gone. T3 Code scrolls there on a press of its button. Here the
+transcript goes from where it stands when the end is no further than
+the view's height, and from the view's height short of the end when it
+is further: a cut to there in the press's frame, and the glide from
+there. So no glide is longer than what the view shows and none takes
+more than the page's one time, however long the transcript is; the
+browser's own smooth scroll takes longer the further it goes. From the
+press itself the transcript counts as at its end, as through any
+glide: the button is gone in the press's frame, the last lines stand
+where they will rest, and a line that comes is followed. `goEnd` says
+so (`seeEnd`) and does not leave it to the event of the scroll it made:
+a draw of slk's that came before that event found the transcript not
+at its end, followed nothing and left the browser's scroll anchoring
+on; when the draw took a line off above the view (a long transcript
+loses an old line with every new one) the anchoring moved the
+transcript, and the glide's first step read that as a scroll of his and
+ended where it stood, 248 px short of the end from 180 px above it and
+742 px short from 1500 px, with no button and following nothing (3 of
+48 presses with a draw sent beside them had it in that gap). It is one
+step where a line's glide is: with reduced motion set, within the slack, while a turn's
+work folds, and while a scroll of his may be on its way (G within
+half a second of his wheel on the transcript; not of k or j, the
+page's own scrolls, which are over when the key is); and G or the
+button during a glide is a cut, as before, since the transcript counted
+as at its end already. Not chosen: the glide from a quarter of the view's
+height short of the end when the end is far. The last screen is then
+most of the first frame, but a press from just over a view away and
+one from just under it start from places three quarters of a view
+apart.
 
 **His scroll ends it.** A step that finds the transcript elsewhere than
 the last step left it (his wheel, his key) ends the glide. Away from the
@@ -19708,8 +19741,18 @@ act of the check's came during a glide when the curve still had px to
 go at the page's time the act was done. A row that cannot judge (too
 few frames, an act that came late) says nothing and is run again, eight
 times at most (the row at 120 ms more: it needs a frame inside that
-time), and fails if it never could. The row of the Copy that his wheel
-on the list finds during a glide is asked by the page itself, in the
+time), and fails if it never could. G and the button to the end have
+rows of their own: G from 200 px above the end and from the
+transcript's top, the button once lines came under where he reads (each
+step on the curve, no frame further than the view's height from the
+end, no button in any frame from the press, the next line followed),
+G with reduced motion set and within the time his wheel's scrolls are
+his (one step), G right after his k (a glide), G from 180 and from
+1500 px above the end with a draw of slk's before the event of its
+scroll, which takes a line off the transcript's top (the tab hidden, so
+that no frame comes between: each fails with `seeEnd` out of `goEnd`,
+248 and 742 px short), and a Copy asked on its way. The row of the Copy
+that his wheel on the list finds during a glide is asked by the page itself, in the
 frame that has his wheel's scroll and before the guard measures it, and
 is run again unless his wheel was all the guard had heard of, no measure
 had had the Copy in what the transcript shows, the transcript's last

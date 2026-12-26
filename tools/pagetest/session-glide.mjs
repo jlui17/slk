@@ -9,12 +9,16 @@
 // its end: the button to the end stays away and the top edge cuts no
 // line. It is one step, as before, with reduced motion set, when the
 // end is more than the view's height away (in a draw, or at any frame),
-// while a turn's work folds, when the panel's size changes, on G, and
-// while a scroll of his may be on its way (his wheel, a scroll key, his
-// press held); it ends where the transcript stands in the frame his
-// wheel or his key moves it; and nothing moves when he has scrolled
-// away from the end. What moves with the transcript takes no press
-// until the still time after the glide's last step.
+// while a turn's work folds, when the panel's size changes, on G during
+// a glide, and while a scroll of his may be on its way (his wheel, a
+// scroll key, his press held); it ends where the transcript stands in
+// the frame his wheel or his key moves it; and nothing moves when he
+// has scrolled away from the end. What moves with the transcript takes
+// no press until the still time after the glide's last step.
+//
+// G and the button to the end, from above the end, bring the transcript
+// there by the same glide (session.js, goEnd): from where it stands, or
+// from the view's height short of the end when it stands further away.
 //
 // The frames are a reply after each of its steps (fixture/session/
 // stream-coming-NN, the session part alone), under an earlier turn
@@ -50,12 +54,13 @@ const workLine = (() => {
   const at = h.indexOf('<details class="sp-group sp-workfold"');
   return h.slice(at, h.indexOf('<p class="sp-working">', at));
 })();
-// state.verb is another word in the line that says what runs now.
+// state.verb is another word in the line that says what runs now;
+// state.pre a line at the transcript's top, over the earlier turn.
 const session = (name) => {
   const html = fx(name, 'session').replace(/(<p class="sp-working">.*?<span class="sp-verb">)[^<]*/, (all, to) => (state.verb ? to + state.verb : all)).replace('<p class="sp-working">', (state.work ? workLine : '') + '<p class="sp-working">');
-  return html.slice(0, talkAt(html)) + earlier + html.slice(talkAt(html));
+  return html.slice(0, talkAt(html)) + state.pre + earlier + html.slice(talkAt(html));
 };
-const state = { name: frame(0), work: false, verb: '' };
+const state = { name: frame(0), work: false, verb: '', pre: '' };
 const beside = () => ({ 'session-working': 'steps-running', 'session-waits': 'steps-asks' })[fx(state.name, 'session').match(/data-state="([^"]*)"/)[1]] || 'steps';
 const parts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel-box'].map((n) => [n, () => read('merged', 'thread', `${n}.html`)])),
@@ -1168,6 +1173,182 @@ await row(async () => {
     state.work = false;
   }
   await to(3);
+});
+
+// ---------- G and the button to the end, from above the end ----------
+// away has his wheel take the transcript up from its end, and waits
+// until it rests and no scroll of his may be on its way (the page's
+// answer: a glide would not start under one).
+const away = async (by) => {
+  await wheel(-by);
+  await until(async () => { const at = await place(); return at.end - at.top > 4; }, 2000);
+  await rested();
+  judged(await until(() => js(`!slk.hisScrollOn(${TALK})`), 2000), 'a scroll of his still counted as on its way 2 s after his wheel');
+  return place();
+};
+// went is the glide his press began (what the recorder has since the
+// page's time t, the transcript at rest again): the glide, the scroll it
+// began by, and the frames from the page's time `acted`, once the press
+// was done. A page that cuts has no such scroll, and is judged.
+const went = async (t, acted) => {
+  await settled();
+  const rest = await place();
+  const r = await from(t);
+  const g = glideOf(r, SLOW, rest.top);
+  judged(!g || g.frames >= 3, `the page drew ${g?.frames} frames inside the glide`);
+  return { rest, g, began: r.scrolls.findLast((x) => x.by.startsWith('follow<')), frames: r.frames.filter((f) => f.t >= acted) };
+};
+const down = (frames) => frames.every((f, i) => !i || f.top >= frames[i - 1].top - 0.5);
+await row(async () => {
+  await to(15);
+  await inPanel();
+  const was = await away(200);
+  const t = await now();
+  await page.key('G');
+  const { rest, g, began, frames } = await went(t, await now());
+  check(`G from ${Math.round(was.end - was.top)} px above the end, which is less than the view's height (${was.view}), brings the transcript there by the glide: from where it stood, each step on the curve of the page's time, no frame further from the end than the one before, and at its end at rest`, was.end - was.top > 100 && was.end - was.top < was.view && !!g && began.by.startsWith('follow<goEnd') && Math.abs(g.from - was.top) <= 1 && onCurve(g) && down(frames) && rest.end - rest.top <= 4, { was, rest, g, by: began?.by, frames: told(frames.slice(0, 12)) });
+  check('... through it the transcript counts as at its end, and holds its last lines: no frame has the button to the end, and the next line that comes is followed', frames.every((f) => !f.pill) && frames.some((f) => f.holds) && !frames.at(-1).holds && (await (async () => { await grows(18); await rested(); const at = await place(); return at.end > rest.end && at.end - at.top <= 4 && !(await pillShows()); })()), told(frames.slice(0, 12)));
+});
+await row(async () => {
+  await to(15);
+  await inPanel();
+  const was = await away(5000);
+  const t = await now();
+  await page.key('G');
+  const { rest, g, began, frames } = await went(t, await now());
+  check(`G from ${Math.round(was.end - was.top)} px above the end, further than the view's height (${was.view}), cuts to the view's height short of the end and glides from there: no frame after the key has the transcript further from its end than the view's height, the glide begins ${Math.round(rest.top - (g?.from ?? NaN))} px short of where it rests, each step on the curve, and it is at its end at rest`, was.end - was.top > was.view + 100 && !!g && began.by.startsWith('follow<goEnd') && rest.top - g.from <= was.view && rest.top - g.from > was.view - 10 && frames.every((f) => f.end - f.top <= was.view) && onCurve(g) && down(frames) && rest.end - rest.top <= 4, { was, rest, g, by: began?.by, frames: told(frames.slice(0, 12)) });
+});
+await row(async () => {
+  await to(11);
+  const was = await away(120);
+  await grows(18); // lines come under where he reads: the button to the end shows
+  await rested();
+  judged(await until(pillShows, 2000), 'the button to the end did not show for the lines that came while he was above the end');
+  const at = await js(`(() => { const b = document.querySelector('#session .sp-dock > .to-end button').getBoundingClientRect(); return [Math.round(b.left + b.width / 2), Math.round(b.top + b.height / 2)]; })()`);
+  const from0 = await place();
+  await mouse('mouseMoved', ...at);
+  await page.untilClickActs(at);
+  const t = await now();
+  await mouse('mousePressed', ...at, { button: 'left', clickCount: 1 });
+  await mouse('mouseReleased', ...at, { button: 'left', clickCount: 1 });
+  const { rest, g, began, frames } = await went(t, await now());
+  await mouse('mouseMoved', ...(await overTalk()));
+  check(`a press on the button to the end, ${Math.round(from0.end - from0.top)} px above the end, brings the transcript there by the same glide, and the button is gone from the first frame after the press: it counts as at its end from the press`, from0.end - from0.top > was.end - was.top + 100 && from0.end - from0.top < from0.view && !!g && began.by.startsWith('follow<goEnd') && Math.abs(g.from - from0.top) <= 1 && onCurve(g) && down(frames) && frames.every((f) => !f.pill) && rest.end - rest.top <= 4, { was, from0, rest, g, by: began?.by, frames: told(frames.slice(0, 12)) });
+});
+await row(async () => {
+  await to(15);
+  await inPanel();
+  const media = (reduce) => page.cdp('Emulation.setEmulatedMedia', { features: [...(reduce ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : []), ...(process.env.PAGE_TEST_THEME ? [{ name: 'prefers-color-scheme', value: process.env.PAGE_TEST_THEME }] : [])] });
+  const was = await away(200);
+  await media(true);
+  try {
+    await page.key('G');
+    const after = (await drew(await now(), 4, 300)).frames.slice(1);
+    check('with reduced motion set G from above the end is one step: no frame after the key\'s has the transcript on its way', was.end - was.top > 100 && after.every((f) => f.end - f.top <= 4) && new Set(after.map((f) => f.top)).size === 1, { was, frames: told(after.slice(0, 10)) });
+  } finally {
+    await media(false);
+  }
+});
+await row(async () => {
+  await to(15);
+  await inPanel();
+  await wheel(-200);
+  await until(async () => { const at = await place(); return at.end - at.top > 150; }, 2000);
+  const was = await place();
+  const his = await js(`slk.hisScrollOn(${TALK})`);
+  await page.key('G');
+  const after = (await drew(await now(), 4, 300)).frames.slice(1);
+  judged(his, 'his wheel no longer counted as on its way when G came');
+  check('G within the time his wheel\'s scrolls are his is one step: a glide would pull against his hand', was.end - was.top > 150 && after.every((f) => f.end - f.top <= 4) && new Set(after.map((f) => f.top)).size === 1, { was, frames: told(after.slice(0, 10)) });
+  await sleep(600);
+  await atEnd();
+});
+await row(async () => {
+  // A key of his that scrolls the transcript (k, j) is the page's own
+  // scroll, over when the key is: unlike his wheel it keeps nothing on
+  // its way, and G right after it glides.
+  await to(15);
+  await inPanel();
+  for (let i = 0; i < 3; i++) await page.key('k');
+  const k = await now();
+  const was = await place();
+  const his = await js(`slk.hisScrollOn(${TALK})`);
+  const t = await now();
+  await page.key('G');
+  const acted = await now();
+  judged(acted - k < 400, `G came ${Math.round(acted - k)} ms after his k: not within the time a wheel's scrolls are his`);
+  const { rest, g, began, frames } = await went(t, acted);
+  check(`G ${Math.round(acted - k)} ms after his k (three took the transcript ${Math.round(was.end - was.top)} px above the end) glides: a key's scroll is over when the key is, and no scroll of his counts as on its way`, was.end - was.top > 100 && !his && !!g && began.by.startsWith('follow<goEnd') && Math.abs(g.from - was.top) <= 1 && onCurve(g) && down(frames) && rest.end - rest.top <= 4, { was, his, rest, g, by: began?.by, frames: told(frames.slice(0, 12)) });
+});
+// A draw of slk's between his press and the event of the scroll the
+// press made. The tab is hidden, so no frame is drawn and no scroll
+// event comes; G is sent as a key event; slk draws the reply's next
+// steps with a line taken off the transcript's top (a long transcript
+// loses an old line with every new one); the tab shows again. A draw
+// that finds the transcript not at its end runs with the browser's
+// scroll anchoring and follows nothing: the anchoring made up for the
+// line taken off by moving the transcript, and the glide's first step
+// read that as a scroll of his and ended where the transcript stood.
+await js(`(window.__glide.events = 0, ${TALK}.addEventListener('scroll', () => window.__glide.events++), true)`);
+const tabs = { me: null, away: null };
+for (const by of [180, 1500]) {
+  await row(async () => {
+    const href = await js('location.href');
+    tabs.me ||= (await page.tabs()).find((x) => x.url === href)?.id;
+    if (!tabs.me) throw new Error('the page\'s own tab is not listed');
+    tabs.away ||= (await page.cdp('Target.createTarget', { url: 'about:blank', background: true })).targetId;
+    state.pre = '<p class="sp-earlier">3 earlier lines not shown.</p>';
+    let was, lineOff, keyed, drawn1, events, hidden;
+    try {
+      await to(15);
+      await inPanel();
+      was = await away(by);
+      lineOff = await js(`Math.round(${TALK}.querySelector(':scope > .sp-earlier')?.getBoundingClientRect().height ?? 0)`);
+      await page.cdp('Target.activateTarget', { targetId: tabs.away });
+      const unseen = await until(() => js(`document.visibilityState === 'hidden'`), 3000);
+      const t = await now();
+      const e0 = await js('window.__glide.events');
+      await page.cdp('Input.dispatchKeyEvent', { type: 'keyDown', key: 'G', code: 'KeyG', windowsVirtualKeyCode: 71, text: 'G', unmodifiedText: 'G', modifiers: 8 });
+      await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'G', code: 'KeyG', windowsVirtualKeyCode: 71, modifiers: 8 });
+      keyed = await until(() => js(`window.__glide.scrolls.some((x) => x.t >= ${t})`), 2000);
+      state.pre = '';
+      state.name = frame(18);
+      push();
+      drawn1 = await until(() => js(`version >= ${s.version} && window.__glide.draws.some((d) => d >= ${t}) && !${TALK}.querySelector(':scope > .sp-earlier')`), 4000);
+      events = (await js('window.__glide.events')) - e0;
+      hidden = unseen && (await js(`document.visibilityState === 'hidden'`));
+    } finally {
+      state.pre = '';
+      await page.cdp('Target.activateTarget', { targetId: tabs.me });
+      await until(() => js(`document.visibilityState === 'visible'`), 3000);
+    }
+    judged(hidden && keyed && drawn1 && events === 0, `the draw did not come between G and its scroll's event with the tab hidden: ${JSON.stringify({ hidden, keyed, drawn1, events })}`);
+    await settled();
+    const shownAt = await place();
+    const pill = await pillShows();
+    await grows(20);
+    await rested();
+    const next = await place();
+    check(`G from ${Math.round(was.end - was.top)} px above the end, then, before the event of its scroll (the tab hidden: no frame), a draw of slk's that takes a line off the transcript's top (${lineOff} px) and adds lines at its end, then the tab shows: the transcript is at its end with no button to the end, and the next line that comes is followed`, lineOff > 0 && shownAt.end - shownAt.top <= 4 && !pill && next.end > shownAt.end && next.end - next.top <= 4 && !(await pillShows()), { was, lineOff, short: shownAt.end - shownAt.top, pill, nextShort: next.end - next.top });
+  });
+}
+await row(async () => {
+  await to(15);
+  await inPanel();
+  const was = await away(150);
+  const spot = () => js(`(() => { const talk = ${TALK}, box = talk.getBoundingClientRect(), c = [...talk.querySelectorAll('.md-copy')].findLast((e) => { const b = e.getBoundingClientRect(); return b.top >= box.top && b.bottom <= box.bottom; }); if (!c) return null; const b = c.getBoundingClientRect(); return { now: performance.now(), at: [b.left + b.width / 2, b.top + b.height / 2], top: talk.scrollTop }; })()`);
+  const before = await spot();
+  if (!before) throw new Error('no Copy of a code block stands in the view');
+  const still = (await page.untilClickActs(before.at)).left;
+  const t = await now();
+  await page.key('G');
+  await sleep(150);
+  const mid = await spot();
+  const waits = mid && (await js(`slk.clickWaits(${mid.at[0]}, ${mid.at[1]})`));
+  const { g } = await went(t, t);
+  judged(!g || (!!mid && g.last > mid.now + 20 && mid.top > before.top + 8), `the check asked about the Copy ${Math.round(mid?.now - g?.began)} ms after the glide began, ${Math.round((mid?.top ?? NaN) - before.top)} px on its way: not during it`);
+  const left = (await page.untilClickActs((await spot()).at)).left;
+  check(`a control G's glide moves (a code block's Copy) takes no press on its way, as in any glide: it took one before G, asked ${Math.round(mid?.now - g?.began)} ms after the glide began a press would wait ${Math.round(waits)} ms, and it takes one again once it has stood still`, still === 0 && !!g && waits > 0 && left === 0, { was, before, mid, waits, g, left });
 });
 
 check('no hold outlasts its glide: the transcript held its last lines at none of the rests the rows above waited for', heldAtRest === 0, heldAtRest);

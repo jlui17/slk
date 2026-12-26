@@ -1086,8 +1086,9 @@
   // falls behind what comes), while a turn's work folds (the fold's own
   // motion), and while a scroll of his may be on its way (his wheel on
   // the transcript, a scroll key, his press held). Every other way to
-  // the end is a cut and ends a glide (toEnd): another thread, a change
-  // of the panel's size, G, his own message, a fold he opens.
+  // the end but his own (goEnd, below) is a cut and ends a glide (toEnd):
+  // another thread, a change of the panel's size, his own message, a fold
+  // he opens.
   let glide = null; // { from, to, t0, ms, end, at }: where it began and where it goes, when it began, how long it takes, the end it was aimed at, where its last step left it
   let glideFrame = 0;
   const endTop = () => Math.max(0, Math.min(endAt(talk), talk.scrollHeight - talk.clientHeight));
@@ -1095,10 +1096,13 @@
     const v = getComputedStyle(document.documentElement).getPropertyValue('--reveal').trim();
     return parseFloat(v) * (v.endsWith('ms') ? 1 : 1000);
   };
-  const follow = () => {
+  const follow = (his = false) => {
     const end = endTop();
     if (glide && Math.abs(end - glide.end) < 1) return stand(); // the end it goes to stands: a draw that added no line
-    const from = talk.scrollTop;
+    // His own way to the end (goEnd) from further than the view's height
+    // begins that far short of the end: a cut to there, and the glide
+    // from there.
+    const from = his ? Math.max(talk.scrollTop, Math.ceil(end - talk.clientHeight) + 1) : talk.scrollTop;
     if (end - from <= endSlack || noMotion.matches || end - from > talk.clientHeight || folding.size || slk.hisScrollOn(talk)) return toEnd();
     // Where it will rest is where a cut leaves it: at its end, or short
     // of it by what keeps the line at the top edge whole (trimTop). The
@@ -1111,6 +1115,26 @@
     slk.ownScroll(talk, (t) => { t.scrollTop = from; });
     glide = { from, to, t0: performance.now(), ms: revealMs(), end, at: from };
     glideFrame ||= requestAnimationFrame(glideStep);
+  };
+  // goEnd is his own way to the end, G and the button to the end
+  // (toend.js): the same glide, from where the transcript stands, or from
+  // the view's height short of the end when it stands further away (no
+  // glide is longer than what the view shows, and none takes more than
+  // the page's one time). The transcript counts as at its end from the
+  // press itself, as through any glide (seeEnd): the button goes in the
+  // press's frame, and a line that comes is followed. Said here, not
+  // left to the event of the scroll follow makes: a draw of slk's that
+  // comes before that event and finds the transcript not at its end
+  // follows nothing and leaves the browser's scroll anchoring on, and
+  // when it takes a line off above the view the anchoring moves the
+  // transcript, which the glide's first step reads as a scroll of his:
+  // it ended where it stood, short of the end, following nothing. A
+  // press during a glide is a cut, as before: the transcript counted as
+  // at its end already.
+  const goEnd = () => {
+    if (glide) return toEnd();
+    follow(true);
+    seeEnd();
   };
   // glideStep is one frame of a glide. It ends the glide, where the
   // transcript stands, in the frame another scroll than its own moved
@@ -2115,7 +2139,7 @@
     let fn = null;
     if (k === 'j' || k === 'ArrowDown') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop += step; });
     else if (k === 'k' || k === 'ArrowUp') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop -= step; });
-    else if (k === 'G') fn = toEnd; // as in a column: to the newest, where it follows again
+    else if (k === 'G') fn = goEnd; // as in a column: to the newest, where it follows again
     else if (k === 'i' || k === 'Enter') fn = () => !field.disabled && slk.cursor(field);
     else if (k === 'x') fn = () => interrupt(e.timeStamp);
     else if (k === 'o') fn = foldInView;
@@ -3160,7 +3184,7 @@
       unseen = news;
       return news.size;
     },
-    go: () => toEnd(),
+    go: () => goEnd(),
     takesG: () => inPanel && reachable() && !inField() && !slk.top(),
   };
   slk.session = { end, shows, reachable, active: () => slk.keyboardIn('session', inPanel) && reachable(), enter, leave, toggle, unhide: (k) => hidden.delete(k),
