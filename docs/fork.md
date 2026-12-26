@@ -13437,6 +13437,10 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   there, as any check: every timed press checks its own moment, so a
   busy machine makes a try miss or a row fail, never pass, and its
   compare holds each stamp both ways against Chrome's presentationTime.
+  Its parts run as four checks side by side (`still-clock/parts.mjs`),
+  with every row they had as one: at 484 s (the median of 25 gates) it
+  was the longest check that has to run on the real clock, and no
+  number of lanes makes a landing shorter than its longest check.
   On the lanes its pending row allows a stamp 640 ms, the over-hold its
   press rows accept; the 255 ms bound runs only on a quiet slot, so
   only on the rerun after the lanes failed. That row comes more than 3

@@ -48,7 +48,7 @@ import { layers, page, js, s, state, until, sel } from './layers/setup.mjs';
 deadlineIn(+(process.env.PA_DEADLINE || 3_600_000));
 state.refuse = () => false;
 const W = 1440, H = 900;
-const OVER = 550; // ms: the over-hold a correct press may wait past the still time (still-clock.mjs, OVER)
+const OVER = 550; // ms: the over-hold a correct press may wait past the still time (still-clock/parts.mjs, OVER)
 // The mouse by default: the reader uses one. A finger's press (PA_INPUTS=
 // mouse|touch) and the taps beside a control (PA_PARTS=beside, part 4)
 // run only when asked.
@@ -483,7 +483,7 @@ if (want.has('still')) {
             r.movedUnder = !!r.t1 && (!was || (was.some((v, i) => Math.abs(v - r.t1.box[i]) >= 1) && !inside(was)));
             // The press after the still time comes 400 + OVER ms after the
             // paint was surely on screen: OVER, the over-hold a correct
-            // press may wait past the still time (still-clock.mjs).
+            // press may wait past the still time (still-clock/parts.mjs).
             const late = delay === 'after the still time';
             if (late && !(await until(() => js('window.__shownBy != null'), 2000))) throw new Error('no frame came two frames after the paint');
             const wait = late ? 400 + OVER : delay;

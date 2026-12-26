@@ -126,6 +126,9 @@ logo
 shortaddress
 reach
 still-clock
+still-clock-busy
+still-clock-stamp
+still-clock-over-hold
 still-folds
 session-options
 session-composer

@@ -186,6 +186,9 @@ placement
 still-back-in-view
 still-bless
 still-clock
+still-clock-busy
+still-clock-stamp
+still-clock-over-hold
 still-folds
 still-held
 still-real
