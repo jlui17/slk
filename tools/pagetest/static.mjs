@@ -1043,10 +1043,13 @@ rule('a press is judged against the still time on what it acts on: the control u
 {
   const text = pageRaw.join('\n');
   const writes = [...text.matchAll(/(?<![\w.$-])found = .*$/gm)].map((m) => m[0]);
-  rule('the controls and blocks the click guard keeps (page.js, found) are dropped by foundLost alone, on what its watcher hears and foundNow asks for first, and made anew by foundNow alone', [
+  rule('the controls and blocks the click guard keeps (page.js, found) are dropped by foundLost alone, on what its watcher hears and foundNow asks for first, made anew by foundNow alone, and written into by nothing', [
     ...(!/\n {2}if \(list\.some\(\(m\) => \[\.\.\.m\.removedNodes\]\.some\(wasFound\) \|\| \(!inBlock\(m\) && changes\(m\)\)\)\) found = null;\n\};\nconst foundWatch = new MutationObserver\(foundLost\);\n/.test(text) ? ['page.js: foundLost does not drop the lists, or the watcher does not tell it'] : []),
     ...(!text.includes("\nfoundWatch.observe(document.documentElement, { subtree: true, childList: true, attributeFilter: foundAttrs, attributeOldValue: true });\nfunction foundNow() {\n  foundLost(foundWatch.takeRecords());\n  if (!found) {\n") ? ['page.js: the watcher does not hear the whole page, or foundNow does not ask it first'] : []),
     ...(writes.length !== 3 || writes[0] !== 'found = null;' || writes[1] !== 'found = null;' || !writes[2].startsWith('found = { blocks: ') ? [`page.js: found is written elsewhere: ${writes.join(' | ')}`] : []),
+    // Whoever is given the lists reads them, and never writes into them
+    // (another script's found is its own).
+    ...find(/(?<![\w.$-])found\.|\bfoundNow\(/).filter((l) => /^page\.js|foundNow/.test(l) && !/^page\.js:\d+: (const wasFound = \(n\) => n instanceof Element && \(found\.all\.has\(n\) \|\| \[\.\.\.n\.querySelectorAll\('\*'\)\]\.some\(\(x\) => found\.all\.has\(x\)\)\);|const inBlock = \(m\) => found\.blocks\.has\(m\.target\.closest\(blockSel\)\);|function foundNow\(\) \{|const \{ blocks, outside \} = foundNow\(\);)$/.test(l)),
     ...find(/\bfoundWatch\b/).filter((l) => !/^page\.js:\d+: (const foundWatch = |foundWatch\.observe\(|foundLost\(foundWatch\.takeRecords)/.test(l)),
   ]);
 }

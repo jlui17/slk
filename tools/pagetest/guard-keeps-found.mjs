@@ -126,6 +126,8 @@ const changes = {
   'a plain element and a button go in one write': "const d = document.createElement('div'); d.append(document.createElement('i'), document.createElement('button')); document.querySelector('#col-chan .head').append(d); foundNow(); d.replaceChildren();",
   'a control that is one by where it stands goes': "const x = document.createElement('i'); x.className = 'sp-ctl'; document.getElementById('session').append(x); foundNow(); x.remove();",
   'a box goes with such a control in it': "const d = document.createElement('div'); d.innerHTML = '<i class=\"sp-ctl\"></i>'; document.getElementById('session').append(d); foundNow(); d.remove();",
+  'a box goes with one two levels down in it': "const d = document.createElement('div'); d.innerHTML = '<span><i class=\"sp-ctl\"></i></span>'; document.getElementById('session').append(d); foundNow(); d.remove();",
+  'a box loses its button and goes into a message, in one write': "const d = document.createElement('span'); d.append(document.createElement('button')); document.querySelector('#col-chan .head').append(d); foundNow(); d.replaceChildren(); document.getElementById('c-3.105').append(d);",
   'a button comes inside a message': "const b = document.createElement('button'); b.textContent = 'Invented'; document.getElementById('c-3.102').append(b);",
 };
 const wrong = [];

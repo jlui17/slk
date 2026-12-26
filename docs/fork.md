@@ -8192,7 +8192,7 @@ The frame (`index.html`, `page.css`, `page.js`):
     transcript in the panel that was the largest part of what the letter
     cost. The key line's hints, new buttons after each commit, are a block
     of their own for it. `guard-keeps-found.mjs` holds that, no search for
-    his wheel, his pointer, a letter or such a commit, and after 33 kinds
+    his wheel, his pointer, a letter or such a commit, and after 35 kinds
     of change, asked in the same task, what a search finds then. What
     went is known by the lists themselves: a line of the transcript is a
     block, and some controls are controls, only by where they stand, so
