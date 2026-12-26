@@ -176,6 +176,7 @@
       rowsEl.append(b);
     });
     mark();
+    slk.sign.redraw(); // the row whose Enter waits is drawn again
   }
 
   // kb is the keyboard's row, kept by its conversation (page.js).

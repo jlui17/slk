@@ -427,6 +427,24 @@ const after = { open: (await J()).open, waiting: await js('slk.chosen()?.waiting
 check('Ctrl+P, a name, Enter, then "ok" and Enter before slk answers: only the jump is sent, and once slk answers Jump closes',
   JSON.stringify(meanwhile.posts) === '["jump"]' && meanwhile.value === 'field' && !after.open && !after.waiting, { meanwhile, after });
 
+// ---------- Slack's answer comes while the press waits ----------
+// Enter inside the 300 ms the page waits before it asks Slack: Slack's
+// answer draws the rows again, and the row he pressed carries the sign on.
+await key('p', { ctrl: true });
+await settle();
+await type('desi');
+await js("window.pressedRow = document.querySelector('.jump-row'), 0");
+await key('Enter');
+const signOn = () => js("(() => { const b = document.querySelector('.jump-row'); return { row: b?.dataset.id, busy: b?.getAttribute('aria-busy'), arc: !!b?.querySelector('svg.taken-arc'), again: b !== window.pressedRow }; })()");
+const atPress = await signOn();
+await sleep(600);
+const atAnswer = await signOn();
+check("Slack's answer draws the rows again while his Enter waits: the row he pressed keeps its sign", !atPress.again && atPress.busy === 'true' && atAnswer.again && atAnswer.row === atPress.row && atAnswer.busy === 'true' && atAnswer.arc, { atPress, atAnswer });
+state.outcomes.push([sent('jump').at(-1).body.id, 'done', '']);
+slk.push('outcomes');
+await settle();
+check('... and once slk opened it, Jump closes and the sign goes', !(await J()).open && (await signOn()).busy === null, { ...(await signOn()), open: (await J()).open });
+
 const errs = tab.scriptErrors();
 check('the page threw nothing', errs.length === 0, errs);
 done();
