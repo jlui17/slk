@@ -63,6 +63,29 @@ const keylineGap = () => js(`(() => { const k = document.getElementById('keyline
 // control onto it (touch adjustment), and a touch 4 px left of the all
 // keys panel lands in the panel, a press in the layer.
 const clearOfLayer = (xy) => js(`(() => { const [x, y] = ${JSON.stringify(xy)}; const r = slk.top()?.el?.()?.getBoundingClientRect(); if (!r?.width) return [x, y]; const e = document.elementFromPoint(x, y); let [nx, ny] = [x, y]; if (x < r.left && x > r.left - 12) nx = r.left - 12; if (x > r.right && x < r.right + 12) nx = r.right + 12; if (y < r.top && y > r.top - 12) ny = r.top - 12; if (y > r.bottom && y < r.bottom + 12) ny = r.bottom + 12; [nx, ny] = [Math.round(nx), Math.round(ny)]; return document.elementFromPoint(nx, ny) === e ? [nx, ny] : [x, y]; })()`);
+// clearOfControls is a point of the first element selector draws that is
+// on that element itself and 12 px or more from every control the page
+// shows, the nearest such to center's point to its right and below; null
+// when it has none. A touch nearer a control than that is the control's
+// (touch adjustment, as above): center's point of the head is 3 px over
+// its "more" button, so a touch there pressed the button, while the wait
+// before a press asks about the element at the point, the head. The
+// button moves when the Claude Code panel opens beside the thread, and
+// under the panel's option menu it had not been still as long as the
+// head had: the page refused the touch ("The page moved. Click again.")
+// where a mouse's press at the same point, the head's, went through.
+const CONTROLS = 'button, a[href], input, textarea, select, summary, [role="button"]';
+const clearOfControls = (selector) => js(`(() => {
+  const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.getBoundingClientRect().width);
+  if (!el) return null;
+  const r = el.getBoundingClientRect();
+  const boxes = [...document.querySelectorAll(${JSON.stringify(CONTROLS)})].filter((c) => c.getClientRects().length).map((c) => c.getBoundingClientRect());
+  const far = (x, y) => boxes.every((c) => Math.hypot(Math.max(c.left - x, 0, x - c.right), Math.max(c.top - y, 0, y - c.bottom)) >= 12);
+  for (let y = Math.round(r.top + Math.min(r.height / 2, 10)); y < r.bottom - 2; y += 4) {
+    for (let x = Math.round(r.left + Math.min(r.width / 2, 60)); x < r.right - 2; x += 6) if (document.elementFromPoint(x, y) === el && far(x, y)) return [x, y];
+  }
+  return null;
+})()`);
 // The key line's hint that closes the top layer: its Esc hint, or a
 // question's dismissal under another key (the join question's "↵ Cancel",
 // its no button having the cursor).
@@ -78,7 +101,7 @@ const targets = {
   // is not selected, so the press can show whether it selects.
   'a channel message': { press: () => at(state.conv === 'C2' ? '#col-chan .stream-in article.msg:not(.sel) .body p' : '#col-chan .stream-in article.msg ~ article.msg .body p'), acts: 'selects it' },
   'a link in a message': { press: () => at('#col-chan .stream-in article.msg .body a[href]') },
-  "the thread's title": { press: () => at('#head .head-in') },
+  "the thread's title": { press: async () => (await clearOfControls('#head .head-in')) || at('#head .head-in') },
   "the thread's reply box": { press: () => at('#box'), acts: 'takes the cursor', field: '#box' },
   "the channel's box": { press: () => at('#col-chan textarea'), acts: 'takes the cursor', field: '#col-chan textarea' },
   'the key line': { press: async () => (await keylineGap()) || Promise.reject(new Error('no empty point on the key line')), keyline: true },
