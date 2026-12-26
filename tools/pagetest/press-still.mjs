@@ -40,6 +40,14 @@
 //    message's text just below a control (alone: PA_PARTS=ab) selects that
 //    message, and is refused with it taken out in the press or come under
 //    the point 100 ms before.
+// Not every target meets every change at every moment: the page has one
+// rule for them all, so each kind of change and each thing a press can do
+// (an app's action, a reaction, a link) is here at least once (GATE).
+// A landing's gate runs that short set; the full pass on main
+// (PAGE_TEST_FULL=1, or PA_ALL=1 for this check by hand) runs every
+// target with every change. A cell that missed its
+// moment, which a busy machine brings about, runs again, TRIES times in
+// all.
 // Invented content, the stub of layers/setup.mjs, headless Chrome.
 import { check, done, deadlineIn, sleep } from './lib.mjs';
 import { reset, caughtUp } from './holdwalk/table.mjs';
@@ -56,6 +64,22 @@ const want = new Set((process.env.PA_PARTS || 'moved,still,menu').split(','));
 const INPUTS = process.env.PA_INPUTS ? process.env.PA_INPUTS.split('|') : ['mouse'];
 // For a look at a few cells: PA_INPUTS, PA_TARGETS, PA_CHANGES (lists split by |).
 const only = (k, all) => (process.env[k] ? all.filter((x) => process.env[k].split('|').includes(x)) : all);
+
+const TRIES = 4;
+const ALL = ['PAGE_TEST_FULL', 'PA_ALL', 'PA_INPUTS', 'PA_TARGETS', 'PA_CHANGES', 'PA_PARTS'].some((k) => process.env[k]);
+// GATE is the cells of parts 1 and 2 that run: the target, the change by
+// the first words of its name, and, in part 2, the press's moments.
+const GATE = {
+  moved: [['button', 'the pressed message replaced'], ['button', "another person's message"], ['button', 'the message above it removed'], ['link', "another person's message"], ['reaction', 'the pressed message removed'], ['reaction', 'a photo above']],
+  still: [
+    ['button', "another person's message", 0, 'after the still time'],
+    ['link', 'a photo in the message above it', 100],
+    ['reaction', 'the message above it removed', 0],
+    ['button', 'a photo above every note loading, X in the middle', 0],
+    ['link', 'a message in the thread', 100],
+  ],
+};
+const inGate = (part, target, change, delay) => ALL || GATE[part].some(([t, c, ...delays]) => t === target && change.startsWith(c) && (part === 'moved' || delays.includes(delay)));
 
 // ---------- What reaches the page, and slk's change at a moment ----------
 // slk's commit events are held while __holdCommits is on and given to the
@@ -287,7 +311,7 @@ const mouse = (type, xy) => page.cdp('Input.dispatchMouseEvent', { type, x: xy[0
 const touch = (type, pts) => page.cdp('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i + 1 })) });
 const toastSpy = () => js(`(() => { window.__toasts = []; window.__ev = []; window.__aimDown = null; window.__aimClick = null; window.__downEl = null; window.__downGone = false; if (!window.__toastSpy) { window.__toastSpy = 1; const t = slk.toast; slk.toast = (x, k) => (window.__toasts.push(String(x)), t.call(slk, x, k)); } return 0; })()`);
 async function observe(r, n0, tabs0) {
-  await sleep(700);
+  await sleep(ALL ? 700 : 400);
   r.after = await snap();
   r.toasts = await js('window.__toasts');
   r.sent = s.posts.slice(n0).map((p) => p.type).filter((t) => !QUIET.includes(t));
@@ -324,6 +348,11 @@ async function cell(meta, run) {
   console.log('INFO', JSON.stringify(r));
   return r;
 }
+const inItsMoment = async (meta, run) => {
+  let r = await cell(meta, run);
+  for (let n = 1; n < TRIES && r.missed; n++) r = await cell(meta, run);
+  return r;
+};
 const rows = { moved: [], still: [], menu: [], beside: [], ab: [] };
 const expectAct = { text: (r) => r.after.sel === r.X && !r.sent.length && !r.tabs, link: (r) => r.tabs === 1 && !r.sent.length, reaction: (r) => r.sent.join() === 'react', button: (r) => r.sent.join() === 'press' };
 const refusedMsg = (r) => (r.toasts || []).some((t) => /The page moved\. Click again\./.test(t));
@@ -334,6 +363,7 @@ if (want.has('moved')) {
     for (const target of only('PA_TARGETS', Object.keys(TARGETS))) {
       for (const [change, ch] of Object.entries(CHANGES).filter(([c]) => only('PA_CHANGES', [c]).length)) {
         for (const when of input === 'touch' && !ch.photo ? ['at once', 'late'] : ['at once']) {
+          if (!inGate('moved', target, change, when)) continue;
           rows.moved.push(await cell({ input, target, change, when }, async (r) => {
             await fresh({ photoLate: ch.photo });
             await placeX(ch.where);
@@ -462,7 +492,8 @@ if (want.has('still')) {
     for (const target of only('PA_TARGETS', Object.keys(TARGETS))) {
       for (const [move, mv] of Object.entries(MOVES).filter(([c]) => only('PA_CHANGES', [c]).length)) {
         for (const delay of [0, 100, 300, 'after the still time']) {
-          rows.still.push(await cell({ input, target, move, delay }, async (r) => {
+          if (!inGate('still', target, move, delay)) continue;
+          rows.still.push(await inItsMoment({ input, target, move, delay }, async (r) => {
             await fresh({ photoLate: mv.photo, photoIn: mv.photoIn });
             await placeX(mv.where);
             const placedAt = await stillMoment.placed();
@@ -723,7 +754,7 @@ if (want.has('moved')) {
   check('after slk\'s change during the press, the selection is what it was or the pressed message, never another', m.every((r) => [r.before.sel, r.X].includes(r.after.sel)), m.filter((r) => ![r.before.sel, r.X].includes(r.after.sel)).map(said));
   const landedElse = (r) => r.aimClick && (r.aimClick.msg !== r.aimDown?.msg || r.aimClick.ctl !== r.aimDown?.ctl);
   const elsewhere = m.filter(landedElse);
-  check(`a click that lands on another message or control than its pointerdown's is refused: "The page moved. Click again.", nothing sent or opened, the selection unchanged (${elsewhere.length} cells)`, elsewhere.every((r) => refusedMsg(r) && !r.sent.length && !r.tabs && r.after.sel === r.before.sel), elsewhere.filter((r) => !(refusedMsg(r) && !r.sent.length && !r.tabs && r.after.sel === r.before.sel)).map(said));
+  check(`a click that lands on another message or control than its pointerdown's is refused: "The page moved. Click again.", nothing sent or opened, the selection unchanged (${elsewhere.length} cells)`, elsewhere.length && elsewhere.every((r) => refusedMsg(r) && !r.sent.length && !r.tabs && r.after.sel === r.before.sel), elsewhere.filter((r) => !(refusedMsg(r) && !r.sent.length && !r.tabs && r.after.sel === r.before.sel)).map(said));
   // What the pointerdown was on left the page before the click, even if
   // drawn again in its place with the same identity: refused once, mouse
   // (Chrome sends no click) or finger. The pressed message replaced is the
@@ -734,7 +765,7 @@ if (want.has('moved')) {
   check(`a press whose element left the page between its pointerdown and its click (drawn again in its place, or taken out), mouse or finger, is refused: "The page moved. Click again.", nothing sent or opened, the selection unchanged (${gone.length} cells: ${gone.filter((r) => r.input === 'mouse').length} mouse, ${gone.filter((r) => r.input === 'touch').length} finger; the pressed message replaced: mouse ${goneCase('mouse', 'at once')}, finger at once ${goneCase('touch', 'at once')}, finger late ${goneCase('touch', 'late')})`,
     goneCase('mouse', 'at once') && (!INPUTS.includes('touch') || (goneCase('touch', 'at once') && goneCase('touch', 'late'))) && gone.every(goneOk), gone.filter((r) => !goneOk(r)).map(said));
   const same = m.filter((r) => r.aimClick && !landedElse(r) && !r.downGone);
-  check(`a click that lands on the same message and control as its pointerdown acts as with no change (${same.length} cells)`, same.every((r) => expectAct[r.target](r) && !refusedMsg(r)), same.filter((r) => !(expectAct[r.target](r) && !refusedMsg(r))).map(said));
+  check(`a click that lands on the same message and control as its pointerdown acts as with no change (${same.length} cells)`, same.length && same.every((r) => expectAct[r.target](r) && !refusedMsg(r)), same.filter((r) => !(expectAct[r.target](r) && !refusedMsg(r))).map(said));
   const noClick = m.filter((r) => !r.aimClick);
   check(`a press that got no click sends nothing and opens nothing (${noClick.length} cells)`, noClick.every((r) => !r.sent.length && !r.tabs), noClick.filter((r) => r.sent.length || r.tabs).map(said));
   check('(listed for reading) a press that got no click: what it said', true, noClick.map(said));
@@ -758,14 +789,14 @@ if (want.has('still')) {
   // ms or more after the paint was surely shown is past it and the
   // over-hold; one between is listed.
   const soon = st.filter((r) => r.movedUnder && r.pressedAfterMs < 350);
-  check(`a press on what moved under his resting pointer less than the still time ago is refused: "The page moved. Click again.", the selection unchanged, nothing sent or opened (${soon.length} cells)`, soon.every((r) => refusedMsg(r) && r.after.sel === r.before.sel && !r.sent.length && !r.tabs), soon.filter((r) => !(refusedMsg(r) && r.after.sel === r.before.sel && !r.sent.length && !r.tabs)).map(said));
+  check(`a press on what moved under his resting pointer less than the still time ago is refused: "The page moved. Click again.", the selection unchanged, nothing sent or opened (${soon.length} cells)`, soon.length && soon.every((r) => refusedMsg(r) && r.after.sel === r.before.sel && !r.sent.length && !r.tabs), soon.filter((r) => !(refusedMsg(r) && r.after.sel === r.before.sel && !r.sent.length && !r.tabs)).map(said));
   const later = st.filter((r) => r.movedUnder && r.pressedAfterShownBy >= 400 + OVER);
   const actsOnNow = (r) => !refusedMsg(r) && (r.t1?.msg && !r.t1.id.includes('"a"') && !r.t1.id.includes('"button"') ? r.after.sel === r.t1.msg : r.sent.length + r.tabs > 0);
-  check(`a press after the still time acts on what lies under the pointer now (${later.length} cells)`, later.every(actsOnNow), later.filter((r) => !actsOnNow(r)).map(said));
+  check(`a press after the still time acts on what lies under the pointer now (${later.length} cells)`, later.length && later.every(actsOnNow), later.filter((r) => !actsOnNow(r)).map(said));
   // Not moved under him: what lies under the point now lay under it
   // before (the same target, or a message whose box held the point).
   const stillUnder = st.filter((r) => !r.movedUnder && r.t1);
-  check(`a press on what did not move under his pointer, while another part changed, is never refused, and acts on what lies under it (${stillUnder.length} cells)`, stillUnder.every(actsOnNow), stillUnder.filter((r) => !actsOnNow(r)).map(said));
+  check(`a press on what did not move under his pointer, while another part changed, is never refused, and acts on what lies under it (${stillUnder.length} cells)`, stillUnder.length && stillUnder.every(actsOnNow), stillUnder.filter((r) => !actsOnNow(r)).map(said));
   // A tap near no control: Chrome's touch adjustment may move it onto a
   // control near it (an author's name), which then acts as any press on
   // it does (listed). A mouse press lands where it is.
@@ -775,7 +806,7 @@ if (want.has('still')) {
   check('(listed for reading) the cells pressed 350 ms or more after the change painted, and before the still time and the over-hold', true, st.filter((r) => r.movedUnder && r.pressedAfterMs >= 350 && !(r.pressedAfterShownBy >= 400 + OVER)).map(said));
   // Each move moved what lies under the pointer in some cell, and each
   // change meant to leave it still left it still in every cell.
-  check('every move moved what lies under his pointer in some cell, and the changes meant to leave it still left it still', Object.entries(MOVES).every(([k, v]) => (v.still ? st.filter((r) => r.move === k).every((r) => !r.movedUnder) : st.some((r) => r.move === k && r.movedUnder))), Object.entries(MOVES).map(([k, v]) => [k, v.still ? 'still' : 'moves', `${st.filter((r) => r.move === k && r.movedUnder).length} of ${st.filter((r) => r.move === k).length} moved`]));
+  check('every move moved what lies under his pointer in some cell, and the changes meant to leave it still left it still', Object.entries(MOVES).filter(([k]) => rows.still.some((r) => r.move === k)).every(([k, v]) => (v.still ? st.filter((r) => r.move === k).every((r) => !r.movedUnder) : st.some((r) => r.move === k && r.movedUnder))), Object.entries(MOVES).map(([k, v]) => [k, v.still ? 'still' : 'moves', `${st.filter((r) => r.move === k && r.movedUnder).length} of ${st.filter((r) => r.move === k).length} moved`]));
 }
 if (want.has('menu')) {
   const mm = ran(rows.menu);
@@ -825,4 +856,4 @@ const unlisted = notRun.filter((r) => !mayNotRun.some((x) => x.is(r)));
 check(`every cell ran or is on the list of cells that may not run (${all.length} meant, ${all.length - notRun.length} ran, ${notRun.length} did not run: ${mayNotRun.map((x) => `${notRun.filter((r) => x.is(r)).length} as ${x.why}`).join('; ')})`, !unlisted.length, unlisted.map((r) => [r.input, r.target, r.change || r.move || r.how, r.na || r.error]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
-// page-test: areas=hold-press
+// page-test: gate areas=hold-press

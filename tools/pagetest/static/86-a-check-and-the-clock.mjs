@@ -22,7 +22,7 @@ const clockChanges = {
   'pointer.mjs:218': 'the held measures freed',
   'pointer.mjs:219': 'the page\'s measures held, its other frames run',
   'pointer.mjs:591':'the key act\'s 100 ms backstop kept until the keyup (holdBackstop), the page\'s other timers run',
-  'press-still.mjs:96': 'the backstop\'s timer marked, and run at once by __backstopNow',
+  'press-still.mjs:120': 'the backstop\'s timer marked, and run at once by __backstopNow',
   'read.mjs:52': 'the skew, none at the start',
   'read.mjs:54': 'performance.now skewed, so the look\'s heartbeat and its idle minute pass without waiting a minute',
   'read.mjs:61': 'an event\'s timeStamp skewed with it (skewedWith)',
