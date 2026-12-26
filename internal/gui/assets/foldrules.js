@@ -205,7 +205,9 @@
         if (el.dataset.foldKept) kept(el);
         if (el.dataset.foldWould) count(el.dataset.foldWould, 'would');
         if (!folds) {
-          el.classList.remove('fm-row', 'fm-folded', 'fm-in', 'fm-inrun');
+          // remove writes the attribute even when it takes nothing off, and
+          // most messages have no mark, each time the column is drawn.
+          if (el.matches('.fm-row')) el.classList.remove('fm-row', 'fm-folded', 'fm-in', 'fm-inrun');
           run = null;
           continue;
         }

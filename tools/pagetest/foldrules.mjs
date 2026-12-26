@@ -161,6 +161,18 @@ check('the note on the message kept whole starts with the mark of Folded message
 check('the thread\'s header counts the folded messages and offers Show', (await js("document.querySelector('#head .fm-chip')?.textContent")) === '10 foldedShow');
 await page.shot('foldrules-on-1440.png');
 
+// A letter in a box draws the marks of every column again, so a write to
+// each message is one for each message at each letter.
+got = await js(`(() => {
+  const o = new MutationObserver(() => {});
+  o.observe(document.getElementById('thread'), { subtree: true, attributes: true, attributeFilter: ['class'] });
+  slk.redrawMarks();
+  const wrote = o.takeRecords().filter((m) => m.target.matches('article.msg')).length;
+  o.disconnect();
+  return wrote;
+})()`);
+check('the marks drawn again with nothing changed write to no message', got === 0, got);
+
 // ---------- The cursor ----------
 await sel(tobias);
 await page.key('k');
