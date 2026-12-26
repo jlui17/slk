@@ -36,6 +36,10 @@ import (
 // runs on a model with fast mode), its list is one row that cannot be
 // chosen, the value and "set at start": the menu is where he would go
 // to change it.
+// AtDefault says the value is the one a new session starts with when
+// the reader chose nothing (the mode's alone, and never Bypass
+// permissions): its chip is left out of the box, and the picker's foot
+// says it.
 type SessionOptionRow struct {
 	Option, Noun, Key, Value string
 	Name                     string
@@ -45,6 +49,7 @@ type SessionOptionRow struct {
 	Warn                     bool
 	In                       string
 	Said                     bool
+	AtDefault                bool
 }
 
 // SessionOptionChoice is one item of an option's menu; Chosen marks the
@@ -216,21 +221,28 @@ func sessionOptionChipHTML(b *strings.Builder, v SessionPanel, r SessionOptionRo
 		}
 	}
 	label := r.Noun + ": " + says
+	// A chip at its default (the mode's) is in the page and not in the
+	// box: the page leaves it out (session.css) and shows it for a choice
+	// on its way.
+	atDefault := ""
+	if r.AtDefault {
+		atDefault = ` data-default="true"`
+	}
 	if r.Fixed {
 		title := r.Noun + " is set at start"
 		if r.Note != "" {
 			title = r.Note + " (" + r.Key + ")"
 		}
-		fmt.Fprintf(b, `<button type="button" class="sp-opt" data-option="%s" data-key="%s" data-fixed="true" title="%s" aria-label="%s">%s<b>%s</b></button>`,
-			esc(r.Option), esc(r.Key), esc(title), esc(label), lead, esc(r.Value))
+		fmt.Fprintf(b, `<button type="button" class="sp-opt" data-option="%s" data-key="%s"%s data-fixed="true" title="%s" aria-label="%s">%s<b>%s</b></button>`,
+			esc(r.Option), esc(r.Key), atDefault, esc(title), esc(label), lead, esc(r.Value))
 		return
 	}
 	title := nouns[0]
 	if n := len(nouns); n > 1 {
 		title = strings.Join(nouns[:n-1], ", ") + " and " + nouns[n-1]
 	}
-	fmt.Fprintf(b, `<button type="button" class="sp-opt" data-option="%s" data-key="%s" aria-haspopup="menu" title="%s (%s)" aria-label="%s">%s<b>%s</b>%s%s</button>`,
-		esc(r.Option), esc(r.Key), esc(title), esc(r.Key), esc(label), lead, esc(r.Value), also, sessionIcon("opens", "sp-opens"))
+	fmt.Fprintf(b, `<button type="button" class="sp-opt" data-option="%s" data-key="%s"%s aria-haspopup="menu" title="%s (%s)" aria-label="%s">%s<b>%s</b>%s%s</button>`,
+		esc(r.Option), esc(r.Key), atDefault, esc(title), esc(r.Key), esc(label), lead, esc(r.Value), also, sessionIcon("opens", "sp-opens"))
 	sessionOptionMenuHTML(b, r)
 	speed := false
 	for _, in := range v.Options {
@@ -279,9 +291,9 @@ func sessionOptionIcon(option, name string) string {
 var sessionModeShapes = map[string]string{"default": "lock", "acceptEdits": "edits", "plan": "plan", "auto": "auto"}
 var sessionModeNotes = map[string]string{
 	"default":     "Asks before each edit and command.",
-	"acceptEdits": "Edits files without asking. Asks before commands.",
+	"acceptEdits": "Edits without asking. Asks before commands.",
 	"plan":        "Reads and plans. Changes nothing.",
-	"auto":        "Claude Code's own check decides what to ask about.",
+	"auto":        "Claude Code's check decides when to ask.",
 }
 
 // sessionOptionMenuHTML is r's menu, hidden: the page draws it in its

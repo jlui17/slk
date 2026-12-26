@@ -63,9 +63,10 @@
 [data-look="t3"] .has-keys:not(#pinned, #list, .colbody, #col-side, #session) :is(.more-row, .jump-row, .me-row, .sc-row, .wsrow, .row).at {
   background: linear-gradient(var(--keys-mark), var(--keys-mark)) 0 50% / var(--keys-bar) calc(100% - 12px) no-repeat, var(--keys-fill);
 }
-/* On a half of the session's speed switch the bar stands 3 px inside the
-   half: at the half's edge it reads as the line between the halves. */
-.has-keys:not(#pinned, #list, .colbody, #col-side, #session) .sp-mc:nth-of-type(n+3) .sp-oi.at { background-position: 3px 50%, 0 0; }
+/* On a part of the session's speed switch, and of its mode's row, the
+   bar stands 3 px inside the part and is 16 px tall: at the part's edge
+   it reads as the line between two parts. */
+.has-keys:not(#pinned, #list, .colbody, #col-side, #session) :is(.sp-mc:nth-of-type(n+3), .sp-modes) .sp-oi.at { background-position: 3px 50%, 0 0; background-size: var(--keys-bar) 16px, auto; }
 /* A sidebar card that needs the reader keeps its amber ground under the
    bar; where a card has an amber outline (halted, or the open one with
    the keys on it) the bar stands inside it. */

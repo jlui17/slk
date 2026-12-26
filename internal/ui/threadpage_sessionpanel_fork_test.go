@@ -431,7 +431,7 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 			v := base
 			v.Prestart, v.Folder, v.Message, v.Placeholder = true, "/work/project", gui.SessionMessageStarts, sessionPlaceholder(pinned.StateFollowing)
 			v.OptionsNote = fixtureNote
-			return sessionOptionsPanel(v, nil, fixtureChoice, fixtureChrome, fixtureChromeKnown, fixtureModels)
+			return sessionOptionsPanel(v, nil, fixtureChoice, fixtureChrome, fixtureChromeKnown, fixtureModels, claudesession.DefaultOptions.Mode)
 		}
 		switch {
 		case drawn != nil:
@@ -460,7 +460,7 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 			if ranBypass {
 				ran.Mode = claudesession.ModeBypass
 			}
-			v = sessionOptionsPanel(v, tr, ran, fixtureChrome, true, fixtureModels)
+			v = sessionOptionsPanel(v, tr, ran, fixtureChrome, true, fixtureModels, claudesession.DefaultOptions.Mode)
 			if cont || v.ComesBack {
 				v.Continues = v.Choice // Continue, or his message to one that comes back, resumes with what the row shows
 			}
@@ -768,6 +768,13 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 		"fast-unavailable": fastRunning("on", "off"),
 		"fast-pending":     fastRunning("on", ""),
 		"fast-standard":    fastRunning("off", "off"),
+		// A running session whose change of mode Claude Code has not
+		// confirmed: the mode's chip says so, and its list marks no mode.
+		"mode-waiting": func() sessionPageFixture {
+			tr := replayed(t, "plain", open, 10)
+			tr.Apply(claudesession.Event{Key: sessionKey(open), OptionWaiting: &claudesession.OptionWaiting{Option: "mode"}}, fixNow)
+			return build(tr)
+		}(),
 		"fast-went-off": func() sessionPageFixture {
 			fixtureNote = "Fast mode is off: Opus 5.6 has none."
 			defer func() { fixtureNote = "" }()

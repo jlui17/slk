@@ -16590,8 +16590,9 @@ and `tools/pagetest/session-comes-back.mjs`.
 The panel's composer has its controls where T3 Code's composer has its
 own (`ComposerControlsBar`, in the composer's foot row): at the right
 end of the box's foot row, before Send, a chip for the model with its
-effort and one for the permission mode; under the box, on the folder's
-line, where it runs and Chrome (together on a line of their own where
+effort and, before it, one for the permission mode while the mode is
+not the default ("The mode is in the model's picker", below); under the
+box, on the folder's line, where it runs and Chrome (together on a line of their own where
 the panel is too narrow for the folder and them; the two lines are 6 px
 apart, the gap a menu opens over its chip with, so a menu over those
 chips covers the folder's line whole, where at 2 px its edge ran
@@ -16609,7 +16610,8 @@ keyboard's focus is the blue ring. Each opens
 its menu, a layer (`session-option`): j and k move, Enter or a click
 chooses, Esc closes, any other key closes it and does nothing else (in
 the model's picker it does nothing and the picker stays: "The model's
-picker is searched", below).
+picker is searched", below). The mode has no menu of its own: its chip
+and its key open the model's picker.
 What the panel has to say about the options is at the foot row's left,
 in words: "Next session" once the session stopped, a line when a choice
 turned fast mode off, the Bypass warning while a session runs in it.
@@ -16727,10 +16729,212 @@ choice instead. The choice the thread already has sends nothing. Left
 out, since one provider with five models needs none of it: T3 Code's
 provider rail, favourites, "New" badges and jump keys; and → does not
 choose the model it leaves, since the efforts are the same for every
-model here. The mode's menu says under each mode what it does ("Asks
-before each edit and command."), each behind its own shape, as T3
-Code's access menu describes its own; the place and Chrome menus are
-one list each.
+model here. The place and Chrome menus are one list each.
+
+**The mode is in the model's picker** (`modeBtn`, `showModes`,
+`sayMode`, `pickerOf` in `session.js`), as T3 Code's picker has its
+access control in its foot: one picker for the model, the effort, the
+speed and the mode, where the mode had a chip and a menu of its own. At
+the right end of the picker's foot, on the speed's switch's line, a
+button says the mode by its shape and its name, with a chevron that
+points up ("Mode: Auto" to a screen reader). It has the strong line's
+edge at rest, as a chip has under the pointer: while the mode is the
+default it is the one place that says the mode.
+
+The foot is one line at every width: the speed's noun and switch at the
+left, the button at the right, and the speed's line whole under the
+switch, ending before the button, so it never reads as the mode's. A
+name too long for the room beside the switch is said by its shape
+alone, with the chevron ("Ask first", "Accept edits" and "Bypass
+permissions" at 1100), and whole in the button's title and `aria-label`
+(`fitMode`, `data-fold`). It is never said by a part of the name: an
+earlier form said its first word, and "Accept" on a bordered button at
+the bottom right of a popup read as the button that confirms the popup.
+What a running session's speed is set to stands where the switch does, and the
+button folds for those words as for the switch, so none of them is cut
+short. In the narrowest window (480 px: the picker is 244 px wide) the
+shape alone has no room beside the speed's noun: there the noun goes
+and the switch and the button are whole on the line, the speed's line
+takes a second line before the button where it has no room on one, and
+"set at start" goes under a running session's speed. The foot folds
+before the picker is placed (`drawMenu`), since a fold can give the
+speed's line a second line: placed by its height before the fold, the
+picker lay 9 px on the box's chips until the next draw. The
+speed's line is always under the switch, where main had it beside the
+switch in a picker wide enough. Measured: the foot is 62 px tall, where
+main's was 48 with the line beside the switch (a picker 484 px wide in
+a window 1440 wide, 524 at 760, where the panel is under the thread)
+and 60 with the line under it (378 px at 1200, 334 at 1100); in a
+window up to 560 px tall it is 56 px, where main's was 40 (960x520,
+760x420) and 56 (1100x520).
+
+The button shows the mode's list in a box over the lists, above itself,
+their right edges in line. The box lies in the picker's grid and takes
+no room of it, so the picker is one size with the list shown or not. It
+is 288 px wide (T3 Code's access menu's width) where that leaves every
+model's name whole beside it, and else the picker's inner width, 12 px
+in at both sides, so no name shows in part beside it (`fitModes`,
+`sp-mfull`: at 1100 the picker is 334 px and the box 308). Its bottom
+edge lies on the foot's top line, and its shadow is cut at that edge
+(`clip-path`), so the foot's button is not dimmed while its box is
+open. The box is as tall as what is in it: 101 px with one line under
+the name, which is three of the lists' rows (32 px each, the last
+ending 4 px over the foot) and the line it lies on, so its top edge
+stands at the top of a row of both lists. Where it does not (the 28 px
+rows of a window up to 560 px tall, a list that scrolled, words on two
+lines in the 480 px window) the edge goes up to the top of the next row
+that shows under the lists' headings, never across a row's words, again
+when a list under it scrolls (`fitModes`). Its heading, its shapes, the
+name and the line stay together at its top at one set of distances, and
+the room it gains, under a row's height, is its padding under the
+words: 16 px at 960x520, where the box is 117 px, and 15 px at 480
+wide, where it is 133 px. In a window under some 365 px tall the lists
+are shorter than the box, which then lies over the lower part of the
+search field too; under some 330 px it scrolls inside itself, to its
+shapes and words. An earlier form kept the shapes in place and put the
+room over them: it was 132 px at 1440 with an empty line under the
+words, and in a short window it went up to the lists' top with its
+heading on the headings' line and up to 72 px empty between the heading
+and the shapes. It covers the lower rows of the
+effort's list and the right ends of the models' rows (the word Default
+and the check), whole words only; the button is under the effort's
+column, so a box over the button cannot leave that column clear.
+
+The list is its noun, one row of shapes, a mode each with no word, and
+under the row the name and the line ("Asks before each edit and
+command.") of the shape the keyboard or the pointer is on, or of the
+session's mode while the keyboard is in another list. Every mode's
+words lie in the one place, one of them showing (`sayMode`, `.sp-mof`),
+so the place is as tall as the tallest of them at the box's width and
+no shape moves as the keyboard does: one line under the name in the
+288 px box, where every mode's line fits ("Edits without asking. Asks
+before commands." is the longest), and two in the 480 px window. An
+earlier form kept the room of two lines at every width, which stood
+empty under four modes of five. Before a session a list that marks no
+mode says so beside its noun, "Mode · none chosen yet": a config.toml
+that names Bypass permissions, which he has not chosen, starts nothing
+until he chooses a mode here. A shape says its mode's name in its title and its
+`aria-label` and the line in its `aria-description`. The name is quiet
+while it is not the session's mode (`data-preview`). The row is drawn
+as the speed's switch is, so one sign says "chosen" in the whole
+picker: equal parts behind one edge, the session's mode with the
+switch's check before its shape and its fill; a part under the pointer
+or the keyboard is drawn as a row of the lists is, and the keyboard's
+bar stands 3 px inside the part's own edge, 16 px tall, on the speed's
+switch too (`haskeys.css`). Bypass permissions is the last part, the
+amber triangle and no word, also while it is the session's mode: its
+name is under the row, on the foot's button and on its chip.
+In the row ← and → (or h and l, ↑ and ↓, k and j) move and stay at its
+ends, Enter or a click chooses, and every other key does nothing (1 to
+5, a letter, `/`: the search field shows no `/` key while the keyboard
+is in the row). A choice closes the picker and sends
+`set-session-option` as the mode's menu did, with the panel it was made
+in (`for`). A click on a model beside the box chooses the model and takes
+the keyboard to the effort's list, as any choice of a model does: the
+box lies over that list, so it goes and the key line names the lists'
+keys again (`choose`), where the box stayed with the keyboard's row
+under it.
+
+Three rules keep a press on the row to the mode he read, since the row
+holds the one option that widens what a session may do. The words under
+the row name the part a press would choose: a pointer that moves inside
+a part the keyboard is not on (the list came to show under a pointer at
+rest, or an arrow key took the keyboard away) puts the keyboard on it.
+A press waits when the name under the row was changed by something
+other than the device he presses with. A click on a part the words do
+not name (a pointer at rest) names it, says so in a toast and chooses
+nothing, and the name that click put there has the still time too, so
+the second click of a double click chooses nothing either (`namedAt`).
+Enter chooses the keyboard's part, which the pointer can change under
+his key: inside the still time from when the pointer last changed the
+name, by coming onto a part or by that click, Enter chooses nothing and
+says "The name under the row just changed. Read it, then press Enter
+again." (`pointedAt`, `enterShape`). A click on a part the pointer came
+onto waits for neither: it is his own aim at a part he sees, and a
+"click again" there would be one he never asked for. And the search
+field's keys never reach the
+row: when the field takes the cursor (a click, Tab) the list goes and
+the keyboard is on the session's model, as after `/`, and a press on
+the foot's button with the cursor in the field takes the cursor out of
+it; ↑, ↓ and Enter in the field act among the models only.
+
+The list has four ways in, and Esc goes back the way he came. `m` opens
+the picker on the model with the list hidden; → from the last list
+shows it, a click on the foot's button shows it, and from there Esc (or
+the button again) hides it and goes back to the picker ("Esc Back"). `p`, a click on the mode's chip and the row "Choose the
+permission mode…" of the list of actions open the picker with the list
+shown and the keyboard on the session's mode, and Esc there closes the
+picker ("Esc Close"), as it closed the mode's menu (`modeDoor`). While
+the list shows, the mode's chip, where the box has it, is marked open
+as the model's chip is (`aria-expanded`: the ground and the edge). The
+list's rows are hidden rows of the picker until it shows, so the
+keyboard reaches none of them before, and a shape that came to show
+takes no press and no Enter for the still time: `choose` refuses Enter
+on a row `slk.keyStill` does not pass, a row that came to show has its
+still time from then (`page.js`, `stillLeft`), and the page's press
+gate judges the click.
+
+**The mode's chip shows only a mode that is not the default**, as T3
+Code's composer shows its access control only away from its default.
+"The default" is the mode a new session starts in with no choice of
+his: `[claude_code]`'s `permission_mode`, else Claude Code's Auto
+(`follows.defaultChoice().Mode`, which `sessionOptionsPanel` is given;
+`SessionOptionRow.AtDefault`, drawn as `data-default`). slk reads the
+key when it starts and no setting of the page changes it, so the value
+compared is the same for as long as slk runs; a change of the key
+counts from slk's next start, and a thread whose kept mode is then no
+longer the default shows its chip. The page's stylesheet takes the
+chip out (`display: none`), so the row is drawn the same by slk in
+both states and the chip is still what a choice is shown on. Three
+cases always show it: Bypass permissions, which is never the default
+for this (also where the config names it) and keeps its triangle in
+every row it is chosen in, running or stopped; a choice on its way
+(`aria-busy`), from the press on; and a mode Claude Code has not
+confirmed ("not confirmed"). A `permission_mode` that names no mode slk
+offers is not the default either (`CheckOption`): its chip shows the
+name, so the mistake is seen. A choice on its way carries the page's
+sign on its chip, on every option's chip: dim, with the pressed fill
+and the turning arc in its chevron's place (`slk.sign.on` with the
+chevron as the arc's place, so the chip's shape, Bypass permissions'
+triangle among them, stays drawn); a chip folded to no chevron has the
+fill alone. With no chip the mode is read on the
+picker's foot (`m` or `p`) and changed by `p`, by the foot's button and
+by the row of the list of actions. The key line names `m` and `p`
+("m p Model, mode"; before a session with `W` and `b`) and keeps them
+in a narrow line: Tab's hint for the follow, whose button is in sight,
+stands after them and goes first, and "Esc Back to the thread", the
+line's last, goes before them beside a stopped session too (at 760:
+"i Write", "c Continue", "m p Model, mode"). In the new session's
+panel beside a stopped session "Esc Back to the stopped session" stays
+and the line at 760 has no room for the options' keys.
+The chip stands before the model's chip, so the model's chip and Send
+keep their boxes when it comes or goes, and a press on either right
+after acts at once; a press on the chip itself waits out its still
+time as any control that came does.
+
+A chip that is not shown still counts for the still rule of a start.
+Enter with a first message is refused while any chip of the row
+changed inside the still time (`rowStill`), and a chip with no box has
+no still record: the page's rule reads such a control as come that
+moment, which refused the first Enter after the mode went back to the
+default however long he waited. `noteUnshown` keeps, for a chip the
+box does not show, when it stopped showing, and `rowStill` counts the
+still time from then.
+
+In a window too short for the list whole (under 360 px tall at 960
+wide) the box is over the search field too, and the list scrolls inside
+itself and shows its end, the shapes and
+the words, with its noun out of view (`reveal`); it is never cut by the
+picker's edge. The shapes and the words are both whole in view down to
+a window 320 px tall; in a shorter one the list's own scroll cuts the
+top of the shapes.
+
+Rejected: the modes as named rows with a line under each, as the mode's
+menu was and as this list was first built, and the chip always shown,
+built first too (Justin chose T3 Code's way for both from pictures of
+the two, 2026-12-25: one row of shapes, and no chip at the default);
+the chip after the model's (the model's chip would move each time the
+mode changed, under a pointer on its way to it).
 
 **A menu is a popover over its chip** (`drawMenu` in `session.js`,
 placed by `slk.placeLayer`), with its own edge and shadow, as T3
@@ -16768,8 +16972,8 @@ the picker's grid, which put the lists over the search field while
 under its list's foot. The band takes the pointer: a click on an arrow shows the next row
 it hides and chooses nothing (`showHidden`), so no row under an arrow is
 chosen by a pointer (drawn over the rows and letting clicks through, the
-arrow down of the mode's menu chose Bypass permissions, the row under
-it), and the row it brings under the pointer is judged by the still time
+arrow down of the menu the mode then had chose Bypass permissions, the
+row under it), and the row it brings under the pointer is judged by the still time
 as any moved control. The system's scroll bar is no such sign: it shows only while the
 list moves, and a list that ends exactly at a row's edge shows nothing
 of the row under it (the effort list ended at "Extra high" with "Max"
@@ -16849,8 +17053,9 @@ or starts a session. It starts no search either: `/` is the way in, and
 it leaves the keyboard in the panel (the panel's rule that the cursor in
 another field takes the keyboard out does not count the open menu), and
 the picker closes with the keys in the panel after a search as without
-one. The mode's, Where's and Chrome's menus have no field; `/` there
-closes the menu, as any key that is not the menu's does. While the
+one. Where's and Chrome's menus have no field; `/` there
+closes the menu, as any key that is not the menu's does. In the mode's
+row it does nothing, as any key that is not the row's. While the
 cursor is in the field the keyboard's edge is the field's and the picker
 has none (`haskeys.css`), as All keys'. The field is the picker's first
 child, so the stylesheet and the checks count the picker's lists with
@@ -17416,15 +17621,18 @@ table of its own keeps an older binary's writes untouched).
 
 In `bypassPermissions` Claude Code asks for nothing, and the session
 reads a Slack thread other people wrote. So a session runs in it only
-when the reader chose it for that session, in the panel's Mode menu.
-The mode is last in the menu, "Bypass permissions", with one line under
-it: "Claude Code acts without asking." (`sessionBypassWarning` in
-`internal/gui/sessionoptions.go`).
+when the reader chose it for that session, in the mode's list of the
+panel's picker ("The mode is in the model's picker" above). The mode is
+last in the list, "Bypass permissions", with one line under the row
+while the keyboard or the pointer is on it: "Claude Code acts without
+asking." (`sessionBypassWarning` in `internal/gui/sessionoptions.go`).
 
 **The mark** is the warning triangle, amber, wherever the mode is
 named: before its value on the mode's chip, where another mode has its
-own shape, and in its row of the Mode menu, in the slot the other rows'
-shapes have.
+own shape, as its shape in the mode's list, and on the picker's foot
+button while it is the session's mode. Its chip is in the box wherever
+the row's mode is Bypass permissions: the rule that leaves the default
+mode's chip out never counts it as the default.
 
 **The warning** is that sentence, amber, shown once for as long as
 the row's mode is Bypass permissions, where the reader acts
@@ -17473,12 +17681,13 @@ holds all of it on screen at 960x520 and 760x600.
   row that names it (slk writes none), is shown in the row as what it
   says, and refuses the start with a sentence that names the key
   (`bypassRefusal`) until the reader chooses a mode for the session in
-  the Mode menu. It does not fall back to another mode: a reader who
+  the mode's list. It does not fall back to another mode: a reader who
   set the key would get a session in a mode they did not ask for, with
-  nothing said. The menu marks no mode as chosen there
+  nothing said. The list marks no mode as chosen there
   (`bypassToChoose`): the page sends no choice of the item marked
   chosen, and Bypass permissions is one of the modes the refusal asks
-  the reader to choose from. A session that comes back in it keeps the
+  the reader to choose from. The picker's foot button then says the
+  mode the chip says. A session that comes back in it keeps the
   mark on it, as one that runs does: the mode is the one it started
   in, by his choice.
 - *Only in a start or a continue the reader pressed, with the row still
@@ -19897,11 +20106,14 @@ chip: the word of both is `pinned.FailedWord()` (Stopped, triangle,
 amber; `chipWordOf`), as the sidebar's Halted is, where a session he
 ended has the grey square.
 
-**The stopped panel's key line** keeps "Esc Back to the thread" where
-it has no room for all its hints (`stays`), as the new session's panel
-keeps its Esc: "o Open" and "j k Scroll" give way first. "j k Scroll"
-is offered only over a transcript that holds something besides the way
-back.
+**The stopped panel's key line** gives up its hints from the end where
+it has no room for all of them: "Esc Back to the thread" first, then
+"j k Scroll" and "o Open", so "m p Model, mode" stays (the one sign of
+a mode at its default, which has no chip; "The mode's chip shows only a
+mode that is not the default" above). It kept Esc there until the mode
+lost its chip. The new session's panel keeps its Esc (`stays`).
+"j k Scroll" is offered only over a transcript that holds something
+besides the way back.
 
 **One sentence where a message starts a session**: "Tell it what to do
 on this computer" (`sessionPlaceholder(pinned.StateFollowing)`), before

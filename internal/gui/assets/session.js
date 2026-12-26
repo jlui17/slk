@@ -434,6 +434,7 @@
     if (fresh && shownFor) closeMenu();
     shownFor = k;
     fitControls();
+    noteUnshown();
     fit();
     drawMenu();
     overdue();
@@ -1494,7 +1495,20 @@
   // rowStill says the options' row has held still: it says what a start
   // or a continue runs with, and the press names what it shows, which slk
   // acts on only if it is still the thread's.
-  const rowStill = (t) => [...dock.querySelectorAll('.sp-opt')].every((o) => slk.keyStill(o, t));
+  // A chip the box does not show (the mode's while the mode is the
+  // default, session.css) has no place for the still rule to judge it
+  // by: it is still once the still time has passed since slk drew it
+  // (unshownAt, which draw notes), so a mode that goes back to the
+  // default holds a press back as any change of the row does, and a
+  // chip nobody sees holds none back for good.
+  const unshownAt = new WeakMap();
+  function noteUnshown() {
+    for (const o of dock.querySelectorAll('.sp-opt')) {
+      if (o.getClientRects().length) unshownAt.delete(o);
+      else if (!unshownAt.has(o)) unshownAt.set(o, slk.shownStamp());
+    }
+  }
+  const rowStill = (t) => [...dock.querySelectorAll('.sp-opt')].every((o) => (o.getClientRects().length ? slk.keyStill(o, t) : t - (unshownAt.get(o)?.at ?? t) >= pressStillMs));
   // start is a press on the follow, b, which starts a session with
   // nothing typed. Only his own key or click (slk.inAct), and only once
   // the button has been still.
@@ -1863,7 +1877,7 @@
     const opt = e.target.closest('.sp-opt');
     if (opt) {
       if (!inPanel) enter();
-      return menuFor === opt.dataset.option ? closeMenu() : openMenu(opt.dataset.option);
+      return menuShows(opt.dataset.option) ? closeMenu() : openMenu(opt.dataset.option);
     }
     if (!inPanel && e.target !== field) enter();
     slk.keyline();
@@ -1997,9 +2011,8 @@
         return [...o, { keys: ['j', 'k'], label: 'Scroll' }, hide, { keys: ['Esc'], label: 'Back to the thread', run: back }];
       }
       const out = [];
-      // The follow has no letter: Tab reaches it (named after i, the
-      // box it sits over), and Enter presses it while the keyboard is
-      // on it.
+      // The follow has no letter: Tab reaches it, and Enter presses it
+      // while the keyboard is on it.
       const onFollow = followShown() && document.activeElement === followBtn();
       if (onFollow) out.push({ keys: ['↵'], label: 'Follow this thread', run: () => here() && start(followBtn()) });
       if (askBtn(true)) {
@@ -2010,7 +2023,6 @@
         out.push({ keys: ['n'], label: 'Deny', same: `deny ${request}`, run: () => here() && answer(false) });
       }
       if (takes()) out.push({ keys: ['i'], label: 'Write', run: () => here() && slk.cursor(field) });
-      if (followShown() && !onFollow && !panel.contains(document.activeElement)) out.push({ keys: ['Tab'], label: 'To Follow this thread' });
       if (workFold()) {
         workSaid = workInView();
         out.push({ keys: ['r'], label: `${workSaid ? 'Fold' : 'Show'} background work`, run: () => here() && toggleWork() });
@@ -2025,15 +2037,20 @@
       if (running() || ended()) out.push({ keys: ['m', 'p'], label: 'Model, mode' });
       else if (resumes()) out.push({ keys: ['m', 'p', 'b'], label: 'Model, mode, Chrome' });
       else out.push({ keys: ['m', 'p', 'W', 'b'], label: 'Model, mode, where, Chrome' });
+      // Tab's hint stands after the options' keys: m and p are the one
+      // sign of a mode at its default, which has no chip, so in a narrow
+      // line the follow's hint, whose button is in sight, goes first.
+      if (followShown() && !onFollow && !panel.contains(document.activeElement)) out.push({ keys: ['Tab'], label: 'To Follow this thread' });
       out.push(hide);
       out.push(...o);
       // An empty transcript has nothing to scroll (the new session's has
       // its way back alone).
       if (talk.querySelector(':scope > :not(.sp-toold)')) out.push({ keys: ['j', 'k'], label: 'Scroll' });
-      // The Esc of a new session's panel, and of a stopped session's,
-      // stays where the line has no room: the others give way to it, from
-      // the line's end (Scroll, then Open).
-      out.push(newPart() ? { keys: ['Esc'], label: 'Back to the stopped session', run: toSession, stays: true } : { keys: ['Esc'], label: 'Back to the thread', run: back, stays: root.dataset.state === 'stopped' });
+      // The Esc of a new session's panel stays where the line has no
+      // room: the others give way to it, from the line's end. "Back to
+      // the thread" is the line's last and the first to go, a stopped
+      // session's too: the options' keys outlast it.
+      out.push(newPart() ? { keys: ['Esc'], label: 'Back to the stopped session', run: toSession, stays: true } : { keys: ['Esc'], label: 'Back to the thread', run: back });
       return out;
     },
   });
@@ -2097,6 +2114,147 @@
   // Code's composer). columns is the open menu's options, in order.
   const menuOf = (o) => dock.querySelector(`.sp-optmenu[data-option="${o}"]`)?.dataset.in || o;
   const columns = () => [...new Set([...menu.querySelectorAll('.sp-oi')].map((i) => i.dataset.option))];
+  // The mode's list is in the model's picker, as T3 Code's picker has its
+  // permissions: a button at the right of the picker's foot says the mode
+  // (modeBtn) and shows the list over itself (modeOpen), and the mode's
+  // own chip and key open the picker with the list shown (modeDoor). The
+  // mode keeps its chip (menuOf), which shows a choice at once, and which
+  // is in the box only while the mode is not the default (session.css,
+  // data-default); pickerOf is the option whose menu holds option's
+  // list. The list is one row of shapes, a mode each, and under it the
+  // name and the line of the one the keyboard or the pointer is on
+  // (modeSays; the session's mode while the keyboard is elsewhere). Its
+  // rows are hidden rows of the picker until it shows: the keyboard
+  // reaches no hidden row, and a row that comes to show has its still
+  // time from then (page.js, stillLeft).
+  let modeOpen = false;
+  let modeDoor = false;
+  const pickerOf = (o) => (o === 'mode' && optBtn('model') && !optBtn('model').dataset.fixed && dock.querySelector('.sp-optmenu[data-in="model"]') ? 'model' : menuOf(o));
+  const menuShows = (o) => (pickerOf(o) === menuOf(o) ? menuFor === o : modeOpen);
+  const modeBtn = make('button', 'sp-mode');
+  modeBtn.type = 'button';
+  modeBtn.setAttribute('aria-haspopup', 'menu');
+  const modeOpens = '<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 9.5 3.5-3.5 3.5 3.5"/></svg>';
+  const modeSays = make('p', 'sp-msay');
+  const inModes = () => modeOpen && !typing() && menuKb.el()?.dataset.option === 'mode';
+  // sayMode shows the name and the line under the shapes. Every mode's
+  // words lie in the one place, one of them showing (session.css): the
+  // place is as tall as the tallest of them at the box's width, and no
+  // taller, so the box is one height and no shape moves as the keyboard
+  // does.
+  function sayMode() {
+    const list = menu.querySelector('.sp-modes');
+    if (!list || !modeOpen) return;
+    if (list.lastElementChild !== modeSays) list.append(modeSays); // under the shapes, also once slk drew more of them
+    const wordsOf = (row) => [row.title, row.querySelector('.sp-oin')?.textContent || ''];
+    const all = JSON.stringify([...list.querySelectorAll('.sp-oi')].map((row) => [row.dataset.value, ...wordsOf(row)]));
+    if (modeSays.dataset.all !== all) {
+      modeSays.dataset.all = all;
+      modeSays.replaceChildren(...JSON.parse(all).map(([value, name, line]) => {
+        const words = make('span', 'sp-mof');
+        words.dataset.value = value;
+        words.append(Object.assign(make('b', ''), { textContent: name }), line);
+        return words;
+      }));
+    }
+    const row = inModes() ? menuKb.el() : list.querySelector('.sp-oi[aria-checked="true"]');
+    // The name of a mode that is not the session's is quiet (session.css).
+    modeSays.toggleAttribute('data-preview', !!row && row.getAttribute('aria-checked') !== 'true');
+    modeSays.dataset.of = row ? wordsOf(row).join('\n') : '\n';
+    for (const words of modeSays.children) words.toggleAttribute('data-on', words.dataset.value === row?.dataset.value);
+  }
+  // onRow puts the keyboard on a row of the open menu.
+  const onRow = (el) => {
+    const at = menuKb.set(el);
+    sayMode();
+    return at;
+  };
+  // showModes shows the mode's list in the open picker, or hides it, as
+  // modeOpen says: every draw of the picker applies it again.
+  function showModes() {
+    const list = menu.querySelector('.sp-modes');
+    if (!list) modeOpen = false;
+    if (!list) return;
+    list.hidden = !modeOpen;
+    for (const row of list.querySelectorAll('.sp-oi')) {
+      row.hidden = !modeOpen;
+      if (!modeOpen) row.classList.remove('at');
+    }
+    modeBtn.setAttribute('aria-expanded', String(modeOpen));
+    // The mode's chip is marked open while its list shows, as the
+    // model's is while its picker does.
+    if (modeOpen) optBtn('mode')?.setAttribute('aria-expanded', 'true');
+    else optBtn('mode')?.removeAttribute('aria-expanded');
+    sayMode();
+  }
+  // toModes shows the list, or hides it, in the open picker: a change of
+  // the picker under the pointer, which starts its still time.
+  function toModes(on) {
+    if (modeOpen === on || !menu.querySelector('.sp-modes')) return;
+    modeOpen = on;
+    showModes();
+    fitModes();
+    menuChangedAt = slk.shownStamp();
+  }
+  // fitMode says the mode on the foot's button by its name where that
+  // fits whole on the switch's line, else by its shape alone, never by a
+  // part of the name ("Accept" on a button at a popup's foot reads as the
+  // button that confirms it); and where the shape alone has no room
+  // either (a picker under some 270 px wide), the speed's noun gives its
+  // own (session.css, data-fold). The button's title says the name whole.
+  function fitMode() {
+    const foot = modeBtn.parentElement;
+    if (!foot) return;
+    // Its right edge stands at the foot's, inside the foot's padding, while
+    // it fits; a button too wide for the line ends past that.
+    const end = foot.getBoundingClientRect().right - parseFloat(getComputedStyle(foot).paddingRight);
+    // What a running session's speed is set to gives way before the
+    // button does, its name cut short: the button folds for that too.
+    const set = foot.querySelector('.sp-oset .sp-oil');
+    for (const fold of ['', '1', '2']) {
+      if (fold) modeBtn.dataset.fold = fold;
+      else delete modeBtn.dataset.fold;
+      if (modeBtn.getBoundingClientRect().right <= end + 0.5 && !(set && set.scrollWidth > set.clientWidth)) break;
+    }
+  }
+  // fitModes lays the mode's box over the lists (session.css). It takes
+  // the picker's inner width where a model's name would show in part
+  // beside it (sp-mfull). It is as tall as what is in it where its top
+  // edge then stands at the top of a row of both lists: the stylesheet
+  // makes it three of the usual rows tall. Else (the closer rows of a
+  // short window, a list that scrolled, words on two lines in a narrow
+  // picker) the edge goes up to the next row's top, under a row's height
+  // away, so it crosses no word of a list. Its heading, its shapes and
+  // its words stay together at its top, and the room it gains is its
+  // padding under the words. A box taller than the lists is over the
+  // search field and has nothing to cross.
+  function fitModes() {
+    const box = menu.querySelector('.sp-modes');
+    if (!box || box.hidden) return;
+    const lists = [...menu.querySelectorAll('.sp-mc')].slice(0, 2);
+    if (lists.length < 2) return;
+    box.style.paddingBottom = '';
+    menu.classList.remove('sp-mfull');
+    const wordsOf = (el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      return r.getBoundingClientRect();
+    };
+    const names = [...lists[0].querySelectorAll('.sp-oi:not([hidden]) > .sp-oil, .sp-nofind:not([hidden])')].map((el) => wordsOf(el).right);
+    if (box.getBoundingClientRect().left < Math.max(0, ...names) + 8) menu.classList.add('sp-mfull');
+    const b = box.getBoundingClientRect();
+    const area = lists[0].getBoundingClientRect();
+    if (b.top <= area.top + 0.5) return;
+    const under = lists.map((l) => ({ at: l.getBoundingClientRect(), head: l.querySelector(':scope > .sp-ml')?.getBoundingClientRect().bottom ?? area.top, rows: [...l.querySelectorAll(':scope > .sp-oi:not([hidden]), :scope > .sp-nofind:not([hidden])')].map((r) => r.getBoundingClientRect()) }))
+      .filter((l) => l.at.left < b.right && l.at.right > b.left && l.rows.length);
+    // y is a clean place for the edge in a list: the top of one of its
+    // rows that shows under its heading, or under its last row.
+    const clean = (l, y) => y >= l.rows.at(-1).bottom - 1 || l.rows.some((r) => Math.abs(r.top - y) < 1 && r.top >= l.head - 1);
+    const tops = under.flatMap((l) => l.rows.map((r) => r.top)).filter((y) => y <= b.top + 0.5 && y > area.top).sort((x, y) => y - x);
+    const to = tops.find((y) => under.every((l) => clean(l, y))) ?? area.top;
+    const grow = b.top - to;
+    if (grow >= 0.5) box.style.paddingBottom = `${parseFloat(getComputedStyle(box).paddingBottom) + grow}px`;
+  }
   const offeredNoun = (o) => dock.querySelector(`.sp-optmenu[data-option="${o}"]`)?.getAttribute('aria-label') || '';
   // toColumn puts the keyboard on option's choice in the open menu.
   // reveal brings the keyboard's row into view in a list that scrolls (a
@@ -2104,10 +2262,12 @@
   // own list of the model's picker (session.css), under the heading that
   // stays in place (scroll-padding).
   const wholeOf = new WeakMap(); // a picker row's name, whole, by the element that shows it
+  // The mode's list, where it scrolls, shows its end: the shapes and the
+  // words under them (modeSays), its heading out of view.
   const reveal = () => {
     const at = menuKb.el();
-    const list = at?.closest('.sp-mc') || menu;
-    if (at && list.scrollHeight > list.clientHeight) slk.ownScroll(at, (e) => e.scrollIntoView({ block: 'nearest' }));
+    const list = at?.closest('.sp-mc, .sp-modes') || menu;
+    if (at && list.scrollHeight > list.clientHeight) slk.ownScroll(list.contains(modeSays) ? modeSays : at, (e) => e.scrollIntoView({ block: 'nearest' }));
     sayMore();
   };
   // sayMore marks the edges of each list that hide rows, above and below:
@@ -2118,9 +2278,14 @@
       if ((list.dataset.more || '') !== more) list.dataset.more = more;
     }
   }
-  menu.addEventListener('scroll', sayMore, { capture: true, passive: true }); // a scroll does not bubble: the lists' are heard on their way down
+  // A scroll does not bubble: the lists' are heard on their way down. A
+  // list that scrolled has other rows under the mode's box (fitModes).
+  menu.addEventListener('scroll', (e) => {
+    sayMore();
+    if (e.target.classList?.contains('sp-mc')) fitModes();
+  }, { capture: true, passive: true });
   const toColumn = (o) => {
-    menuKb.set(menu.querySelector(`.sp-oi[data-option="${o}"][aria-checked="true"]:not([hidden])`) || menu.querySelector(`.sp-oi[data-option="${o}"]:not([hidden])`));
+    onRow(menu.querySelector(`.sp-oi[data-option="${o}"][aria-checked="true"]:not([hidden])`) || menu.querySelector(`.sp-oi[data-option="${o}"]:not([hidden])`));
     reveal();
   };
 
@@ -2175,7 +2340,7 @@
     const typed = typedWords().join(' ');
     if (!typed) return toColumn(menuFor);
     const rows = found();
-    menuKb.set(rows.find((row) => nameOf(row).startsWith(typed)) || rows[0] || null);
+    onRow(rows.find((row) => nameOf(row).startsWith(typed)) || rows[0] || null);
     reveal();
   }
   // typedLeft is the models his own typing in the field left (every one,
@@ -2192,6 +2357,17 @@
   // of one is refused as before, whatever he typed since.
   let typedLeft = new WeakMap();
   let menuChangedAt = { at: -Infinity };
+  // A press on the mode's row waits when the name under the row was
+  // changed by something other than the device he presses with. namedAt
+  // is when a press on a shape last put that shape's name under the row
+  // (the menu's click, for a pointer at rest): a click on a shape inside
+  // the still time from then chooses nothing. pointedAt is when the
+  // pointer last changed the name, by that press or by coming onto a
+  // shape (pointTo): Enter inside the still time from then chooses
+  // nothing (enterShape). A click on a shape the pointer came onto is his
+  // own aim at a shape he sees, and waits for neither.
+  let namedAt = { at: -Infinity };
+  let pointedAt = { at: -Infinity };
   const boxOf = (el) => {
     const r = el.getBoundingClientRect();
     return [r.left, r.top, r.width, r.height].map(Math.round).join(' ');
@@ -2208,6 +2384,7 @@
   // search puts the cursor in the field, with the keyboard among the
   // models: on its row there, or on the session's model.
   const search = () => {
+    toModes(false);
     if (menuKb.el()?.dataset.option !== menuFor) toColumn(menuFor);
     slk.cursor(searchField, null, { all: true });
   };
@@ -2221,7 +2398,25 @@
     if (!menuKb.el()) toColumn(menuFor);
     slk.cursor(menu);
   }
-  const escMenu = () => (searching() ? endSearch() : closeMenu());
+  // Esc from the mode's list goes back to the picker it was opened in;
+  // from the list the mode's own chip or key opened, it closes the
+  // picker, as it closed the mode's menu.
+  const leavesModes = () => modeOpen && !modeDoor;
+  function leaveModes() {
+    toModes(false);
+    toColumn(columns().filter((o) => o !== 'mode').at(-1));
+  }
+  const escMenu = () => (searching() ? endSearch() : leavesModes() ? leaveModes() : closeMenu());
+  // The cursor comes into the field by a click, or by Tab, while the
+  // mode's list shows: the list goes and the keyboard is on the session's
+  // model, as after / (search), so ↑, ↓ and Enter in the field act among
+  // the models and never on a mode.
+  searchField.addEventListener('focus', () => {
+    if (!modeOpen) return;
+    toModes(false);
+    toColumn(menuFor);
+    slk.keyline();
+  });
   // A click on the field's cap is its key, / or Esc (allkeys.js).
   searchBox.addEventListener('click', (e) => {
     const cap = e.target.closest('kbd');
@@ -2234,17 +2429,19 @@
   // openMenu opens the menu that holds option, with the keyboard on the
   // thread's choice of it, inside his act.
   function openMenu(option) {
-    const of = menuOf(option);
-    if (!shows() || !optBtn(of) || connecting()) return;
+    const own = menuOf(option);
+    const of = pickerOf(option);
+    if (!shows() || !optBtn(own) || connecting()) return;
     // A fixed option (Where or Chrome while a session runs, Chrome on a
     // Mac without it) opens nothing; its title says why, and its key says
     // the same, plainly: nothing is wrong.
-    if (optBtn(of).dataset.fixed) {
-      slk.toast(`${optBtn(of).title.replace(/ \(\w\)$/, '')}.`);
+    if (optBtn(own).dataset.fixed) {
+      slk.toast(`${optBtn(own).title.replace(/ \(\w\)$/, '')}.`);
       return;
     }
     closeMenu();
     menuFor = of;
+    modeOpen = modeDoor = of !== own;
     menu.hidden = false;
     searchField.value = '';
     typedLeft = new WeakMap();
@@ -2284,7 +2481,9 @@
     underMenu = false;
     fitPlaceholder();
     optBtn(menuFor)?.removeAttribute('aria-expanded');
+    optBtn('mode')?.removeAttribute('aria-expanded');
     menuFor = '';
+    modeOpen = modeDoor = false;
     slk.keyline();
   }
   // drawMenu draws the open menu from the items slk drew last; an item
@@ -2319,20 +2518,67 @@
       // drawing of the lists leaves it, and the "No models found." line
       // at the models' foot, as they are, and the search is applied to the
       // rows drawn anew.
-      slk.keyed(menu, [searchBox, ...srcs.map((src) => {
-        const col = make('div', 'sp-mc');
+      // The mode's list is the picker's last piece, over its foot's right
+      // end (session.css), and the foot's last piece is the button that
+      // shows it, the page's own as the search field is.
+      const group = (src, cls) => {
+        const col = make('div', cls);
         col.setAttribute('role', 'group');
         col.setAttribute('aria-label', src.getAttribute('aria-label') || '');
         col.append(...list(src));
         return col;
-      })], undefined, (el) => el.classList.contains('sp-mc'));
+      };
+      // A shape says its mode's name in its title and its label, and its
+      // line as its description.
+      const shapes = (src) => {
+        const col = group(src, 'sp-modes');
+        for (const row of col.querySelectorAll('.sp-oi')) {
+          row.title = row.querySelector('.sp-oil').textContent;
+          row.setAttribute('aria-label', row.title);
+          row.setAttribute('aria-description', row.querySelector('.sp-oin')?.textContent || '');
+        }
+        return col;
+      };
+      const modes = pickerOf('mode') === menuFor && dock.querySelector('.sp-optmenu[data-option="mode"]');
+      slk.keyed(menu, [searchBox, ...srcs.map((src) => group(src, 'sp-mc')), ...(modes ? [shapes(modes)] : [])], undefined, (el) => el.classList.contains('sp-mc') || el.classList.contains('sp-modes'));
       menu.querySelector('.sp-mc').append(noneFound);
+      // The foot is the speed's list, which slk draws for every model
+      // (sessionoptions.go).
+      const foot = [...menu.querySelectorAll('.sp-mc')].at(-1);
+      if (!modes) modeBtn.remove();
+      else if (foot.lastElementChild !== modeBtn) foot.append(modeBtn);
       narrow();
     }
     menu.setAttribute('aria-label', btn.title.replace(/ \(\w\)$/, ''));
     btn.setAttribute('aria-expanded', 'true');
     markPicks();
+    // The foot's button says the mode as the list marks it, a choice on
+    // its way included, by its shape and its name; where the list marks
+    // none (a config that names Bypass permissions, which he has not
+    // chosen), the mode its chip says. It is drawn anew only when that
+    // changes.
+    const shapeRows = [...menu.querySelectorAll('.sp-modes .sp-oi')];
+    const chipSays = optBtn('mode')?.querySelector('b')?.textContent || '';
+    const mode = shapeRows.find((row) => row.getAttribute('aria-checked') === 'true') || shapeRows.find((row) => row.title === chipSays);
+    const says = mode ? mode.dataset.value : `:${chipSays}`;
+    if (shapeRows.length && modeBtn.dataset.says !== says) {
+      modeBtn.dataset.says = says;
+      modeBtn.dataset.value = mode?.dataset.value || '';
+      const name = mode ? mode.title : chipSays;
+      modeBtn.replaceChildren(...(mode ? [mode.querySelector('.sp-ois').cloneNode(true)] : []), Object.assign(make('span', 'sp-mname'), { textContent: name }));
+      modeBtn.insertAdjacentHTML('beforeend', modeOpens);
+      modeBtn.title = name;
+      modeBtn.setAttribute('aria-label', `${offeredNoun('mode')}: ${name}`);
+    }
+    // Before a session a list that marks no mode says so beside its noun:
+    // a config that names Bypass permissions, which he has not chosen,
+    // starts nothing until he chooses one here.
+    const noun = menu.querySelector('.sp-modes > .sp-ml');
+    const nounSays = offeredNoun('mode') + (!running() && !shapeRows.some((row) => row.getAttribute('aria-checked') === 'true') ? ' · none chosen yet' : '');
+    if (noun && noun.textContent !== nounSays) noun.textContent = nounSays;
+    showModes();
     menuKb.mark();
+    sayMode();
     // A search keeps the keyboard on a model while one is left: when slk
     // took its row away, it goes where what he typed puts it (landOn),
     // not to none as in a list (slk.rows), where Enter would do nothing
@@ -2352,6 +2598,10 @@
     const head = document.getElementById('head').getBoundingClientRect();
     const box = fieldRow.getBoundingClientRect();
     menu.style.maxWidth = `${box.width}px`;
+    // The foot folds at that width before the picker is placed: a fold
+    // can give the speed's line a second line, and the picker is placed
+    // by the height it then has.
+    fitMode();
     menu.style.maxHeight = `${Math.max(0, a.top - menuGap - Math.max(8, head.bottom < a.top ? head.bottom + 4 : 0))}px`;
     const edge = box.right;
     const fromChip = a.left + menu.offsetWidth <= edge;
@@ -2374,6 +2624,7 @@
       else l.parentElement.title = wholeOf.get(l);
     }
     sayMore();
+    fitModes();
     const m = menu.getBoundingClientRect();
     const f = field.getBoundingClientRect();
     underMenu = f.left < m.right && m.left < f.right && f.top < m.bottom && m.top < f.bottom;
@@ -2396,15 +2647,21 @@
   // once (showPick).
   function choose(item, t = stillAt(), typed = false) {
     const option = item?.dataset.option;
-    if (!item || !slk.inAct() || menuOf(option) !== menuFor || !offered[option]?.includes(item.dataset.value)) return;
+    if (!item || item.hidden || !slk.inAct() || pickerOf(option) !== menuFor || !offered[option]?.includes(item.dataset.value)) return;
     if (!slk.keyStill(item, t) && !(typed && leftByTyping(item, t))) {
       slk.toast(`The menu just opened or changed. Look, then ${again('Enter')}.`, 'refused');
       return;
     }
     const next = option === menuFor && columns()[1];
     if (searching()) endSearch();
-    if (next) toColumn(next);
-    else closeMenu();
+    // A choice of a model takes the keyboard to the effort's list, which
+    // the mode's box lies over: the box goes, and the key line names the
+    // lists' keys again.
+    if (next) {
+      toModes(false);
+      toColumn(next);
+      slk.keyline();
+    } else closeMenu();
     if (item.getAttribute('aria-checked') === 'true') return;
     // A refusal that comes with another thread's panel showing is not of
     // what the panel shows now: it puts back no chip there and says
@@ -2488,10 +2745,18 @@
         also.append(says.textContent);
       }
     }
-    chip.setAttribute('aria-busy', 'true');
     const before = onItsWay.get(chip.dataset.option);
     onItsWay.set(chip.dataset.option, { box: boxKey(), drawn: pickedFrom(chip.dataset.option), picks: { ...(before?.box === boxKey() ? before.picks : null), [option]: item.dataset.value } });
+    // The chip carries the page's sign from the press on, until slk's
+    // drawing takes the chip's place (unpick): the pressed fill, and the
+    // turning arc in its chevron's place, so its shape stays (Bypass
+    // permissions' triangle). A chip folded to no chevron (fitControls)
+    // has the fill alone.
+    slk.sign.off(chip);
+    chip.setAttribute('aria-busy', 'true');
     fitControls();
+    const opens = chip.querySelector('.sp-opens');
+    slk.sign.on(chip, performance.now(), opens?.getClientRects().length ? opens : false);
     return chip.dataset.option;
   }
   // slkMarks says slk's own drawing of option's menu marks value.
@@ -2517,13 +2782,22 @@
     const at = menuKb.el();
     const of = typing() ? menuFor : at?.dataset.option; // from the search field, among the models it leaves
     const all = [...menu.querySelectorAll('.sp-oi:not([hidden])')].filter((i) => !of || i.dataset.option === of);
-    if (all.length) menuKb.set(all[at ? (all.indexOf(at) + d + all.length) % all.length : d > 0 ? 0 : all.length - 1]);
+    if (all.length) onRow(all[at ? (all.indexOf(at) + d + all.length) % all.length : d > 0 ? 0 : all.length - 1]);
     reveal();
+  }
+  // moveShape moves the keyboard d shapes on in the mode's row, and
+  // stays at its ends.
+  function moveShape(d) {
+    const all = [...menu.querySelectorAll('.sp-modes .sp-oi:not([hidden])')];
+    const to = all[all.indexOf(menuKb.el()) + d];
+    if (to) onRow(to);
   }
   function moveColumn(d) {
     const all = columns();
     const to = all[all.indexOf(menuKb.el()?.dataset.option) + d];
-    if (to) toColumn(to);
+    if (!to) return;
+    toModes(to === 'mode');
+    toColumn(to);
   }
   // A click on an arrow (session.css: its band takes the click, which
   // comes here as a click on the list itself) shows the next row the
@@ -2544,16 +2818,70 @@
   }
   menu.addEventListener('click', (e) => {
     if (e.target === menu || e.target.classList.contains('sp-mc')) showHidden(e.target, e.clientY);
-    else choose(e.target.closest('.sp-oi'), e.timeStamp);
+    else if (e.target.closest('.sp-mode')) {
+      // The foot's button shows the mode's list and hides it; the keyboard
+      // goes with it.
+      const on = !modeOpen;
+      modeDoor = false;
+      // The keyboard goes to the list: the cursor does not stay in the
+      // search field, whose ↑, ↓ and Enter are the models'.
+      if (on && typing()) slk.cursor(menu);
+      if (on) toModes(true);
+      else leaveModes();
+      if (on) toColumn('mode');
+      slk.keyline();
+    } else {
+      // A shape says its mode's name only under the row: a press on one
+      // the words do not name (the list came to show under a pointer at
+      // rest, which then did not move) names it and chooses nothing.
+      const item = e.target.closest('.sp-oi');
+      const shape = item?.dataset.option === 'mode' && modeOpen;
+      if (shape && item !== menuKb.el()) {
+        onRow(item);
+        namedAt = pointedAt = slk.shownStamp();
+        slk.toast(`${item.title} is now named under the row. Read it, then click again.`, 'refused');
+        slk.keyline();
+        return;
+      }
+      // The name that press put under the row has its still time too.
+      if (shape && e.timeStamp - Math.min(namedAt.at, e.timeStamp) < pressStillMs) {
+        slk.toast('The name under the row just changed. Read it, then click again.', 'refused');
+        return;
+      }
+      choose(item, e.timeStamp);
+    }
   });
   // A press in the menu moves no cursor, but one in the search field,
   // which takes it; a press on the field's cap leaves it where it is.
   menu.addEventListener('mousedown', (e) => {
     if (!e.target.closest('.lfilter') || e.target.closest('kbd')) e.preventDefault();
   });
+  // pointTo puts the keyboard on the row the pointer is on. Where that
+  // changes the name under the mode's row, Enter's wait starts.
+  const pointTo = (item) => {
+    const was = modeSays.dataset.of;
+    onRow(item);
+    if (modeSays.dataset.of !== was) pointedAt = slk.shownStamp();
+  };
+  // enterShape is Enter on the keyboard's shape of the mode's row.
+  function enterShape(t = stillAt()) {
+    if (t - Math.min(pointedAt.at, t) < pressStillMs) {
+      slk.toast(`The name under the row just changed. Read it, then ${again('Enter')}.`, 'refused');
+      return;
+    }
+    choose(menuKb.el(), t);
+  }
   menu.addEventListener('mouseover', (e) => {
     const item = e.target.closest('.sp-oi');
-    if (item && slk.pointerMoved()) menuKb.set(item);
+    if (item && slk.pointerMoved()) pointTo(item);
+  });
+  // The pointer in a shape the keyboard is not on (the list came to show
+  // under a pointer at rest, or an arrow key took the keyboard away): its
+  // next move inside the shape puts the keyboard on it, so the words
+  // under the row name the mode a press there would choose.
+  menu.addEventListener('mousemove', (e) => {
+    const item = e.target.closest('.sp-modes .sp-oi');
+    if (item && item !== menuKb.el() && slk.pointerMoved()) pointTo(item);
   });
   const menuLayer = slk.layer({ name: 'session-option', label: "the session's option menu", rank: slk.rank.menu, open: () => !menu.hidden, el: () => menu, row: () => menuKb.el(), repeats: ['j', 'k'], close: closeMenu });
   menuLayer.mode = slk.mode({
@@ -2562,13 +2890,17 @@
     // → move its caret, Enter chooses only while a model is found, and
     // Esc clears the search or, from an empty field, goes back to the
     // picker (All keys' words, allkeys.js).
-    hints: () => [
+    hints: () => (inModes() ? [
+      { keys: ['←', '→'], label: 'Move' },
+      { keys: ['↵'], label: 'Choose', run: () => enterShape() },
+      { keys: ['Esc'], label: leavesModes() ? 'Back' : 'Close', run: escMenu },
+    ] : [
       ...(typing() && !found().length ? [] : [{ keys: ['↑', '↓'], label: 'Move' }]),
       ...(columns().length > 1 && !typing() ? [{ keys: ['←', '→'], label: columns().map((o, i) => (i ? offeredNoun(o).toLowerCase() : offeredNoun(o))).join(', ').replace(/, ([^,]*)$/, ' or $1') }] : []),
       ...(typing() && !found().length ? [] : [{ keys: ['↵'], label: 'Choose', run: () => choose(menuKb.el()) }]),
       ...(searchable() && !typing() ? [{ keys: ['/'], label: 'Search', run: search }] : []),
-      { keys: ['Esc'], label: !searching() ? 'Close' : searchField.value ? 'Clear' : 'Back', run: escMenu },
-    ],
+      { keys: ['Esc'], label: !searching() ? (leavesModes() ? 'Back' : 'Close') : searchField.value ? 'Clear' : 'Back', run: escMenu },
+    ]),
   });
   // Its keys, ahead of every other while it is open: ↑ ↓ (or j k) move
   // in a list, ← → (or h l) between the lists of a menu that has
@@ -2586,7 +2918,21 @@
     const inField = typing();
     if (inField && !['ArrowDown', 'ArrowUp', 'Enter', 'Escape'].includes(e.key)) return;
     const cols = columns().length > 1;
-    const own = {
+    // In the mode's row the arrows move among its shapes (↑ and ↓ as ←
+    // and →, as on the speed's switch), Enter chooses and Esc leaves;
+    // every other key does nothing.
+    const own = inModes() ? {
+      ArrowRight: () => moveShape(1),
+      l: () => moveShape(1),
+      ArrowDown: () => moveShape(1),
+      j: () => moveShape(1),
+      ArrowLeft: () => moveShape(-1),
+      h: () => moveShape(-1),
+      ArrowUp: () => moveShape(-1),
+      k: () => moveShape(-1),
+      Enter: () => enterShape(e.timeStamp),
+      Escape: escMenu,
+    } : {
       ArrowDown: () => moveRow(1),
       j: () => moveRow(1),
       ArrowUp: () => moveRow(-1),

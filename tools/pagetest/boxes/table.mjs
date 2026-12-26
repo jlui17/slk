@@ -111,7 +111,11 @@ export const messageBoxes = [
     send: { sel: '#session .sp-send', then: 'empties', changes: 'working' },
     controls: [
       { sel: '#session .sp-int', what: 'Interrupt', press: 'stays', scene: 'working' },
-      ...['model', 'mode'].map((o) => ({ sel: `#session .sp-opt[data-option="${o}"]`, what: `the ${o} option`, press: 'menu' })),
+      { sel: '#session .sp-opt[data-option="model"]', what: 'the model option', press: 'menu' },
+      // The mode's chip is in the box only while the mode is not the one a
+      // session starts in with no choice of his (session.css,
+      // data-default): the options scene has Accept edits.
+      { sel: '#session .sp-opt[data-option="mode"]', what: 'the mode option', press: 'menu', scene: 'options' },
       // Set when a session starts: while one runs a press opens nothing
       // and says so.
       ...['where', 'chrome'].map((o) => ({ sel: `#session .sp-opt[data-option="${o}"]`, what: `the ${o} option`, press: 'stays' })),

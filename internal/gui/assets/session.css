@@ -350,8 +350,18 @@
    step further; the keyboard's focus is the blue ring. A choice on its
    way to slk shows on the chip dim (aria-busy), as an interrupt on its
    way does on its button. */
-[data-look="t3"] #session .sp-opts { flex: 0 1 auto; display: flex; align-items: center; gap: 2px; min-width: 0; }
+[data-look="t3"] #session .sp-opts { flex: 0 1 auto; display: flex; align-items: center; gap: 6px; min-width: 0; }
 [data-look="t3"] #session .sp-og { flex: none; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+/* The mode's chip is in the box only while the mode is not the one a
+   new session starts in with no choice of his (data-default, from slk),
+   as T3 Code's composer shows its permissions: at the default the
+   picker's foot says the mode. A choice on its way (aria-busy) shows its
+   chip from the press on, and Bypass permissions is never the default,
+   so its chip and triangle are always there. The chip stands before the
+   model's: when it comes or goes, the model's chip and the box's button
+   stay where they are. */
+[data-look="t3"] #session .sp-og:has(> .sp-opt[data-option="mode"]) { order: -1; }
+[data-look="t3"] #session .sp-og:has(> .sp-opt[data-default="true"]:not([aria-busy])) { display: none; }
 [data-look="t3"] #session .sp-next { font: 500 12px/18px var(--label-face); color: var(--ink-muted); white-space: nowrap; }
 [data-look="t3"] #session .sp-opt {
   display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 7px; min-width: 0;
@@ -451,7 +461,7 @@
    place over it, 4 px under the list's edge, and an arrow under that and
    at its foot where rows hide (--sp-more, below): a row brought into
    view stops short of all of it. */
-[data-look="t3"] .sp-menu:not(.sp-cols), [data-look="t3"] .sp-menu .sp-mc:nth-of-type(-n+2) {
+[data-look="t3"] .sp-menu:not(.sp-cols), [data-look="t3"] .sp-menu .sp-mc:nth-of-type(-n+2), [data-look="t3"] .sp-menu .sp-modes {
   overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent;
   scroll-padding: calc(4px + var(--sp-head) + var(--sp-more)) 0 var(--sp-more);
 }
@@ -582,8 +592,10 @@
   flex: none; width: auto; height: 28px; gap: 5px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 0; font-size: 12.5px;
 }
 [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) :is(.sp-oi, .sp-ox) > .sp-oil { display: inline-flex; gap: 4px; overflow: visible; }
+/* The switch's second part is the one after its first: the foot's last
+   button is the mode's (below). */
 [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) :is(.sp-oi, .sp-ox):first-of-type { border-radius: 8px 0 0 8px; }
-[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) :is(.sp-oi, .sp-ox):last-of-type { margin: 0 12px 0 -1px; border-radius: 0 8px 8px 0; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) :is(.sp-oi, .sp-ox) + :is(.sp-oi, .sp-ox) { margin: 0 12px 0 -1px; border-radius: 0 8px 8px 0; }
 [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) :is(.sp-oi, .sp-ox)[aria-checked="true"] { background: var(--hover); font-weight: 600; }
 [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-oi.at { background: var(--sel); }
 [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-oi::after { display: none; }
@@ -594,6 +606,97 @@
 [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-ois:empty { display: none; }
 [data-look="t3"] .sp-menu .sp-oln { flex: 1 0 200px; min-width: 0; margin: 0; font: 400 12px/15px var(--label-face); color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-oset { flex: 1; }
+/* The mode in the model's picker, as T3 Code's picker has its
+   permissions: a button at the right end of the foot says the mode, by
+   its shape and name, with a chevron that points up, where its list
+   shows. The button has the strong line's edge at rest, as a chip has
+   under the pointer: it is the one sign of the mode while that is the
+   default, which has no chip.
+   The foot is one line: the speed's noun and switch, and the button at
+   the right end of the same line, whatever its name; the speed's line
+   stands whole under the switch and ends before the button, so it never
+   reads as the mode's. A name too long for the room beside the switch
+   is said by its shape alone, never by a part of it (session.js,
+   fitMode: data-fold), and whole in the button's title; where the shape
+   alone has no room either (a 480 px window) the speed's noun goes, and
+   the switch and the button are whole on the line; there the speed's
+   line takes a second line before the button, where it has no room on
+   one, and "set at start" goes under a running session's speed where the
+   line has no room for both. What a running
+   session's speed is set to stands where the switch does, on one line.
+   The list is a box over the lists, above the button, their right edges
+   in line, on the picker's ground behind a line. It lies in the picker's
+   grid over the search field and the lists and takes no room of it, so
+   the picker is one size with the list shown or not. It is 288 px wide,
+   T3 Code's, where that leaves the models' names whole beside it, and
+   else the picker's inner width, 12 px in at both sides (sp-mfull), so
+   no name shows in part beside it. Its bottom edge lies on the foot's
+   top line, and its shadow is cut there, so the foot and its button are
+   not dimmed under it. It is as tall as what is in it, 101 px with one
+   line under the name: three of the lists' rows (32 px each, the last
+   ending 4 px over the foot) and the line it lies on, so its top edge
+   stands at a row's top. Where it does not (closer rows, a list that
+   scrolled, words on two lines) the edge goes up to the next row's top,
+   never across a row's words, and the room, under a row's height, is
+   under its words (session.js, fitModes, which gives it the padding for
+   that). In a window too short for it whole it
+   scrolls inside itself (the rule of the picker's lists, above) and
+   shows its end, the shapes and the words, with its noun out of view
+   (session.js, reveal).
+   The list is its noun, one row of shapes, a mode each, and under the
+   row the name and the line of the one the keyboard or the pointer is
+   on. Every mode's words lie in that one place, one of them showing
+   (session.js, sayMode): it is as tall as the tallest, one line under
+   the name in the 288 px box, so no shape moves as the keyboard does and
+   nothing empty is kept under the words; the name is quiet while it is
+   not the session's mode. The row is drawn as the speed's switch: equal
+   parts behind one edge, the session's mode with the switch's check
+   before its shape and its fill, a part under the pointer or the
+   keyboard as a row of the lists (haskeys.css draws the keyboard's bar
+   inside the part's edge). No part has a word: Bypass permissions'
+   triangle is amber, as on its chip, and its name is under the row. */
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3):has(> .sp-mode) { display: grid; grid-template-columns: auto auto auto minmax(0, 1fr) auto; padding-bottom: 8px; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3):has(> .sp-mode) .sp-oln { grid-area: 2 / 1 / 3 / 5; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3):has(> .sp-mode) .sp-oi + .sp-oi, [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3):has(> .sp-mode) .sp-ox + .sp-ox { margin-right: 8px; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3):has(> .sp-mode) .sp-oset { grid-area: 1 / 2 / 2 / 4; display: grid; grid-template-columns: auto auto; justify-content: start; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3):has(> .sp-mode) .sp-oset .sp-oin { grid-column: 1 / -1; }
+[data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3):has(> .sp-mode) .sp-fix { white-space: nowrap; }
+[data-look="t3"] .sp-menu .sp-mode {
+  grid-area: 1 / 5 / 2 / 6; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 5px 0 7px; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: none; font: 400 12.5px/20px var(--label-face); color: var(--ink-bold); white-space: nowrap; cursor: pointer;
+}
+[data-look="t3"] .sp-menu .sp-mode:hover, [data-look="t3"] .sp-menu .sp-mode[aria-expanded="true"] { background: var(--hover); }
+[data-look="t3"] .sp-menu .sp-mode[data-value="bypassPermissions"] .sp-ois { color: var(--pn-amber); }
+[data-look="t3"] .sp-menu .sp-mode > svg.i { color: var(--ink-muted); }
+[data-look="t3"] .sp-menu .sp-mode[data-fold] .sp-mname { display: none; }
+[data-look="t3"] .sp-menu .sp-mc:has(> .sp-mode[data-fold="2"]) > .sp-ml { display: none; }
+[data-look="t3"] .sp-menu .sp-mc:has(> .sp-mode[data-fold="2"]) .sp-oset { display: flex; margin-right: 8px; }
+[data-look="t3"] .sp-menu .sp-mc:has(> .sp-mode[data-fold="2"]) .sp-oln { white-space: normal; }
+[data-look="t3"] .sp-menu .sp-modes {
+  position: absolute; grid-area: 1 / 1 / 3 / -1; right: 12px; bottom: -1px; z-index: 3; box-sizing: border-box; display: flex; flex-wrap: wrap; align-content: flex-start;
+  width: 288px; max-width: calc(100% - 24px); max-height: calc(100% - 4px); padding: 2px 8px 6px; scroll-padding: 0;
+  background: var(--float); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--pop-shadow); clip-path: inset(-40px -40px 0 -40px);
+}
+[data-look="t3"] .sp-menu.sp-mfull .sp-modes { left: 12px; width: auto; }
+[data-look="t3"] .sp-menu .sp-modes[hidden] { display: none; }
+[data-look="t3"] .sp-menu .sp-modes .sp-ml { position: static; flex: 0 0 100%; padding: 2px; box-shadow: none; }
+[data-look="t3"] .sp-menu .sp-modes .sp-oi { display: flex; flex: 1 1 0; justify-content: center; gap: 4px; width: auto; min-width: 0; height: 28px; margin-left: -1px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 0; font-size: 12.5px; }
+[data-look="t3"] .sp-menu .sp-modes .sp-oi:first-of-type { margin-left: 0; border-radius: 8px 0 0 8px; }
+[data-look="t3"] .sp-menu .sp-modes .sp-oi:last-of-type { border-radius: 0 8px 8px 0; }
+[data-look="t3"] .sp-menu .sp-modes .sp-oi .sp-oil { gap: 0; font-size: 0; }
+[data-look="t3"] .sp-menu .sp-modes .sp-oi .sp-oin { display: none; }
+[data-look="t3"] .sp-menu .sp-modes .sp-oi::after { display: none; }
+[data-look="t3"] .sp-menu .sp-modes .sp-oi[aria-checked="true"] { background: var(--hover); }
+[data-look="t3"] .sp-menu .sp-modes .sp-oi[aria-checked="true"]::before { content: "✓"; color: var(--ink-name); }
+[data-look="t3"] .sp-menu .sp-modes .sp-oi[aria-busy]::before { opacity: 0.64; }
+[data-look="t3"] .sp-menu .sp-msay { display: grid; grid-template-columns: minmax(0, 1fr); flex: 0 0 100%; margin: 0; padding: 4px 2px 0; font: 400 12px/17px var(--label-face); color: var(--ink-muted); }
+[data-look="t3"] .sp-menu .sp-msay .sp-mof { grid-area: 1 / 1; visibility: hidden; }
+[data-look="t3"] .sp-menu .sp-msay .sp-mof[data-on] { visibility: visible; }
+[data-look="t3"] .sp-menu .sp-msay b { display: block; font: 400 13.5px/20px var(--label-face); color: var(--ink-bold); }
+[data-look="t3"] .sp-menu .sp-msay[data-preview] b { color: var(--ink-muted); }
+/* "/" is no key of the mode's row: while the keyboard is in the row the
+   search field shows no key. */
+[data-look="t3"] .sp-menu:has(> .sp-modes .sp-oi.at) > .lfilter kbd { display: none; }
 /* A short window: closer rows, so the model's picker is whole between
    the thread's header and its chip down to a window about 460 px tall. */
 @media (max-height: 560px) {
@@ -601,7 +704,9 @@
   [data-look="t3"] .sp-menu .sp-ml { padding: 4px 9px 2px; }
   [data-look="t3"] .sp-menu .sp-oi { height: 28px; }
   [data-look="t3"] .sp-menu .sp-oi:has(.sp-oin) { height: auto; padding: 4px 9px; }
+  [data-look="t3"] .sp-menu .sp-modes .sp-oi { height: 28px; padding: 0 6px; } /* a shape's line is under the row, not in it: one height */
   [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) { min-height: 40px; padding: 4px 12px; }
+  [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3):has(> .sp-mode) { padding-bottom: 4px; }
   [data-look="t3"] .sp-menu .sp-mc:nth-of-type(n+3) .sp-ml { padding: 0 12px 0 0; }
 }
 [data-look="t3"] .sp-menu svg.i { width: 13px; height: 13px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }

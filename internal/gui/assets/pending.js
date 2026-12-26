@@ -245,16 +245,17 @@
   // dim, and the arc itself once shown says the wait is long enough to
   // notice. off takes it off el.
   const sign = {
-    on(el, shown = true) {
+    on(el, shown = true, place = null) {
       el.classList.add('taken');
       el.setAttribute('aria-busy', 'true');
-      const glyph = glyphOf(el);
+      if (place === false) return;
+      const glyph = !place && glyphOf(el);
       if (glyph) {
         glyph.classList.add('taken-slot');
         return put(glyph);
       }
-      const slot = slotOf(el);
-      const icon = !slot && iconOf(el);
+      const slot = !place && slotOf(el);
+      const icon = place || (!slot && iconOf(el));
       if (icon) {
         // The icon keeps its room and is not drawn; the arc is laid on it.
         icon.classList.add('taken-slot');
@@ -299,12 +300,15 @@
   // slk.sign is the sign for a sender whose wait ends some other way than
   // with slk's answer (an app's button waits for the app, press.js): it
   // posts with on: null, puts the sign on el with the time of the press
-  // (performance.now()) and takes it off itself.
+  // (performance.now()) and takes it off itself. place, if given, is the
+  // icon of el whose place the arc takes, where that is not its first (a
+  // chip whose first icon says its value: session.js), or false for the
+  // fill alone.
   slk.sign = {
-    on(el, since) {
+    on(el, since, place = null) {
       const wait = arcAfter - (performance.now() - since);
-      sign.on(el, !(wait > 0));
-      if (wait > 0) setTimeout(() => el.classList.contains('taken') && !el.querySelector('.taken-arc') && (sign.off(el), sign.on(el)), wait);
+      sign.on(el, !(wait > 0), place);
+      if (wait > 0 && place === null) setTimeout(() => el.classList.contains('taken') && !el.querySelector('.taken-arc') && (sign.off(el), sign.on(el)), wait);
     },
     off: sign.off,
   };

@@ -549,7 +549,7 @@ func TestBypass_ARunningSessionIsNeverChangedToIt(t *testing.T) {
 // Nothing but the reader's choice starts a session with it. [claude_code]
 // cannot make it the default and a kept row cannot hold it: either
 // refuses the start with a sentence, falling back to no other mode, until
-// the reader chooses a mode for the session in the Mode menu.
+// the reader chooses a mode for the session in the mode's list.
 func TestBypass_ConfigAndKeptOptionsNamingItRefuseTheStart(t *testing.T) {
 	for _, choose := range []string{"bypassPermissions", "plan"} {
 		// [claude_code] permission_mode = "bypassPermissions".
@@ -720,5 +720,15 @@ func TestBypass_AStartTheHostRefusedLeavesNoRecord(t *testing.T) {
 	}
 	if v := panelOf(app, k); v.Stopped == nil || v.Stopped.Continue || rowsOf(v)["mode"].Warn {
 		t.Errorf("the panel after the refusal: %+v; want stopped, with no Continue", v.Stopped)
+	}
+}
+
+// The two refusals of a start that would run with Bypass permissions say
+// where a mode is chosen now: the mode's list, by its key.
+func TestBypassRefusals_NameTheModesListAndItsKey(t *testing.T) {
+	for _, why := range []string{bypassNotDefault, bypassNotKept} {
+		if strings.Contains(why, "Mode menu") || !strings.Contains(why, "the mode's list (p)") {
+			t.Errorf("the refusal %q names a Mode menu, which is gone; want the mode's list (p)", why)
+		}
 	}
 }

@@ -133,10 +133,10 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 		v.New = &next
 	}
 	v.For = sessionRowFor(v, canContinue)
-	v.HostNote = a.follows.hostNote(v.Running || v.ComesBack)                                       // threadpage_sessionhost_fork.go
-	v.OptionsNote = a.follows.fastWentOff[k]                                                        // threadpage_sessionfast_fork.go
-	v = sessionOptionsPanel(v, t, shown, a.follows.chrome, a.follows.chromeKnown, a.follows.models) // threadpage_sessionoptions_fork.go
-	return a.follows.bypassToChoose(k, v)                                                           // threadpage_sessionbypass_fork.go
+	v.HostNote = a.follows.hostNote(v.Running || v.ComesBack)                                                                       // threadpage_sessionhost_fork.go
+	v.OptionsNote = a.follows.fastWentOff[k]                                                                                        // threadpage_sessionfast_fork.go
+	v = sessionOptionsPanel(v, t, shown, a.follows.chrome, a.follows.chromeKnown, a.follows.models, a.follows.defaultChoice().Mode) // threadpage_sessionoptions_fork.go
+	return a.follows.bypassToChoose(k, v)                                                                                           // threadpage_sessionbypass_fork.go
 }
 
 // sessionMessageOf says on v what his message does while no process

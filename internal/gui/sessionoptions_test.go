@@ -263,7 +263,7 @@ func TestSessionOptionsHTML_BypassPermissions(t *testing.T) {
 	mode := SessionOptionRow{Option: "mode", Noun: "Mode", Key: "p", Value: "Bypass permissions", Name: "bypassPermissions", Warn: true, Choices: []SessionOptionChoice{
 		{Name: "auto", Label: "Auto"}, {Name: "bypassPermissions", Label: "Bypass permissions", Chosen: true, Warn: true}}}
 	button := `aria-label="Mode: Bypass permissions"><span class="sp-mark">` + tri + `</span><b>Bypass permissions</b>` + sessionIcon("opens", "sp-opens") + `</button>`
-	menu := `aria-checked="false"><span class="sp-oil"><span class="sp-ois">` + auto + `</span>Auto</span><span class="sp-oin">Claude Code&#39;s own check decides what to ask about.</span></button>` +
+	menu := `aria-checked="false"><span class="sp-oil"><span class="sp-ois">` + auto + `</span>Auto</span><span class="sp-oin">Claude Code&#39;s check decides when to ask.</span></button>` +
 		`<button type="button" class="sp-oi" role="menuitemradio" data-option="mode" data-value="bypassPermissions" aria-checked="true"><span class="sp-oil"><span class="sp-ois">` + tri + `</span>Bypass permissions</span><span class="sp-oin">Claude Code acts without asking.</span></button>`
 	for name, c := range map[string]struct {
 		v    SessionPanel
@@ -291,5 +291,37 @@ func TestSessionOptionsHTML_BypassPermissions(t *testing.T) {
 		if n := strings.Count(got, `class="sp-warn`); n != 1 {
 			t.Errorf("%s: the warning shows %d times:\n%s", name, n, got)
 		}
+	}
+}
+
+// Each mode's line under its name in the mode's box is short enough for
+// one line of the box (the page check session-chips holds the width):
+// Accept edits' says both halves of what it does.
+func TestSessionOptionsHTML_AcceptEditsLine(t *testing.T) {
+	mode := SessionOptionRow{Option: "mode", Noun: "Mode", Key: "p", Value: "Auto", Name: "auto", Choices: []SessionOptionChoice{
+		{Name: "acceptEdits", Label: "Accept edits"}, {Name: "auto", Label: "Auto", Chosen: true}}}
+	got := renderSessionPanel(SessionPanel{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.000100", Folder: "/src/kiosk", Prestart: true, Options: []SessionOptionRow{mode}})
+	if want := `Accept edits</span><span class="sp-oin">Edits without asking. Asks before commands.</span></button>`; !strings.Contains(got, want) {
+		t.Errorf("no %s in\n%s", want, got)
+	}
+}
+
+// The mode's chip carries data-default while the mode is the one a new
+// session starts in with no choice of his (AtDefault): the page leaves
+// that chip out of the box (session.css). Its menu is drawn all the
+// same, for the picker.
+func TestSessionOptionsHTML_TheModeAtItsDefault(t *testing.T) {
+	row := func(at bool) string {
+		return sessionOptionsHTML(SessionPanel{Prestart: true, Options: []SessionOptionRow{
+			{Option: "model", Noun: "Model", Key: "m", Value: "Opus 5.6", Name: "opus", Choices: []SessionOptionChoice{{Name: "opus", Label: "Opus 5.6", Chosen: true}}},
+			{Option: "mode", Noun: "Mode", Key: "p", Value: "Auto", Name: "auto", AtDefault: at, Choices: []SessionOptionChoice{{Name: "auto", Label: "Auto", Chosen: true}, {Name: "plan", Label: "Plan"}}},
+		}})
+	}
+	const chip = `<button type="button" class="sp-opt" data-option="mode" data-key="p" data-default="true" aria-haspopup="menu"`
+	if got := row(true); strings.Count(got, `data-default`) != 1 || !strings.Contains(got, chip) || !strings.Contains(got, `<div class="sp-optmenu" data-option="mode"`) {
+		t.Errorf("the mode at its default: the chip is not marked once, or its menu is gone:\n%s", got)
+	}
+	if got := row(false); strings.Contains(got, `data-default`) {
+		t.Errorf("a mode that is not the default is marked as it:\n%s", got)
 	}
 }

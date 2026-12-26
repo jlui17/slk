@@ -221,12 +221,15 @@ const rows = [
   { name: 'the pinned sidebar', t3: true, host: '#pinned .pn-list', hears: '#pinned', rows: '#pinned .pn-row', end: 'bottom', more: async () => false, arrive: async () => { await closeCover(); await until(async () => (await count('#pinned .pn-row')) >= N); } },
   { name: 'the Claude Code panel', t3: true, host: '#session .sp-scroll', rows: '#session .sp-scroll > *', end: 'top', more: async () => false, arrive: async () => { state.session = true; s.push('session'); await caughtUp(); await page.asReader("slk.pinned.view('thread')"); await until(() => js("!!document.querySelector('#session .sp-scroll')?.getClientRects().length")); } },
   { ...box("the Claude Code panel's box", '#session-box', async () => { await page.asReader("(slk.session.leave(), slk.pinnedList.leave(), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(document.getElementById('thread')), true)"); await page.key('l'); await page.key('i'); }), t3: true },
-  // The panel's option menus, in a window too short for them (260 px:
-  // each then holds over 100 px more than it shows). The mode's menu
-  // scrolls itself; the model's picker scrolls its lists, and the menu
-  // hears their scroll to say which edge hides rows (session.js, sayMore).
-  { name: "the Claude Code panel's mode menu, in a short window", t3: true, host: '.sp-menu', rows: '.sp-menu .sp-oi', end: 'bottom', more: async () => false,
-    arrive: async () => { await page.size(1440, 260); await sleep(300); await toPanel(); await optionMenu('p', ':not(.sp-cols)'); },
+  // The model's picker, in a window too short for it (260 px). The mode's
+  // list is one row of shapes over the picker's foot and scrolls inside
+  // itself: it holds some 40 px more than it shows (least), and comes at
+  // its end, its shapes and words, so the wheel takes it to its top. The
+  // picker scrolls its lists, each over 100 px more than it shows, and
+  // the menu hears their scroll to say which edge hides rows (session.js,
+  // sayMore).
+  { name: "the mode's list of the Claude Code panel's model picker, in a short window", t3: true, host: '.sp-menu .sp-modes', rows: '.sp-menu .sp-modes .sp-oi', end: 'top', least: 40, more: async () => false,
+    arrive: async () => { await page.size(1440, 260); await sleep(300); await toPanel(); await optionMenu('p', '.sp-cols'); },
     leave: () => page.key('Escape') },
   { name: "the effort list of the Claude Code panel's model picker, in a short window", t3: true, host: '.sp-menu .sp-mc:nth-of-type(2)', hears: '.sp-menu', rows: '.sp-menu .sp-mc:nth-of-type(2) .sp-oi', end: 'bottom', more: async () => false,
     arrive: () => optionMenu('m', '.sp-cols'),
@@ -263,7 +266,7 @@ for (const row of rows) {
   const r0 = await count(row.rows);
   const p0 = s.posts.length;
   const c0 = page.consoleLines.length;
-  const scrolled = r0 > 0 && (await js(`(() => { const e = document.querySelector(${JSON.stringify(row.host)}); return e.scrollHeight > e.clientHeight + 100; })()`));
+  const scrolled = r0 > 0 && (await js(`(() => { const e = document.querySelector(${JSON.stringify(row.host)}); return e.scrollHeight > e.clientHeight + ${row.least ?? 100}; })()`));
   // where is how far the box's text and what it draws of it are scrolled.
   const where = () => js(`[${JSON.stringify(row.host)}, ${JSON.stringify(row.drawn)}].map((q) => Math.round(document.querySelector(q).scrollTop))`);
   const drawnAt = row.drawn ? await where() : null;

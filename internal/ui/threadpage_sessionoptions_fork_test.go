@@ -687,3 +687,71 @@ func TestSessionOptions_TheEffortIsInTheModelsButton(t *testing.T) {
 		t.Errorf("with an effort chosen: %+v", r)
 	}
 }
+
+// A permission_mode in config.toml that names no mode slk offers is not
+// "the default": the row says the name it was given and its chip shows,
+// so a typing mistake there is seen in the box.
+func TestSessionOptions_AnUnknownModeInTheConfigShowsItsChip(t *testing.T) {
+	app, fakes, _, k, pageURL := optionsApp(t)
+	c := testSessionConfig
+	c.Defaults.Mode = "yolo"
+	app.SetSessionHost(fakeSessionHost{fakes}, c)
+	readOptions(t, app, pageURL, k)
+	r := rowOf(app, k)["mode"]
+	if r.Name != "yolo" {
+		t.Fatalf("with permission_mode yolo in the config the mode's row is %q; want the name the config gives", r.Name)
+	}
+	if r.AtDefault {
+		t.Errorf("with permission_mode yolo in the config the row says the mode is at its default, which leaves its chip out: only a mode slk offers can be the default")
+	}
+}
+
+// The mode's chip is not drawn in the box while the mode is the one a
+// new session starts in with no choice of his: [claude_code]'s
+// permission_mode, else Claude Code's own (Auto). The row says so
+// (AtDefault) and the page leaves the chip out. Bypass permissions is
+// never that: it is seen wherever it is chosen, also where the config
+// names it.
+func TestSessionOptions_TheModeAtItsDefaultIsMarked(t *testing.T) {
+	app, fakes, _, k, pageURL := optionsApp(t)
+	readOptions(t, app, pageURL, k)
+	if r := rowOf(app, k)["mode"]; r.Name != "auto" || !r.AtDefault {
+		t.Errorf("with no choice of his the mode's row is %q, at its default %t; want auto, true", r.Name, r.AtDefault)
+	}
+	if got := setOption(t, app, pageURL, "o1", k, "mode", "plan"); got != "done " {
+		t.Fatalf("set: %q", got)
+	}
+	if r := rowOf(app, k)["mode"]; r.Name != "plan" || r.AtDefault {
+		t.Errorf("after Plan was chosen the mode's row is %q, at its default %t; want plan, false", r.Name, r.AtDefault)
+	}
+	for _, row := range rowOf(app, k) {
+		if row.Option != "mode" && row.AtDefault {
+			t.Errorf("the %s row says it is at its default: only the mode's chip is left out", row.Option)
+		}
+	}
+	// The config names Plan: Plan is the default, and Auto is not.
+	c := testSessionConfig
+	c.Defaults.Mode = "plan"
+	app.SetSessionHost(fakeSessionHost{fakes}, c)
+	if r := rowOf(app, k)["mode"]; r.Name != "plan" || !r.AtDefault {
+		t.Errorf("with permission_mode plan in the config the row is %q, at its default %t; want plan, true", r.Name, r.AtDefault)
+	}
+	if got := setOption(t, app, pageURL, "o2", k, "mode", "auto"); got != "done " {
+		t.Fatalf("set: %q", got)
+	}
+	if r := rowOf(app, k)["mode"]; r.Name != "auto" || r.AtDefault {
+		t.Errorf("with permission_mode plan in the config, Auto chosen: the row is %q, at its default %t; want auto, false", r.Name, r.AtDefault)
+	}
+	// Bypass permissions, chosen by him, and named by the config.
+	if got := setOption(t, app, pageURL, "o3", k, "mode", claudesession.ModeBypass); got != "done " {
+		t.Fatalf("set: %q", got)
+	}
+	if r := rowOf(app, k)["mode"]; r.Name != claudesession.ModeBypass || r.AtDefault {
+		t.Errorf("Bypass permissions chosen: the row is %q, at its default %t; want it shown", r.Name, r.AtDefault)
+	}
+	c.Defaults.Mode = claudesession.ModeBypass
+	app.SetSessionHost(fakeSessionHost{fakes}, c)
+	if r := rowOf(app, k)["mode"]; r.Name == claudesession.ModeBypass && r.AtDefault {
+		t.Errorf("with Bypass permissions in the config and chosen, the row says it is at its default: its chip must show")
+	}
+}

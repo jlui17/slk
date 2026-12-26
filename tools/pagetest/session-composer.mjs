@@ -912,7 +912,9 @@ check("a thread of the same name in another workspace shows: its box has none of
   await setBox('');
   await page.key('p');
   await until(() => js("!document.querySelector('.sp-menu').hidden"));
-  await page.key('j');
+  // k goes to the shape before the session's mode: Auto is the last shape
+  // of a running session's row, where j stays.
+  await page.key('k');
   await until(() => js("(() => { const i = document.querySelector('.sp-menu .sp-oi.at'); return !!i && slk.keyStill(i, performance.now()); })()"));
   const onRow = await js("(() => { const i = document.querySelector('.sp-menu .sp-oi.at'); return i ? `${i.dataset.option}=${i.dataset.value} chosen=${i.getAttribute('aria-checked')}` : ''; })()");
   const came = shownWhen("document.querySelector('#thread > .msgs')?.dataset.team === 'T2' && !!document.getElementById('session').getClientRects().length");

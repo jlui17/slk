@@ -138,8 +138,8 @@ const bypassWhileRunning = "Bypass permissions is set when a session starts: sto
 
 // bypassNotDefault refuses a start whose row shows Bypass permissions
 // because [claude_code]'s permission_mode names it.
-const bypassNotDefault = "permission_mode in config.toml is bypassPermissions, which cannot be a default, so nothing was started. Choose a mode for this session in the Mode menu, or set another default."
+const bypassNotDefault = "permission_mode in config.toml is bypassPermissions, which cannot be a default, so nothing was started. Choose a mode for this session in the mode's list (p), or set another default."
 
 // bypassNotKept refuses a start whose row shows Bypass permissions
 // because the thread's kept options name it (slk writes none).
-const bypassNotKept = "This thread's kept options name Bypass permissions, which is never kept, so nothing was started. Choose a mode for this session in the Mode menu."
+const bypassNotKept = "This thread's kept options name Bypass permissions, which is never kept, so nothing was started. Choose a mode for this session in the mode's list (p)."

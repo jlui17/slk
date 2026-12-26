@@ -353,8 +353,9 @@ func (a *App) sessionOptionReplied(m sessionReplyMsg) (tea.Cmd, bool) {
 // sessionOptionsPanel fills the composer row of v: the options the
 // session runs with, or with none running choice: what his message or
 // Continue starts it again with, else the thread's choice for its next
-// session; each with its menu, the choice checked.
-func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice claudesession.Options, chrome, chromeKnown bool, models claudesession.ModelList) gui.SessionPanel {
+// session; each with its menu, the choice checked. defaultMode is the
+// mode a new session starts in with no choice of his.
+func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice claudesession.Options, chrome, chromeKnown bool, models claudesession.ModelList, defaultMode string) gui.SessionPanel {
 	// A session that comes back is this session still, not the next one:
 	// the row shows what it starts again with. So is one slk has not
 	// heard about from the claude host yet, and a stopped one slk can
@@ -381,8 +382,16 @@ func sessionOptionsPanel(v gui.SessionPanel, t *claudesession.Transcript, choice
 		if row.opt == claudesession.OptionModel {
 			r.Value = modelLabel(models, shown, choice.Model) // threadpage_sessionmodels_fork.go
 		}
+		// The mode's chip is left out of the box while the mode is the one
+		// a new session starts in with no choice of his (defaultMode:
+		// [claude_code]'s permission_mode, else Claude Code's own). Never
+		// Bypass permissions, which is seen wherever it is chosen, also
+		// where the config names it; not a name that is no mode slk offers
+		// (a mistake in the config, which the chip then shows); and not a
+		// mode claude has not confirmed, which the chip says.
+		r.AtDefault = row.opt == claudesession.OptionMode && shown == defaultMode && !bypass && claudesession.CheckOption(row.opt, shown) == nil
 		if v.Running && t.Unconfirmed[row.opt] {
-			r.Value = "not confirmed"
+			r.Value, r.AtDefault = "not confirmed", false
 		}
 		// The effort is in the model's button and menu, as in T3 Code:
 		// the button says it after the model. With none named it says the
@@ -527,7 +536,7 @@ func (a *App) sessionPrestart(v gui.SessionPanel) gui.SessionPanel {
 		return v
 	}
 	v.OptionsNote = a.follows.fastWentOff[k]
-	v = sessionOptionsPanel(v, nil, a.follows.shownChoice(k), a.follows.chrome, a.follows.chromeKnown, a.follows.models)
+	v = sessionOptionsPanel(v, nil, a.follows.shownChoice(k), a.follows.chrome, a.follows.chromeKnown, a.follows.models, a.follows.defaultChoice().Mode)
 	return a.follows.bypassToChoose(k, v) // threadpage_sessionbypass_fork.go
 }
 

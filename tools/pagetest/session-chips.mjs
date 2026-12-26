@@ -7,7 +7,11 @@
 // over it, the same way, so a pressed control is never paler than one at
 // rest. A choice shows on its chip at once, in the item's words, dim
 // until slk draws the chip again or refuses; each chip has its own, and
-// a refusal says what the option still is. With an ask open and words
+// a refusal says what the option still is. The mode's chip is in the
+// box only while the mode is not the one a session starts in with no
+// choice of his: it comes and goes before the model's chip, which keeps
+// its place as Send does, and both take a press at once after it; the
+// chip that came takes one once it has rested. With an ask open and words
 // typed the foot row's left says what Enter does with them. A box too
 // narrow for its controls drops the chevrons first, and cuts a long
 // model name at a word's end, as the picker's row does. The model's
@@ -15,7 +19,9 @@
 // window too short for it whole its lists scroll and the speed's row
 // stays whole at its foot, the lists' headings stay at its top, and an
 // arrow stands at each edge that hides rows; a click on an arrow shows
-// the next hidden row and chooses nothing. A menu over the chips under
+// the next hidden row and chooses nothing. The mode's list is whole
+// inside the picker, or in a window too short for that scrolls inside
+// itself with its shapes and words in view. A menu over the chips under
 // a narrow box covers
 // the folder's line over them whole. The keyboard's bar on the speed's
 // switch stands inside the half it marks. While a turn runs the key line
@@ -110,6 +116,14 @@ if (look !== 't3') {
 await page.asReader("slk.pinned.view('thread')");
 await page.timedPresses();
 
+// asPlan is the part slk draws once the session runs in Plan: the mode's
+// chip says so, and is no longer marked as the mode a session starts in
+// (data-default), so the box shows it.
+const FOLLOWING = fx('following', 'session');
+const asPlan = (html, label) => html.replace('aria-label="Mode: Auto"', `aria-label="Mode: ${label}"`).replace('<b>Auto</b>', `<b>${label}</b>`).replace(' data-default="true"', '')
+  .replace('data-option="mode" data-value="plan" aria-checked="false"', 'data-option="mode" data-value="plan" aria-checked="true"').replace('data-option="mode" data-value="auto" aria-checked="true"', 'data-option="mode" data-value="auto" aria-checked="false"');
+const toasts = () => js("[...document.querySelectorAll('.toast')].map((t) => t.title || t.textContent).join(' | ')");
+
 // ---------- A chip that opens says so ----------
 // chipsNow is each chip as it is drawn: whether it opens a menu, the
 // size of its chevron (null with none), and that the chevron is its last
@@ -121,13 +135,17 @@ const chevrons = (cs) => cs.map((c) => `${c.option} ${c.opens ? 'opens' : 'set'}
 await show('following');
 await intoPanel();
 let cs = chevrons(await chipsNow());
-check('a running session: the model\'s chip and the mode\'s, which open a menu, each end in a 12 px chevron after their words; Where and Chrome, set at start, are plain words with none',
+check('a running session: the model\'s chip, which opens a menu, ends in a 12 px chevron after its words; the mode, the one a session starts in with no choice of his (Auto), has no chip; Where and Chrome, set at start, are plain words with no chevron',
+  JSON.stringify(cs) === JSON.stringify(['model opens 12x12 last', 'where set none', 'chrome set none']), cs);
+await show('following', asPlan(FOLLOWING, 'Plan'));
+cs = chevrons(await chipsNow());
+check('in another mode (Plan) the mode has its chip, which ends in the chevron as the model\'s does',
   JSON.stringify(cs) === JSON.stringify(['model opens 12x12 last', 'mode opens 12x12 last', 'where set none', 'chrome set none']), cs);
 await show('stopped');
 await intoPanel();
 cs = chevrons(await chipsNow());
-check('a stopped session: all four are chips that open, and each ends in the chevron',
-  JSON.stringify(cs) === JSON.stringify(['model opens 12x12 last', 'mode opens 12x12 last', 'where opens 12x12 last', 'chrome opens 12x12 last']), cs);
+check('a stopped session: the model\'s chip, Where and Chrome all open, and each ends in the chevron (its mode, Auto, has no chip)',
+  JSON.stringify(cs) === JSON.stringify(['model opens 12x12 last', 'where opens 12x12 last', 'chrome opens 12x12 last']), cs);
 
 // ---------- Under the pointer, and with the keyboard's focus ----------
 // drawnAs is how a control is drawn now: its edge, its ground as it
@@ -149,8 +167,8 @@ const chipOver = await drawnAs(MODEL);
 check('the pointer over a chip: it gets an edge (the strong line) and a ground, where at rest it has neither', chipRest.edge === 'none' && chipOver.edge === 'strong' && JSON.stringify(chipOver.ground) !== JSON.stringify(chipRest.ground), { chipRest, chipOver });
 await page.shot('session-chips-pointer-over.png');
 await page.mouse(2, 2);
-await page.asReader(`(document.querySelector(${JSON.stringify(MODE)}).focus(), true)`);
-const chipFocus = await drawnAs(MODE);
+await page.asReader(`(document.querySelector(${JSON.stringify(MODEL)}).focus(), true)`);
+const chipFocus = await drawnAs(MODEL);
 check('the keyboard\'s focus on a chip: the 2 px ring shows round it', chipFocus.focus && chipFocus.outline === 'solid 2px', chipFocus);
 await page.shot('session-chips-focus.png');
 await page.asReader('(document.activeElement?.blur?.(), true)');
@@ -201,17 +219,116 @@ for (const [name, l] of [...Object.entries(pressed), ['Interrupt', second]]) {
 }
 check('those presses, let go off the control, sent nothing', !posts(from).length, posts(from));
 
+// ---------- The mode's chip comes and goes ----------
+// The mode has a chip in the box only while it is not the one a session
+// starts in with no choice of his (slk marks that one, data-default):
+// Auto has none and Plan has one, before the model's chip, so the
+// model's chip and Send are where they were, with it and without it. A
+// control that did not move takes a press at once; the chip that came is
+// new, and takes one once it has rested (the still rule, page.js).
+// ctls is the box's controls as they lie, left to right.
+const SEND = '#session .sp-send';
+const ctls = () => js(`[...document.querySelectorAll('#session .sp-ctls .sp-opt, #session .sp-ctls .sp-send')].filter((e) => e.getClientRects().length).map((e) => { const r = e.getBoundingClientRect(); return { is: e.dataset.option || 'send', says: e.querySelector('b')?.textContent ?? '', box: [r.left, r.top, r.right, r.bottom].map((x) => Math.round(10 * x) / 10) }; }).sort((a, b) => a.box[0] - b.box[0])`);
+const modeShows = `!!document.querySelector('${MODE}')?.getClientRects().length`;
+const PLAN = asPlan(FOLLOWING, 'Plan');
+const others = (cs) => JSON.stringify(cs.filter((c) => c.is !== 'mode').map((c) => [c.is, c.box]));
+// toMode has slk draw the session in Plan (the chip comes) or in Auto
+// again (it goes), and gives the time of that change on the page's clock.
+const toMode = async (plan) => {
+  const changed = page.whenTrue(plan ? modeShows : `!(${modeShows})`);
+  state.session = plan ? PLAN : null;
+  s.push('session');
+  return changed;
+};
+await show('following');
+await intoPanel();
+const atAuto = await ctls();
+let changedAt = await toMode(true);
+const atPlan = await ctls();
+check('the mode a session starts in with no choice of his (Auto) has no chip in the box, only the model\'s chip and Send; in another mode (Plan) its chip is there, before the model\'s',
+  atAuto.map((c) => c.is).join() === 'model,send' && atPlan.map((c) => `${c.is} ${c.says}`.trim()).join() === 'mode Plan,model Opus 5.6,send', { atAuto, atPlan });
+check('the model\'s chip and Send did not move when the mode\'s chip came: each has the box it had', others(atPlan) === others(atAuto), { atAuto, atPlan });
+await page.shot('session-chips-mode-chip.png');
+page.refusedPress('a click on the mode\'s chip 100 ms after it came', { at: changedAt == null ? null : changedAt + 100 });
+await page.mouse(...(await centre(MODE)), true);
+await sleep(150);
+const onNew = { open: await menuOpen(), says: await toasts() };
+await page.click(MODE);
+const onRested = { open: await menuOpen(), list: await js("document.querySelector('.sp-menu .sp-modes')?.hidden === false") };
+// A chip whose list shows is marked open (aria-expanded: its ground and
+// its edge): the model's while its picker is open, the mode's while the
+// mode's list shows in it.
+const marked = () => js(`[${JSON.stringify(MODE)}, ${JSON.stringify(MODEL)}].map((q) => document.querySelector(q)?.getAttribute('aria-expanded') === 'true')`);
+const openMarks = { list: await marked() };
+await page.key('Escape');
+await sleep(150);
+openMarks.closed = await marked();
+await closeMenu();
+await page.key('m');
+await until(menuOpen);
+openMarks.byM = await marked();
+await closeMenu();
+check('while the mode\'s list shows, the mode\'s chip is marked open as the model\'s is; with the picker open and the list hidden (m) the model\'s alone, and neither once it closed',
+  JSON.stringify(openMarks) === JSON.stringify({ list: [true, true], closed: [false, false], byM: [false, true] }), openMarks);
+check('a click on the mode\'s chip 100 ms after it came opens nothing and says the page moved; once it has rested a click on it opens the picker with the mode\'s list',
+  changedAt != null && !onNew.open && onNew.says.includes('The page moved. Click again.') && onRested.open && onRested.list, { onNew, onRested });
+// The chip goes and comes, twice: 100 ms after each, a click on the
+// model's chip, then on Send with words typed. (The model's chip is
+// itself changed for the still time after its picker closed:
+// untilRested waits that out, so the press is judged by the mode's chip alone.)
+const untilRested = (sel) => until(() => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); return !!e && slk.keyStill(e, performance.now()); })()`));
+const pressed100 = [];
+for (const [name, sel] of [['the model\'s chip', MODEL], ['the model\'s chip', MODEL], ['Send', SEND], ['Send', SEND]]) {
+  const plan = !(await js(modeShows));
+  await untilRested(sel);
+  if (sel === SEND) await setBox('Check the logs first');
+  const was = await ctls();
+  changedAt = await toMode(plan);
+  const now = await ctls();
+  from = s.posts.length;
+  page.refusedPress(`a click on ${name} 100 ms after the mode's chip ${plan ? 'came' : 'went'}`, { at: changedAt == null ? null : changedAt + 100 });
+  await page.mouse(...(await centre(sel)), true);
+  await sleep(200);
+  const did = sel === MODEL ? ((await menuOpen()) ? 'opens the picker' : 'nothing') : posts(from).map((p) => `${p.type} "${p.text}"`).join() || 'nothing';
+  pressed100.push(`${name}, the chip ${plan ? 'came' : 'went'}, ${others(now) === others(was) ? 'nothing else moved' : 'something moved'}: ${did}`);
+  if (sel === MODEL) await closeMenu();
+  else {
+    state.outcomes.push([posts(from)[0]?.id, 'done', '']);
+    s.push('outcomes');
+    await setBox('');
+  }
+}
+check('a click on the model\'s chip or on Send 100 ms after the mode\'s chip came or went acts at once, since neither moved: the chip opens the picker and Send sends his words',
+  pressed100.join(' | ') === ['the model\'s chip, the chip went, nothing else moved: opens the picker', 'the model\'s chip, the chip came, nothing else moved: opens the picker', 'Send, the chip went, nothing else moved: send-to-session "Check the logs first"', 'Send, the chip came, nothing else moved: send-to-session "Check the logs first"'].join(' | '), { pressed100, said: await toasts() });
+// In the narrowest box the chips fold to make room for the mode's: Send
+// is where it was, and the model's chip keeps its right edge.
+if (await js(modeShows)) await toMode(false);
+await narrow(360);
+await sleep(200);
+const narrowAuto = await ctls();
+await toMode(true);
+await sleep(200);
+const narrowPlan = await ctls();
+const boxEnds = await js("(() => { const b = document.querySelector('#session .sp-boxrow').getBoundingClientRect(); return [b.left, b.right]; })()");
+await page.shot('session-chips-mode-chip-360.png');
+await wide();
+await toMode(false);
+await sleep(200);
+const edge = (cs, is) => cs.find((c) => c.is === is)?.box;
+check('in a 360 px box too: when the mode\'s chip comes Send is where it was and the model\'s chip keeps its right edge, all three inside the box, none over the next',
+  narrowPlan.map((c) => c.is).join() === 'mode,model,send' && JSON.stringify(edge(narrowPlan, 'send')) === JSON.stringify(edge(narrowAuto, 'send')) && edge(narrowPlan, 'model')[2] === edge(narrowAuto, 'model')[2]
+  && narrowPlan.every((c, i) => c.box[0] >= boxEnds[0] - 0.5 && c.box[2] <= boxEnds[1] + 0.5 && (!i || c.box[0] >= narrowPlan[i - 1].box[2] - 0.5)), { narrowAuto, narrowPlan, boxEnds });
+
 // ---------- A choice shows on its chip at once ----------
 // chipSays is a chip's words as drawn, whether it shows a choice on its
-// way (dim), and the element, by a mark the check leaves on it.
+// way (dim), the element, by a mark the check leaves on it, and the
+// page's sign on it (sign: the pressed fill, where the turning arc is,
+// whether the chevron and the chip's shape are drawn).
 const chipSays = (sel) => js(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); const was = e.dataset.was || ''; return { name: e.querySelector('b').textContent, also: [...e.querySelectorAll('.sp-also')].map((a) => a.dataset.option + ' ' + a.textContent + (a.querySelector('svg') ? ' with its shape' : '')),
-  onItsWay: e.getAttribute('aria-busy') === 'true', dim: Number(getComputedStyle(e).opacity) < 1, was }; })()`);
+  onItsWay: e.getAttribute('aria-busy') === 'true', shown: e.getClientRects().length > 0, dim: Number(getComputedStyle(e).opacity) < 1, was, sign: (() => { const arc = e.querySelector('svg.taken-arc')?.getBoundingClientRect(), o = e.querySelector('.sp-opens'), r = o?.getBoundingClientRect(), ico = e.querySelector('.sp-ico svg, .sp-mark svg');
+    return { fill: e.classList.contains('taken'), arc: !arc ? '' : r && Math.abs(arc.left + arc.right - r.left - r.right) <= 2 && Math.abs(arc.top + arc.bottom - r.top - r.bottom) <= 2 ? 'chevron' : 'elsewhere', chevron: !!o && o.getClientRects().length > 0 && getComputedStyle(o.querySelector('path')).visibility !== 'hidden', shape: !ico || (ico.getClientRects().length > 0 && getComputedStyle(ico).visibility !== 'hidden') }; })() }; })()`);
 const markChip = (sel) => js(`(document.querySelector(${JSON.stringify(sel)}).dataset.was = 'marked', true)`);
 const itemSays = (option, value) => js(`document.querySelector('.sp-menu .sp-oi[data-option="${option}"][data-value="${value}"] .sp-oil').textContent`);
-const FOLLOWING = fx('following', 'session');
-// asPlan is the part slk draws once the session runs in Plan.
-const asPlan = (html, label) => html.replace('aria-label="Mode: Auto"', `aria-label="Mode: ${label}"`).replace('<b>Auto</b>', `<b>${label}</b>`)
-  .replace('data-option="mode" data-value="plan" aria-checked="false"', 'data-option="mode" data-value="plan" aria-checked="true"').replace('data-option="mode" data-value="auto" aria-checked="true"', 'data-option="mode" data-value="auto" aria-checked="false"');
 await show('following');
 await intoPanel();
 await markChip(MODE);
@@ -225,8 +342,10 @@ await page.key('Enter');
 let chip = await chipSays(MODE);
 await sleep(200);
 let sent = posts(from);
-check('a mode chosen while the session runs: before slk draws anything the mode\'s chip says the choice, dim as what is on its way, the menu is closed, and one set-session-option went',
-  plan === 'Plan' && chip.name === plan && chip.onItsWay && chip.dim && chip.was === 'marked' && !(await menuOpen()) && sent.length === 1 && sent[0].option === 'mode' && sent[0].value === 'plan', { plan, chip, sent });
+check('a mode chosen while the session runs in the default mode, which has no chip: before slk draws anything the mode\'s chip is in the box and says the choice, dim as what is on its way, the menu is closed, and one set-session-option went',
+  plan === 'Plan' && chip.name === plan && chip.shown && chip.onItsWay && chip.dim && chip.was === 'marked' && !(await menuOpen()) && sent.length === 1 && sent[0].option === 'mode' && sent[0].value === 'plan', { plan, chip, sent });
+check('the chip of a choice on its way carries the page\'s sign from the press on, the pressed fill and the turning arc, which stands in its chevron\'s place: its shape is still drawn',
+  chip.shown && chip.sign.fill && chip.sign.arc === 'chevron' && !chip.sign.chevron && chip.sign.shape, { shown: chip.shown, ...chip.sign });
 await page.shot('session-chips-choice-on-its-way.png');
 // slk draws the transcript again, the options as before: the choice is
 // still on its way.
@@ -239,7 +358,7 @@ state.session = asPlan(FOLLOWING, plan);
 s.push('session');
 await until(async () => !(await chipSays(MODE)).onItsWay);
 chip = await chipSays(MODE);
-check('slk draws the session in the mode chosen: the chip is slk\'s own, a new one, not dim', chip.name === plan && !chip.onItsWay && !chip.dim && chip.was === '', chip);
+check('slk draws the session in the mode chosen: the chip is slk\'s own, a new one, not dim, with no sign and its chevron back', chip.name === plan && !chip.onItsWay && !chip.dim && chip.was === '' && !chip.sign.fill && chip.sign.arc === '' && chip.sign.chevron, chip);
 // A choice slk refuses: the chip goes back to what slk drew.
 await closeMenu();
 await intoPanel();
@@ -345,7 +464,7 @@ await page.key('Escape');
 // drawn, the effort's word, the mode's name, and that all is inside the
 // box, none over the next.
 const fold = () => js(`(() => { const row = document.querySelector('#session .sp-ctls'), on = (sel) => [...row.querySelectorAll(sel)].filter((e) => e.getClientRects().length && e.getBoundingClientRect().width > 0).length;
-  const box = document.querySelector('#session .sp-boxrow').getBoundingClientRect(), all = [...row.querySelectorAll('.sp-opt, .sp-send, .sp-int')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect());
+  const box = document.querySelector('#session .sp-boxrow').getBoundingClientRect(), all = [...row.querySelectorAll('.sp-opt, .sp-send, .sp-int')].filter((e) => e.getClientRects().length).map((e) => e.getBoundingClientRect()).sort((a, b) => a.left - b.left);
   return { step: Number(row.dataset.tight), chevrons: on('.sp-opens'), effort: on('.sp-also[data-option="effort"]'), mode: on('.sp-opt[data-option="mode"] b'), inside: all.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5) && all.slice(1).every((r, i) => r.left >= all[i].right - 0.5),
     name: row.querySelector('.sp-opt[data-option="model"] b').textContent, cut: (() => { const b = row.querySelector('.sp-opt[data-option="model"] b'); return b.scrollWidth > b.clientWidth; })() }; })()`);
 await show('bypass-running');
@@ -381,7 +500,7 @@ await page.key('Escape');
 await wide();
 await sleep(200);
 const wholeName = await fold();
-check('wide again, the chip says the name whole, with the effort\'s word and the mode\'s name beside it', wholeName.name === WHOLE && !wholeName.cut && wholeName.effort === 1 && wholeName.mode === 1 && wholeName.inside, wholeName);
+check('wide again, the chip says the name whole, with the effort\'s word beside it (the session\'s mode, Auto, has no chip)', wholeName.name === WHOLE && !wholeName.cut && wholeName.effort === 1 && wholeName.mode === 0 && wholeName.inside, wholeName);
 
 // ---------- The model's picker and the box's edges ----------
 // lies is the open picker beside the box: its width, the box's, and how
@@ -431,9 +550,9 @@ const shortPicker = () => js(`(() => { const m = document.querySelector('.sp-men
   const under = Math.max(...[...m.querySelectorAll('.sp-mc:nth-of-type(-n+2) .sp-ml')].map((h) => h.getBoundingClientRect().bottom));
   return { inWindow: r.top >= 0 && r.bottom <= innerHeight && m.scrollHeight <= m.clientHeight + 1, speed: sp.top >= r.top - 0.5 && Math.abs(r.bottom - sp.bottom) <= 1.5 ? 'whole at the foot' : 'cut or not at the foot',
     at: at.dataset.option + ' ' + at.dataset.value + (a.top >= under - 0.5 && a.bottom <= sp.top + 0.5 ? ' whole' : ' cut'), model: lists[0], effort: lists[1] }; })()`);
-// 960x400: under the search field the five efforts are too many for the
+// 960x420: under the search field the five efforts are too many for the
 // room and the four models fit.
-await page.size(960, 400);
+await page.size(960, 420);
 await prestartOf('fast-on');
 await page.key('m');
 await until(menuOpen);
@@ -445,7 +564,7 @@ shortAt.push(await shortPicker());
 await page.key('j');
 shortAt.push(await shortPicker());
 await page.shot('session-chips-picker-short-window.png');
-check('the model\'s picker in a 960x400 window is whole in it, the speed\'s row whole at its foot all the while: the keyboard\'s row is whole between the headings and it on the model list\'s last row, on the effort list\'s last and, round to its first, on its first',
+check('the model\'s picker in a 960x420 window is whole in it, the speed\'s row whole at its foot all the while: the keyboard\'s row is whole between the headings and it on the model list\'s last row, on the effort list\'s last and, round to its first, on its first',
   shortAt.map((x) => `${x.inWindow} ${x.speed} ${x.at}`).join(' | ') === [['model', 'default'], ['effort', 'max'], ['effort', 'low']].map(([o, v]) => `true whole at the foot ${o} ${v} whole`).join(' | '), shortAt);
 check('there the headings Model and Effort stay at the top of their lists, under the search field, and the list too long for the room scrolls on its own under its heading: the effort\'s scrolled for Max and came back for its first row, the models\', which fits, never moved',
   shortAt.every((x) => x.model.name === 'Model' && x.effort.name === 'Effort' && x.model.head === 4 && x.effort.head === 4 && x.effort.scrolls && !x.model.scrolls && x.model.scrolled === 0) && shortAt[1].effort.scrolled > 8 && shortAt[0].effort.scrolled === 0 && shortAt[2].effort.scrolled === 0, shortAt);
@@ -475,21 +594,31 @@ await wide();
 check('under a 360 px box the folder is on a line of its own over Where and Chrome, and the menu of each covers that line whole, not through its letters',
   Object.values(under).every((o) => o.twoLines && (o.covers >= o.ofLine - 0.5 || o.covers <= 0.5)), under);
 
-// The mode's menu in that short window: one list, the same way.
-await page.size(960, 380);
-await show('stopped');
-await intoPanel();
-await page.key('p');
-await until(menuOpen);
-const oneList = async () => js(`(() => { const m = document.querySelector('.sp-menu'), r = m.getBoundingClientRect(), h = m.querySelector('.sp-ml').getBoundingClientRect(), a = m.querySelector('.sp-oi.at').getBoundingClientRect();
-  return { scrolls: m.scrollHeight > m.clientHeight + 1, head: Math.round(h.top - r.top), at: a.top >= h.bottom - 0.5 && a.bottom <= r.bottom + 0.5 ? 'whole' : 'cut', scrolled: Math.round(m.scrollTop), ...(${arrows})(m, h.bottom, r.bottom - 1, a) }; })()`);
-const modeAt = [await oneList()];
-await page.key('j');
-modeAt.push(await oneList());
-await page.key('j');
-modeAt.push(await oneList());
-check('the mode\'s menu in a 960x380 window scrolls the same way: its heading stays at its top, the keyboard\'s row is whole under it and clear of the arrows on Auto, on Bypass permissions and, round, on Ask first, with an arrow at each edge that hides rows and at no other',
-  modeAt.every((x) => x.scrolls && x.head === 5 && x.at === 'whole' && x.clear && (x.above === '▴') === x.hidAbove && (x.below === '▾') === x.hidBelow) && modeAt[1].scrolled > modeAt[2].scrolled && modeAt[1].below === '' && modeAt[2].above === '', modeAt);
+// The mode's list in a short window: whole inside the picker while the
+// picker has room for it over its foot (960x380); in a shorter one
+// (960x320) it scrolls inside itself and shows its end, the shapes and
+// the words under them whole. The picker never cuts it.
+const modeList = () => js(`(() => { const m = document.querySelector('.sp-menu'), l = m.querySelector('.sp-modes'); if (!l) return {}; const r = m.getBoundingClientRect(), lr = l.getBoundingClientRect();
+  const inView = (e) => { const q = e.getBoundingClientRect(); return q.top >= lr.top - 0.5 && q.bottom <= lr.bottom + 0.5; };
+  return { picker: r.top >= 0 && r.bottom <= innerHeight, inside: lr.top >= r.top && lr.bottom <= r.bottom && lr.left >= r.left && lr.right <= r.right, scrolls: l.scrollHeight > l.clientHeight + 1,
+    shapes: [...l.querySelectorAll('.sp-oi')].every(inView), words: inView(l.querySelector('.sp-msay')), heading: inView(l.querySelector('.sp-ml')), at: l.querySelector('.sp-oi.at')?.dataset.value || '' }; })()`);
+const shortModes = {};
+for (const h of [380, 320]) {
+  await page.size(960, h);
+  await show('stopped');
+  await intoPanel();
+  await page.key('p');
+  await until(menuOpen);
+  shortModes[h] = [await modeList()];
+  await page.key('j');
+  shortModes[h].push(await modeList());
+  await page.shot(`session-chips-mode-list-960x${h}.png`);
+  await closeMenu();
+}
+check('the mode\'s list in a 960x380 window is whole inside the picker: its heading, its five shapes and the words under them, with the keyboard on Auto and on Bypass permissions',
+  shortModes[380].every((x) => x.picker && x.inside && !x.scrolls && x.shapes && x.words && x.heading) && shortModes[380].map((x) => x.at).join() === 'auto,bypassPermissions', shortModes[380]);
+check('in a 960x320 window, too short for the list whole, it is inside the picker still and scrolls inside itself, to its shapes and words: the five shapes and the words under them are whole in view, with the keyboard on Auto and on Bypass permissions',
+  shortModes[320].every((x) => x.picker && x.inside && x.scrolls && x.shapes && x.words) && shortModes[320].map((x) => x.at).join() === 'auto,bypassPermissions', shortModes[320]);
 await closeMenu();
 await page.size(1440, 900);
 
@@ -501,6 +630,413 @@ await page.key('ArrowRight');
 const onSwitch = await js(`(() => { const at = document.querySelector('.sp-menu .sp-oi.at'), st = getComputedStyle(at); return { at: at.dataset.option + ' ' + at.dataset.value, bar: st.backgroundPositionX.split(',')[0].trim(), wide: st.backgroundSize.split(',')[0].trim().split(' ')[0] }; })()`);
 check('the keyboard on the speed\'s switch: its bar stands 3 px inside the half it marks, not on the line between the halves', onSwitch.at === 'fast on' && onSwitch.bar === '3px' && onSwitch.wide === '3px', onSwitch);
 await closeMenu();
+
+// ---------- The picker's foot and the mode's row ----------
+// The foot is one line: the speed's noun and its switch at the left, the
+// mode's button at the right, and the speed's line under the switch,
+// never under the button. A name too long for the room beside the switch
+// is said by its shape alone, never by a first word of it ("Accept" on a
+// button at a popup's foot reads as the button that confirms it), and
+// whole in the button's title and aria-label. The mode's row is drawn as the speed's
+// switch is: five equal parts with the switch's edge, the session's mode
+// with the switch's check and fill, the keyboard's part with the ground
+// and the bar of the keyboard's row in the lists.
+// asMode is slk's drawing with value as the mode its list marks.
+const asMode = (html, value) => html.replace('data-option="mode" data-value="auto" aria-checked="true"', 'data-option="mode" data-value="auto" aria-checked="false"').replace(`data-option="mode" data-value="${value}" aria-checked="false"`, `data-option="mode" data-value="${value}" aria-checked="true"`);
+const FAST = fx('fast-on', 'session');
+const NAMES = { default: 'Ask first', acceptEdits: 'Accept edits', plan: 'Plan', auto: 'Auto', bypassPermissions: 'Bypass permissions' };
+// footLies is the foot as it lies: the boxes ([left, top, right,
+// bottom]) of the foot, the switch's parts, the speed's line and the
+// mode's button, the corners of the switch's two ends, and what the
+// button shows and says.
+const footLies = () => js(`(() => { const m = document.querySelector('.sp-menu'), b = m.querySelector('.sp-mode'), f = b.parentElement, n = (x) => Math.round(10 * x) / 10, cs = (e) => getComputedStyle(e);
+  const box = (e) => { const r = e.getBoundingClientRect(); return [n(r.left), n(r.top), n(r.right), n(r.bottom)]; };
+  const parts = [...f.querySelectorAll('.sp-oi, .sp-ox')], line = [...f.querySelectorAll('.sp-oln')].find((e) => e.getClientRects().length);
+  const probe = document.createElement('span'); probe.style.color = 'var(--line-strong)'; document.body.append(probe); const strong = cs(probe).color; probe.remove();
+  return { picker: n(m.getBoundingClientRect().width), foot: box(f), tall: n(f.getBoundingClientRect().height), button: box(b), parts: parts.map(box), line: line ? box(line) : null, lineWhole: !line || line.scrollWidth <= line.clientWidth, fits: f.scrollWidth <= f.clientWidth,
+    ends: [cs(parts[0]).borderTopLeftRadius, cs(parts[0]).borderBottomLeftRadius, cs(parts.at(-1)).borderTopRightRadius, cs(parts.at(-1)).borderBottomRightRadius],
+    says: b.innerText.trim(), title: b.title, label: b.getAttribute('aria-label'), shape: !!b.querySelector('.sp-ois svg')?.getClientRects().length, chevron: !!b.querySelector(':scope > svg.i')?.getClientRects().length,
+    edge: [cs(b).borderTopWidth, cs(b).borderTopStyle, cs(b).borderTopColor === strong ? 'strong' : cs(b).borderTopColor].join(' ') }; })()`);
+const foots = {};
+for (const w of [1440, 1100, 760]) {
+  await page.size(w, 900);
+  await prestartOf('fast-on');
+  await intoPanel();
+  await page.key('m');
+  await until(menuOpen);
+  foots[w] = {};
+  for (const [value, name] of Object.entries(NAMES)) {
+    state.session = asMode(FAST, value);
+    s.push('session');
+    await until(() => js(`document.querySelector('.sp-menu .sp-mode')?.getAttribute('aria-label') === ${JSON.stringify(`Mode: ${name}`)}`));
+    foots[w][value] = await footLies();
+    if (w !== 1440 && value !== 'plan' && value !== 'auto') await page.shot(`session-chips-foot-${value}-${w}.png`);
+  }
+  state.session = null;
+  s.push('session');
+  await until(() => js(`document.querySelector('.sp-menu .sp-mode')?.getAttribute('aria-label') === 'Mode: Auto'`));
+  await closeMenu();
+}
+await page.size(1440, 900);
+const midOf = (b) => (b[1] + b[3]) / 2;
+const everyFoot = (ok) => Object.entries(foots).flatMap(([w, by]) => Object.entries(by).filter(([value, f]) => !ok(f, NAMES[value])).map(([value, f]) => ({ w, value, ...f })));
+let wrong = everyFoot((f) => f.ends.every((r) => r === '8px') && f.parts.length === 2 && Math.abs(f.parts[1][0] - f.parts[0][2] + 1) <= 0.5);
+check('the speed\'s switch has one corner at its two ends, 8 px, Standard\'s left and Fast\'s right, and its parts share one line between them, with the mode\'s button in the foot: at 1440, 1100 and 760, whatever the mode', !wrong.length, wrong.map((f) => [f.w, f.value, f.ends, f.parts]));
+wrong = everyFoot((f) => f.fits && Math.abs(midOf(f.button) - midOf(f.parts[0])) <= 0.5 && Math.abs(f.button[2] - (f.foot[2] - 12)) <= 0.5 && f.button[0] >= f.parts[1][2] + 6);
+check('the mode\'s button stands on the switch\'s line at the foot\'s right end, 12 px inside it and clear of the switch, for every mode\'s name at 1440, 1100 and 760: the foot is one line', !wrong.length, wrong.map((f) => [f.w, f.value, f.says, f.fits, f.button, f.parts, f.foot]));
+wrong = everyFoot((f) => !!f.line && f.lineWhole && f.line[1] >= f.parts[0][3] && Math.abs(f.line[0] - (f.foot[0] + 12)) <= 0.5 && f.line[2] <= f.button[0] + 0.5);
+check('the speed\'s line is whole under the switch, from the foot\'s left edge, and ends before the mode\'s button: no word of it stands under the button, at any of those widths and names', !wrong.length, wrong.map((f) => [f.w, f.value, f.line, f.lineWhole, f.button]));
+wrong = everyFoot((f, name) => f.title === name && f.label === `Mode: ${name}` && f.shape && f.chevron && [name, ''].includes(f.says));
+const footSays = Object.fromEntries(Object.entries(foots).map(([w, by]) => [w, Object.values(by).map((f) => f.says)]));
+check('the button says the mode by its shape, its name and a chevron: the name whole where it fits beside the switch (every name at 1440 and at 760, "Plan" and "Auto" at 1100), and where it does not, its shape and the chevron alone ("Ask first", "Accept edits" and "Bypass permissions" at 1100), never a first word of the name; its title and its aria-label say the name whole at every width',
+  !wrong.length && [1440, 760].every((w) => JSON.stringify(footSays[w]) === JSON.stringify(Object.values(NAMES))) && JSON.stringify(footSays[1100]) === JSON.stringify(['', '', 'Plan', 'Auto', '']), { footSays, wrong: wrong.map((f) => [f.w, f.value, f.says, f.title, f.label]) });
+const footTall = Object.fromEntries(Object.entries(foots).map(([w, by]) => [w, [...new Set(Object.values(by).map((f) => f.tall))]]));
+check('the foot is one height at a width whatever the mode\'s name', Object.values(footTall).every((t) => t.length === 1), { footTall, picker: Object.fromEntries(Object.entries(foots).map(([w, by]) => [w, by.auto.picker])) });
+check('the mode\'s button has an edge at rest, the strong line, 1 px, as a chip has under the pointer', Object.values(foots).every((by) => Object.values(by).every((f) => f.edge === '1px solid strong')), Object.fromEntries(Object.entries(foots).map(([w, by]) => [w, by.auto.edge])));
+// The narrowest window (480 px: the picker is 244 px wide) has no room on
+// the foot's line for the speed's noun, the switch and the button, even
+// with the button at its shape alone: there the noun goes, and the
+// switch, or what a running session's speed is set to, and the button
+// are whole on the one line.
+// footWhole is the foot's pieces that are not whole: one whose words end
+// past the foot's inner edge, are cut short, or lie under the button.
+const footWhole = () => js(`(() => { const m = document.querySelector('.sp-menu'), b = m.querySelector('.sp-mode'), f = b.parentElement, n = (x) => Math.round(10 * x) / 10;
+  const words = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+  const fr = f.getBoundingClientRect(), br = b.getBoundingClientRect(), shown = (e) => !!e?.getClientRects().length;
+  const pieces = [...f.querySelectorAll('.sp-oi, .sp-ox, .sp-oset > *, .sp-oln')].filter(shown);
+  return { picker: n(m.getBoundingClientRect().width), foot: [n(fr.left), n(fr.right)], button: [n(br.left), n(br.right)], line: Math.abs((br.top + br.bottom) / 2 - (pieces[0].getBoundingClientRect().top + pieces[0].getBoundingClientRect().bottom) / 2) <= 0.5,
+    says: b.innerText.trim(), title: b.title, label: b.getAttribute('aria-label'), shape: shown(b.querySelector('.sp-ois svg')), chevron: shown(b.querySelector(':scope > svg.i')), noun: shown(f.querySelector(':scope > .sp-ml')),
+    pieces: pieces.map((e) => e.textContent.trim()),
+    cut: pieces.filter((e) => { const w = words(e); return w.right > fr.right - 12 + 0.5 || e.scrollWidth > e.clientWidth + 0.5 || (w.right > br.left + 0.5 && w.top < br.bottom && w.bottom > br.top); }).map((e) => e.textContent.trim()) }; })()`);
+const wholeFoot = (f, name) => Math.abs(f.button[1] - (f.foot[1] - 12)) <= 0.5 && !f.cut.length && f.shape && f.chevron && ['', name].includes(f.says) && f.title === name && f.label === `Mode: ${name}`;
+await page.size(480, 900);
+await prestartOf('fast-on');
+await intoPanel();
+await page.key('m');
+await until(menuOpen);
+const foot480 = {};
+for (const [value, name] of Object.entries(NAMES)) {
+  state.session = asMode(FAST, value);
+  s.push('session');
+  await until(() => js(`document.querySelector('.sp-menu .sp-mode')?.getAttribute('aria-label') === ${JSON.stringify(`Mode: ${name}`)}`));
+  foot480[value] = await footWhole();
+  if (value === 'auto' || value === 'bypassPermissions') await page.shot(`session-chips-foot-${value}-480.png`);
+}
+state.session = null;
+s.push('session');
+await until(() => js(`document.querySelector('.sp-menu .sp-mode')?.getAttribute('aria-label') === 'Mode: Auto'`));
+await closeMenu();
+wrong = Object.entries(foot480).filter(([value, f]) => !wholeFoot(f, NAMES[value]) || !f.line || f.says !== '' || f.noun || f.pieces.join(' ') !== 'Standard Fast Faster answers, at a higher price.').map(([value, f]) => ({ value, ...f }));
+check('in a 480 px window (the picker is 244 px wide) the mode\'s button is whole in the foot, on the switch\'s line and 12 px inside the foot\'s right edge, for every mode: it says the mode by its shape and a chevron, the name whole in its title and aria-label; the speed\'s noun gives its room, and the switch and the speed\'s line are whole',
+  !wrong.length && Object.keys(foot480).length === 5, wrong.length ? wrong : foot480.bypassPermissions);
+// What a running session's speed is set to has its words whole beside
+// the button at every width: the button folds for them as for the
+// switch, and in the narrowest window "set at start" goes under the name.
+const setFoot = {};
+for (const w of [480, 1100]) {
+  await page.size(w, 900);
+  for (const name of ['fast-running', 'fast-unavailable', 'following']) {
+    await show(name);
+    await intoPanel();
+    await page.key('m');
+    await until(menuOpen);
+    setFoot[`${name} ${w}`] = await footWhole();
+    if (name === 'fast-unavailable') await page.shot(`session-chips-foot-set-${w}.png`);
+    await closeMenu();
+  }
+}
+wrong = Object.entries(setFoot).filter(([, f]) => !wholeFoot(f, 'Auto')).map(([name, f]) => ({ name, ...f }));
+check('beside a running session the button and what the speed is set to are whole on the foot, at 480 and at 1100: "Fast set at start", "Fast unavailable set at start" with its line, and the switch of a model with no fast mode; no word of them is cut short or lies under the button',
+  !wrong.length && Object.keys(setFoot).length === 6, wrong.length ? wrong : Object.fromEntries(Object.entries(setFoot).map(([name, f]) => [name, [f.says, f.noun, f.pieces.join(' / '), f.button, f.foot]])));
+await page.size(1440, 900);
+await prestartOf('fast-on');
+
+// cellsNow is the mode's row, a part each: its ground and what is drawn
+// on it (the keyboard's bar: its size and where it stands), whether it
+// has a ring, its edge, where its check is, how wide it is, and how wide
+// its name is drawn beside its shape (0: the shape alone). groundsNow is
+// what the row is held to: the speed's switch's chosen part and its
+// other, a list's row at rest, and the lists' row with the keyboard.
+const cellsNow = () => js(`[...document.querySelectorAll('.sp-menu .sp-modes .sp-oi')].map((i) => { const c = getComputedStyle(i), b = getComputedStyle(i, '::before'), a = getComputedStyle(i, '::after'), r = i.getBoundingClientRect();
+  const shown = (p) => p.display !== 'none' && p.content.replace(/"/g, '') === '✓';
+  return { value: i.dataset.value, at: i.classList.contains('at'), ground: c.backgroundColor, image: c.backgroundImage, bar: c.backgroundImage === 'none' ? '' : c.backgroundSize.split(',')[0].trim() + ' at ' + c.backgroundPosition.split(',')[0].trim(), ring: c.boxShadow !== 'none',
+    edge: [c.borderTopWidth, c.borderTopStyle, c.borderTopColor].join(' '), check: shown(b) ? 'before' : shown(a) ? 'after' : '', wide: Math.round(10 * r.width) / 10, words: Math.round(i.querySelector('.sp-oil').getBoundingClientRect().width - i.querySelector('.sp-ois').getBoundingClientRect().width) }; })`);
+const groundsNow = () => js(`(() => { const g = (e) => { if (!e) return null; const c = getComputedStyle(e); return { ground: c.backgroundColor, image: c.backgroundImage, edge: [c.borderTopWidth, c.borderTopStyle, c.borderTopColor].join(' ') }; }, q = (s) => document.querySelector('.sp-menu ' + s);
+  return { chosenPart: g(q('.sp-oi[data-option="fast"][aria-checked="true"]:not(.at)')), otherPart: g(q('.sp-oi[data-option="fast"][aria-checked="false"]:not(.at)')), row: g(q('.sp-oi[data-option="model"]:not(.at):not([aria-checked="true"])')), keys: g(q('.sp-oi[data-option="model"].at')) }; })()`);
+const slashKey = () => js("[...document.querySelectorAll('.sp-menu > .lfilter kbd')].filter((k) => k.getClientRects().length).map((k) => k.textContent)");
+const modeCell = (v) => `.sp-menu .sp-oi[data-option="mode"][data-value="${v}"]`;
+await prestartOf('fast-on');
+await intoPanel();
+await page.mouse(2, 2);
+await page.key('m');
+await until(menuOpen);
+const held = await groundsNow();
+const slashByM = await slashKey();
+for (let i = 0; i < 3; i++) await page.key('ArrowRight');
+await until(() => js("document.querySelector('.sp-menu .sp-modes')?.hidden === false"));
+const slashInRow = await slashKey();
+const onAuto = await cellsNow();
+await page.key('ArrowLeft');
+const onPlan = await cellsNow();
+await page.key('ArrowRight');
+await page.key('ArrowRight');
+const onBypass = await cellsNow();
+await page.shot('session-chips-mode-row-keyboard-on-bypass.png');
+const cellOf = (cells, v) => cells.find((c) => c.value === v);
+const asKeys = (c) => !!c && c.at && c.ground === held.keys.ground && c.image === held.keys.image && c.bar === '3px 16px at 3px 50%' && !c.ring;
+check('the session\'s mode (Auto) is marked as the speed\'s switch marks its chosen part: the check before its shape, the switch\'s fill and its 1 px edge, and no ring; every other part has the switch\'s edge and no ground, as a list\'s row at rest, and no check',
+  !!held.chosenPart && cellOf(onPlan, 'auto').check === 'before' && !cellOf(onPlan, 'auto').ring && cellOf(onPlan, 'auto').ground === held.chosenPart.ground && cellOf(onPlan, 'auto').edge === held.chosenPart.edge
+  && onPlan.filter((c) => !c.at && c.value !== 'auto').every((c) => c.check === '' && !c.ring && c.ground === held.row.ground && c.edge === held.otherPart.edge), { onPlan, held });
+check('the keyboard\'s part has the ground and the bar of the keyboard\'s row in the lists, the bar 3 px by 16, 3 px inside the part\'s own edge: on the session\'s mode (Auto, which keeps its check), on Plan and on Bypass permissions',
+  asKeys(cellOf(onAuto, 'auto')) && cellOf(onAuto, 'auto').check === 'before' && asKeys(cellOf(onPlan, 'plan')) && asKeys(cellOf(onBypass, 'bypassPermissions')) && [onAuto, onPlan, onBypass].every((cells) => cells.filter((c) => c.at).length === 1), { onAuto, onPlan, onBypass, keys: held.keys });
+check('while the mode\'s row has the keyboard the search field shows no "/" key, which does nothing there; in the lists it shows it', JSON.stringify(slashByM) === '["/"]' && JSON.stringify(slashInRow) === '[]', { slashByM, slashInRow });
+const [ex, ey] = await centre(modeCell('acceptEdits'));
+await page.mouse(ex - 3, ey);
+await page.mouse(ex, ey);
+const underPointer = await cellsNow();
+await page.mouse(2, 2);
+check('a part under the pointer (Accept edits) is drawn as a list\'s row under the pointer is, the keyboard\'s ground and bar, and the part the keyboard left (Bypass permissions) is at rest again: no third look',
+  asKeys(cellOf(underPointer, 'acceptEdits')) && !cellOf(underPointer, 'bypassPermissions').at && cellOf(underPointer, 'bypassPermissions').ground === held.row.ground, { underPointer, held });
+// ← → ↑ ↓ move in the row exactly as h l k j do.
+const walk = async (keys) => {
+  const at = [];
+  for (const k of keys) {
+    await page.key(k);
+    at.push(await js("document.querySelector('.sp-menu .sp-modes .sp-oi.at')?.dataset.value ?? ''"));
+  }
+  return at;
+};
+const byArrows = await walk(['ArrowLeft', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown', 'ArrowUp']);
+// Back to Accept edits, where the arrows began.
+const byLetters = await walk(['h', 'h', 'h', 'h', 'k', 'j', 'l', 'l', 'l', 'l', 'j', 'k']);
+check('the arrow keys move in the mode\'s row exactly as the letters do: ← and ↑ as h and k to the part before, → and ↓ as l and j to the next, and each stays at the row\'s ends',
+  JSON.stringify(byArrows) === JSON.stringify(['default', 'default', 'default', 'acceptEdits', 'plan', 'auto', 'bypassPermissions', 'bypassPermissions', 'bypassPermissions', 'auto']) && JSON.stringify(byLetters.slice(2)) === JSON.stringify(byArrows), { byArrows, byLetters });
+// Bypass permissions as the session's mode: five equal parts still, its
+// triangle and the check, no words; its name is under the row.
+state.session = asMode(FAST, 'bypassPermissions');
+s.push('session');
+await until(() => js(`document.querySelector('.sp-menu .sp-mode')?.getAttribute('aria-label') === 'Mode: Bypass permissions'`));
+await page.key('ArrowRight');
+const withBypass = await cellsNow();
+const saysBypass = await js("document.querySelector('.sp-menu .sp-msay [data-on] b')?.textContent ?? ''");
+await page.shot('session-chips-mode-row-bypass-chosen.png');
+check('the row has five equal parts with no word in any, also while Bypass permissions is the session\'s mode: its part has the triangle and the check, and its name stands under the row with the keyboard on it',
+  [onAuto, onPlan, onBypass, withBypass].every((cells) => cells.length === 5 && cells.every((c) => c.words === 0 && Math.abs(c.wide - cells[0].wide) <= 0.5)) && cellOf(withBypass, 'bypassPermissions').check === 'before' && cellOf(withBypass, 'bypassPermissions').at && saysBypass === 'Bypass permissions',
+  { wide: [onAuto, withBypass].map((cells) => cells.map((c) => c.wide)), words: withBypass.map((c) => c.words), saysBypass, bypass: cellOf(withBypass, 'bypassPermissions') });
+state.session = null;
+s.push('session');
+await until(() => js(`document.querySelector('.sp-menu .sp-mode')?.getAttribute('aria-label') === 'Mode: Auto'`));
+await closeMenu();
+
+// The mode's box: over the foot's button, their right edges in line. In
+// a picker wide enough it is 288 px wide and stops short of the models'
+// names; in a narrower one it takes the picker's inner width, 12 px in
+// at both sides. No word of a list shows in part beside it, and its top
+// edge crosses no word of a list.
+// boxLies: the picker's width, the box's width and height, how far its
+// edges are inside the foot's, its right edge against the button's,
+// and the words of the lists it leaves in part (part: beside it; cut:
+// across its top edge); atTop is how far its top edge is under the
+// lists' top; gaps what stands between its top edge and its heading's
+// words, its heading and its shapes, its shapes and the name under them;
+// under what stands between the line under the name and its bottom
+// edge; onLine how far its bottom edge is under the foot's top; row and
+// head how tall a row of the lists and their heading are; clip what cuts
+// its shadow.
+const boxLies = () => js(`(() => { const m = document.querySelector('.sp-menu'), l = m.querySelector('.sp-modes'), b = m.querySelector('.sp-mode'), n = (x) => Math.round(10 * x) / 10, mr = m.getBoundingClientRect(), lr = l.getBoundingClientRect(), br = b.getBoundingClientRect(), fr = b.parentElement.getBoundingClientRect();
+  const words = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+  const on = l.querySelector('.sp-msay [data-on]') || l.querySelector('.sp-msay'), cell = l.querySelector('.sp-oi').getBoundingClientRect();
+  const texts = [...m.querySelectorAll('.sp-mc')].slice(0, 2).flatMap((c) => [...c.querySelectorAll('.sp-ml, .sp-oi:not([hidden]) > .sp-oil, .sp-otag:not([hidden]), .sp-nofind:not([hidden])')]).filter((e) => e.getClientRects().length).map((e) => [e.textContent.trim(), words(e)]).filter(([, t]) => t.width > 0);
+  return { picker: n(mr.width), wide: n(lr.width), tall: n(lr.height), left: n(lr.left - fr.left), right: n(fr.right - lr.right), toButton: n(br.right - lr.right), over: n(br.top - lr.bottom), inside: lr.left >= mr.left && lr.top >= mr.top && lr.right <= mr.right && lr.bottom <= mr.bottom,
+    atTop: n(lr.top - m.querySelector('.sp-mc').getBoundingClientRect().top), gaps: [n(words(l.querySelector('.sp-ml')).top - lr.top), n(cell.top - l.querySelector('.sp-ml').getBoundingClientRect().bottom), n(words(on).top - cell.bottom)], under: n(lr.bottom - words(on).bottom), onLine: n(lr.bottom - fr.top),
+    row: n(m.querySelector('.sp-mc > .sp-oi:not([hidden])').getBoundingClientRect().height), head: n(m.querySelector('.sp-mc > .sp-ml').getBoundingClientRect().height), clip: getComputedStyle(l).clipPath, scrolls: l.scrollHeight > l.clientHeight + 1,
+    part: texts.filter(([, t]) => t.left < lr.left - 0.5 && t.right > lr.left + 0.5 && t.bottom > lr.top + 0.5 && t.top < lr.bottom - 0.5).map(([w]) => w),
+    cut: texts.filter(([, t]) => t.top < lr.top - 1 && t.bottom > lr.top + 1 && t.right > lr.left + 0.5 && t.left < lr.right - 0.5).map(([w]) => w) }; })()`);
+const boxes = {};
+for (const [w, h] of [[1440, 900], [1100, 900], [760, 900], [960, 520], [960, 420], [760, 420]]) {
+  await page.size(w, h);
+  await prestartOf('fast-on');
+  await intoPanel();
+  await page.key('p');
+  await until(() => js("document.querySelector('.sp-menu .sp-modes')?.hidden === false"));
+  boxes[`${w}x${h}`] = await boxLies();
+  await closeMenu();
+}
+await page.size(1440, 900);
+check('the mode\'s box leaves no word of a list in part beside it, and its top edge crosses no word of a list, at 1440, 1100 and 760 wide and in the short windows 960x520, 960x420 and 760x420; it is inside the picker, its right edge in line with the button\'s',
+  Object.values(boxes).every((b) => !b.part.length && !b.cut.length && b.inside && b.toButton === 0), boxes);
+check('in a picker wide enough (484 px at 1440, 524 at 760, where the panel is under the thread) the box is 288 px wide over the button, 12 px inside the foot\'s right edge; in a narrower one (334 px at 1100) it takes the picker\'s inner width, 12 px in at both sides',
+  ['1440x900', '760x900'].every((k) => boxes[k].wide === 288 && boxes[k].right === 12) && boxes['1100x900'].left === 12 && boxes['1100x900'].right === 12, Object.fromEntries(Object.entries(boxes).map(([k, b]) => [k, [b.picker, b.wide, b.left, b.right]])));
+// Its heading, its shapes, the name and the line stand together from its
+// top edge at one set of distances at every size, with no hole between
+// them. It is as tall as what is in it where that ends at a row's top
+// (1440, 1100, 760); where it must go further up to a clean edge (the
+// closer rows of a short window, a list that scrolled) the room it gains
+// is under the words, less than a row of the lists. Its bottom edge lies on the foot's top
+// line, and its shadow is cut there, so the foot's button is not dimmed.
+const usual = boxes['1440x900'];
+const gained = (b) => b.under - usual.under;
+check('at every size the mode\'s box has its heading, its shapes, the name and the line together from its top edge, at the distances they have at 1440x900, with no hole between them: what room it gains to end at the top of a row of the lists is under the words, and less than a row is tall',
+  Object.values(boxes).every((b) => b.gaps.every((g, i) => Math.abs(g - usual.gaps[i]) <= 0.5) && !b.scrolls && gained(b) >= -0.5 && gained(b) < b.row), Object.fromEntries(Object.entries(boxes).map(([k, b]) => [k, { gaps: b.gaps, under: b.under, tall: b.tall, atTop: b.atTop, row: b.row }])));
+check('at 1440, 1100 and 760 the box is as tall as what is in it, about 100 px, with nothing empty under the words: under the line there is the box\'s own padding and no more',
+  ['1440x900', '1100x900', '760x900'].every((k) => boxes[k].under <= 12 && boxes[k].tall <= 102), Object.fromEntries(Object.entries(boxes).map(([k, b]) => [k, { under: b.under, tall: b.tall }])));
+check('the box\'s bottom edge lies on the foot\'s top line, not a pixel over it, and its shadow is cut at that edge: none of it falls on the foot and its button',
+  Object.values(boxes).every((b) => b.onLine === 1 && /^inset\(-?\d+px -?\d+px 0px/.test(b.clip)), Object.fromEntries(Object.entries(boxes).map(([k, b]) => [k, [b.onLine, b.clip]])));
+
+// One line under the name for every mode in the 288 px box, and no room
+// kept for a second: the box is one height and the shapes stand at one
+// place whatever mode the keyboard is on.
+// saysNow is what stands under the row and how the box lies around it
+// (left, right: how far its edges are inside the foot's);
+// walkModes reads it with the keyboard on each shape, first to last.
+const saysNow = () => js(`(() => { const m = document.querySelector('.sp-menu'), l = m.querySelector('.sp-modes'), s = l.querySelector('.sp-msay'), on = s.querySelector('[data-on]') || s, n = (x) => Math.round(10 * x) / 10, mr = m.querySelector('.sp-mode').parentElement.getBoundingClientRect(), lr = l.getBoundingClientRect();
+  const rect = (node) => { const r = document.createRange(); r.selectNodeContents(node); return r.getBoundingClientRect(); };
+  const name = on.querySelector('b'), line = [...on.childNodes].find((c) => c.nodeType === 3 && c.textContent.trim()), cells = [...l.querySelectorAll('.sp-oi')].map((c) => c.getBoundingClientRect());
+  const nr = name ? rect(name) : null, tr = line ? rect(line) : null, pad = parseFloat(getComputedStyle(l).paddingRight) + 1;
+  return { at: l.querySelector('.sp-oi.at')?.dataset.value || '', chosen: l.querySelector('.sp-oi[aria-checked="true"]')?.dataset.value || '', name: name?.textContent || '', line: line?.textContent || '', lineTall: tr ? n(tr.height) : 0, tall: n(lr.height), shapes: n(cells[0].top),
+    whole: !!nr && !!tr && nr.left >= lr.left + pad - 0.5 && Math.max(nr.right, tr.right) <= lr.right - pad + 0.5 && tr.bottom <= lr.bottom - 1, wide: cells.map((c) => n(c.width)), cellsIn: cells.every((c) => c.left >= lr.left + pad - 0.5 && c.right <= lr.right - pad + 0.5),
+    left: n(lr.left - mr.left), right: n(mr.right - lr.right), scrolls: l.scrollHeight > l.clientHeight + 1 }; })()`);
+const walkModes = async () => {
+  for (let i = 0; i < 4; i++) await page.key('ArrowLeft');
+  const seen = [await saysNow()];
+  for (let i = 0; i < 4; i++) {
+    await page.key('ArrowRight');
+    seen.push(await saysNow());
+  }
+  return seen;
+};
+const modesShown = () => until(() => js("document.querySelector('.sp-menu .sp-modes')?.hidden === false"));
+const one = (seen, k) => new Set(seen.map((x) => x[k])).size === 1;
+await prestartOf('fast-on');
+await intoPanel();
+await page.key('p');
+await modesShown();
+const says1440 = await walkModes();
+await closeMenu();
+check('under the row every mode has its name and one line in the 288 px box, none taking a second ("Edits without asking. Asks before commands." for Accept edits): the box is one height and the shapes stand at one place whatever mode the keyboard is on',
+  says1440.map((x) => x.at).join() === Object.keys(NAMES).join() && says1440.every((x, i) => x.name === Object.values(NAMES)[i] && x.whole && x.lineTall > 0 && x.lineTall <= 18.5) && one(says1440, 'tall') && one(says1440, 'shapes') && says1440[1].line === 'Edits without asking. Asks before commands.',
+  says1440.map((x) => [x.at, x.name, x.line, x.lineTall, x.tall, x.shapes, x.whole]));
+
+// A click on a model while the mode's box shows chooses the model, and
+// the keyboard goes to the effort's list as after any choice of a model:
+// the box, which lies over that list, goes, so the keyboard's row is not
+// under it.
+await prestartOf('fast-on');
+await intoPanel();
+await page.mouse(2, 2);
+await page.key('p');
+await modesShown();
+const opusRow = '.sp-menu .sp-mc .sp-oi[data-option="model"]';
+await until(() => js(`(() => { const r = document.querySelector(${JSON.stringify(opusRow)}).getBoundingClientRect(); return slk.clickWaits(r.left + 40, r.top + r.height / 2) === 0; })()`));
+from = s.posts.length;
+const [opusX, opusY] = await js(`(() => { const r = document.querySelector(${JSON.stringify(opusRow)}).getBoundingClientRect(); return [r.left + 40, r.top + r.height / 2]; })()`);
+await page.mouse(opusX, opusY, true);
+await sleep(250);
+const afterModel = await js(`(() => { const m = document.querySelector('.sp-menu'), l = m.querySelector('.sp-modes'), at = m.querySelector('.sp-oi.at'), lr = l.getBoundingClientRect(), ar = at?.getBoundingClientRect();
+  const box = !l.hidden && l.getClientRects().length > 0;
+  return { open: !m.hidden && m.getClientRects().length > 0, box, at: at ? at.dataset.option : '', under: box && !!ar && ar.bottom > lr.top && ar.top < lr.bottom && ar.right > lr.left && ar.left < lr.right }; })()`);
+const modelSent = posts(from).map((p) => `${p.option} ${p.value}`);
+const lineAfterModel = await js("[...document.querySelectorAll('#hints > *')].map((h) => h.textContent.trim())");
+await page.shot('session-chips-click-on-a-model-with-the-mode-row.png');
+await closeMenu();
+state.outcomes.push([posts(from)[0]?.id, 'refused', 'Not in this check (an invented refusal).']);
+s.push('outcomes');
+await sleep(200);
+check('p, then a click on a model beside the mode\'s box: the model is chosen, the picker stays with the keyboard in the effort\'s list, and the mode\'s box goes, so the keyboard\'s row is not under it',
+  afterModel.open && !afterModel.box && afterModel.at === 'effort' && !afterModel.under && modelSent.length === 1 && modelSent[0].startsWith('model '), { afterModel, modelSent });
+check('after that click the key line names the keys of the picker\'s lists, where the keyboard is, and no longer the row\'s',
+  lineAfterModel.some((h) => /Model, effort/.test(h)) && lineAfterModel.some((h) => /Search/.test(h)), lineAfterModel);
+
+// config.toml names Bypass permissions, which he has not chosen: the
+// box marks no shape, and its heading says so.
+await prestartOf('bypass-default');
+await intoPanel();
+await page.key('p');
+await modesShown();
+const headNow = () => js("[document.querySelector('.sp-menu .sp-modes > .sp-ml').textContent, document.querySelectorAll('.sp-menu .sp-modes .sp-oi[aria-checked=\"true\"]').length]");
+const noneHead = await headNow();
+await closeMenu();
+await prestartOf('fast-on');
+await intoPanel();
+await page.key('p');
+await modesShown();
+const autoHead = await headNow();
+await closeMenu();
+check('before a session whose config.toml names Bypass permissions, which he has not chosen, the mode\'s box marks no shape and its heading says so, "Mode · none chosen yet"; with a mode marked the heading is "Mode"',
+  JSON.stringify(noneHead) === JSON.stringify(['Mode · none chosen yet', 0]) && JSON.stringify(autoHead) === JSON.stringify(['Mode', 1]), { noneHead, autoHead });
+
+// p in the narrowest window (480 px: the picker is 244 px wide, less
+// than the box's 288): the box takes the picker's inner width, its five
+// shapes equal inside it, and the words under them take the lines they
+// need, in room as tall as the tallest of them, so the box is one height
+// there too. The picker stands over the box's chips from the press on,
+// 6 px above them.
+// overChips is how far the picker's bottom edge is above the chips.
+const overChips = () => js("(() => { const m = document.querySelector('.sp-menu').getBoundingClientRect(), c = document.querySelector('#session .sp-opts .sp-opt').getBoundingClientRect(); return Math.round(10 * (c.top - m.bottom)) / 10; })()");
+await page.size(480, 900);
+await prestartOf('fast-on');
+await intoPanel();
+await page.key('p');
+await modesShown();
+const over480 = await overChips();
+const says480 = await walkModes();
+await page.shot('session-chips-mode-row-480.png');
+await closeMenu();
+check('in a 480 px window (the picker is 244 px wide) p shows the mode\'s box at the picker\'s inner width, 12 px in at both sides, with five equal shapes inside it; every mode\'s name and line are whole inside the box, on the lines they need, and the box is one height and the shapes stand at one place whatever mode the keyboard is on',
+  says480.map((x) => x.at).join() === Object.keys(NAMES).join() && says480.every((x) => x.left === 12 && x.right === 12 && x.whole && x.cellsIn && !x.scrolls && x.wide.every((w) => Math.abs(w - x.wide[0]) <= 0.5)) && one(says480, 'tall') && one(says480, 'shapes'),
+  says480.map((x) => [x.at, x.left, x.right, x.lineTall, x.tall, x.shapes, x.whole, x.cellsIn, x.wide.join(' ')]));
+// Bypass permissions chosen for the new session, in that window: its
+// chip is in the box, the triangle alone beside the model's chip, with
+// the warning line over it; and p marks the triangle's shape.
+const bypassChip = () => js(`(() => { const q = (s) => document.querySelector('#session ' + s), r = (e) => (e?.getClientRects().length ? e.getBoundingClientRect() : null), n = (x) => Math.round(10 * x) / 10;
+  const chip = q('.sp-opts .sp-opt[data-option="mode"]'), tri = r(chip?.querySelector('svg')), model = r(q('.sp-opts .sp-opt[data-option="model"]')), row = r(q('.sp-ctls')), warn = q('.sp-says .sp-warn'), c = r(chip);
+  return { chip: c ? [n(c.left), n(c.right)] : null, triangle: !!tri && tri.width >= 10 && !!c && tri.left >= c.left && tri.right <= c.right, amber: chip ? getComputedStyle(chip.querySelector('svg')).color : '', inRow: !!c && !!row && c.left >= row.left - 0.5 && c.right <= row.right + 0.5, clear: !!c && !!model && c.right <= model.left + 0.5,
+    says: chip?.innerText.trim() ?? null, label: chip?.getAttribute('aria-label') ?? null, warn: r(warn) ? warn.innerText.trim() : null }; })()`);
+await prestartOf('bypass-picked');
+await intoPanel();
+const bypass480 = await bypassChip();
+await page.shot('session-chips-bypass-chip-480.png');
+await page.key('p');
+await modesShown();
+const overBypass480 = await overChips();
+const bypassRow480 = await saysNow();
+await page.shot('session-chips-bypass-mode-row-480.png');
+await closeMenu();
+await page.size(1440, 900);
+check('with Bypass permissions chosen for the new session in a 480 px window its chip is in the box, whole: the triangle beside the model\'s chip, the name in its label, and the line "Claude Code acts without asking." over the chips; p shows the box with the triangle\'s shape marked and its name under the row',
+  !!bypass480.chip && bypass480.triangle && bypass480.inRow && bypass480.clear && bypass480.label === 'Mode: Bypass permissions' && bypass480.warn === 'Claude Code acts without asking.' && bypassRow480.chosen === 'bypassPermissions' && bypassRow480.at === 'bypassPermissions' && bypassRow480.name === 'Bypass permissions' && bypassRow480.whole,
+  { bypass480, bypassRow480 });
+check('in a 480 px window the picker stands over the box\'s chips from the press on, 6 px above them, with the mode at its default and with Bypass permissions chosen: it does not lie on the chips until the next thing redraws it',
+  over480 >= 5 && overBypass480 >= 5, { over480, overBypass480 });
+
+// A running session whose change of mode Claude Code has not confirmed:
+// the mode's chip says so, whole, before the model's; the box's heading
+// is its noun alone, as beside any running session.
+await show('mode-waiting');
+await intoPanel();
+const waiting = await js(`(() => { const q = (s) => document.querySelector('#session .sp-opts ' + s), chip = q('.sp-opt[data-option="mode"]'), b = chip?.querySelector('b'), model = q('.sp-opt[data-option="model"]');
+  return { says: chip?.getClientRects().length ? b.textContent : null, whole: !!b && b.scrollWidth <= b.clientWidth, label: chip?.getAttribute('aria-label') ?? null, before: !!chip && !!model && chip.getBoundingClientRect().right <= model.getBoundingClientRect().left }; })()`);
+await page.key('p');
+await modesShown();
+const waitingHead = await headNow();
+await page.shot('session-chips-mode-not-confirmed.png');
+await closeMenu();
+check('beside a running session whose change of mode Claude Code has not confirmed the mode\'s chip says "not confirmed", whole, before the model\'s chip; the box\'s heading is "Mode" alone, with the mode the session still runs in marked',
+  waiting.says === 'not confirmed' && waiting.whole && waiting.label === 'Mode: not confirmed' && waiting.before && JSON.stringify(waitingHead) === JSON.stringify(['Mode', 1]), { waiting, waitingHead });
+
+// At 760 the key line names the options' keys before a session and
+// beside a stopped one: they stand before the hints that give way first.
+const hintsNow = () => js("[...document.querySelectorAll('#hints > *')].map((h) => [[...h.querySelectorAll('kbd')].map((k) => k.textContent).join(' '), [...h.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('')].join(' '))");
+await page.size(760, 900);
+await prestartOf('fast-on');
+await intoPanel();
+const lineBefore = await hintsNow();
+await show('bypass-stored');
+await intoPanel();
+const lineStopped = await hintsNow();
+await page.size(1440, 900);
+check('at 760 the key line names m and p before a session ("m p W b Model, mode, where, Chrome", ahead of Tab\'s hint) and beside a stopped one ("m p Model, mode", ahead of "Esc Back to the thread", which gives way first)',
+  lineBefore.includes('m p W b Model, mode, where, Chrome') && JSON.stringify(lineStopped.slice(0, 3)) === JSON.stringify(['i Write', 'c Continue', 'm p Model, mode']) && !lineStopped.includes('Esc Back to the thread'), { lineBefore, lineStopped });
 
 // ---------- What Enter does while a turn runs ----------
 // keyLine is the key line's hints; note the left of the box's foot row.
@@ -550,8 +1086,8 @@ await page.key('Escape');
 
 // ---------- A click on a list's arrow ----------
 // A click on an arrow shows the next row it hides and chooses nothing:
-// the row under an arrow (Bypass permissions, in the mode's menu of a
-// short window) is never chosen by a pointer.
+// the row under an arrow (Max, in the effort's list of the model's
+// picker in a short window) is never chosen by a pointer.
 // listNow is a list that scrolls: the middle of each arrow's band, how
 // far it scrolled, its arrows, and its last row (whole or not, and a
 // point 6 px over its foot).
@@ -572,50 +1108,52 @@ const onArrow = async (sel, edge) => {
   return { edge, stood: !!was && (edge === 'below' ? was.down : was.up), moved: !!was && !!now && (edge === 'below' ? now.scrolled > was.scrolled : now.scrolled < was.scrolled), open: await menuOpen(), sent: posts(from).map((p) => `${p.option} ${p.value}`), at: (await js('window.clickAts'))[0] ?? null, was, now };
 };
 const tookNothing = (a) => a.stood && a.moved && a.open && !a.sent.length;
-await page.size(960, 380);
-await show('stopped');
-await intoPanel();
-await page.key('p');
+// The model's picker at 960x420: the effort's list hides its last row,
+// Max, under its foot. A click on its arrow down brings Max up, whole,
+// under the pointer.
+const EFFORTS = '.sp-menu .sp-mc:nth-of-type(2)';
+await page.size(960, 420);
+await prestartOf('fast-on');
+await page.key('m');
 await until(menuOpen);
 await untilItemStill();
-const modeDown = await onArrow('.sp-menu', 'below');
-// The arrow's click brought the last row, Bypass permissions, whole
-// under the pointer: a second click at once is a click on a row that
-// just moved.
+const effortDown = await onArrow(EFFORTS, 'below');
+// A second click at once is a click on a row that just moved.
 from = s.posts.length;
-page.refusedPress('a click 100 ms after the arrow brought a row under the pointer', { at: modeDown.at == null ? null : modeDown.at + 100 });
-if (modeDown.was) await page.mouse(...modeDown.was.below, true);
+page.refusedPress('a click 100 ms after the arrow brought a row under the pointer', { at: effortDown.at == null ? null : effortDown.at + 100 });
+if (effortDown.was) await page.mouse(...effortDown.was.below, true);
 await sleep(200);
 const twice = { open: await menuOpen(), sent: posts(from).map((p) => `${p.option} ${p.value}`) };
 // Rested, the row takes the click.
 from = s.posts.length;
-if (modeDown.now) await page.mouse(...modeDown.now.last, true);
+if (effortDown.now) await page.mouse(...effortDown.now.last, true);
 await sleep(200);
 const rested = posts(from).map((p) => `${p.option} ${p.value}`);
 state.outcomes.push([posts(from)[0]?.id, 'refused', 'Not in this check (an invented refusal).']);
 s.push('outcomes');
-await until(async () => !(await chipSays(MODE)).onItsWay);
+await until(async () => !(await chipSays(MODEL)).onItsWay);
 await closeMenu();
-await page.key('p');
-await until(menuOpen);
-await page.key('j');
-await untilItemStill();
-const modeUp = await onArrow('.sp-menu', 'above');
-await closeMenu();
+// At 960x350 the models' list hides rows too. The picker opens with the
+// session's model, the last of its list, in view under an arrow up; with
+// the keyboard on Max the effort's list has one as well.
 await page.size(960, 350);
 await prestartOf('fast-on');
 await page.key('m');
 await until(menuOpen);
 await untilItemStill();
 const openedShort = await shortPicker();
-const effortDown = await onArrow('.sp-menu .sp-mc:nth-of-type(2)', 'below');
+await page.key('ArrowRight');
+await page.key('j');
+await page.key('j');
+await untilItemStill();
+const effortUp = await onArrow(EFFORTS, 'above');
 const modelUp = await onArrow('.sp-menu .sp-mc:nth-of-type(1)', 'above');
-check('a click on a list\'s arrow chooses nothing, leaves the menu open and shows the next row the arrow hid: the arrow down of the mode\'s menu in a 960x380 window, which stands over Bypass permissions, and its arrow up; in the model\'s picker at 960x350 the arrow down of the effort\'s list and the arrow up of the models\'',
-  [modeDown, modeUp, effortDown, modelUp].every(tookNothing) && modeDown.now.lastWhole && !modeDown.now.down, { modeDown, modeUp, effortDown, modelUp });
-check('the model\'s picker opened at 960x350 after the mode\'s menu, which scrolled, has the keyboard\'s row, the session\'s model and the last of its list, whole in view: the arrow the menu had is no part of the picker',
+check('a click on a list\'s arrow chooses nothing, leaves the picker open and shows the next row the arrow hid: in the model\'s picker at 960x420 the arrow down of the effort\'s list, which stands over Max, its last row; at 960x350 the arrow up of the effort\'s list and the arrow up of the models\'',
+  [effortDown, effortUp, modelUp].every(tookNothing) && effortDown.now.lastWhole && !effortDown.now.down, { effortDown, effortUp, modelUp });
+check('the model\'s picker opened at 960x350 has the keyboard\'s row, the session\'s model and the last of its list, whole in view under an arrow up',
   openedShort.at === 'model default whole' && openedShort.model.scrolled > 0 && openedShort.model.above === '▴', openedShort);
-check('a second click 100 ms after the arrow\'s, on the row it brought under the pointer (Bypass permissions), chooses nothing; the row, whole and rested, takes a click',
-  modeDown.at != null && twice.open && !twice.sent.length && JSON.stringify(rested) === '["mode bypassPermissions"]', { twice, rested });
+check('a second click 100 ms after the arrow\'s, on the row it brought under the pointer (Max), chooses nothing; the row, whole and rested, takes a click',
+  effortDown.at != null && twice.open && !twice.sent.length && JSON.stringify(rested) === '["effort max"]', { twice, rested });
 await closeMenu();
 await page.size(1440, 900);
 
@@ -623,7 +1161,7 @@ await page.size(1440, 900);
 // Each chip has its own choice on its way: a refusal of the first puts
 // back that chip and leaves the other. The refusal ends with what the
 // option still is.
-const toasts = () => js("[...document.querySelectorAll('.toast')].map((t) => t.title || t.textContent).join(' | ')");
+
 await show('following');
 await intoPanel();
 await page.key('p');
@@ -1239,16 +1777,17 @@ check('slk taking Sonnet 5.5 out of the list, with "5.5" typed and the keyboard 
   FOLLOWING.includes(SONNET_ROW) && goneAt != null && onSonnet === 'Sonnet 5.5' && same(afterGone.now?.models, ['Haiku 5.5']) && afterGone.now.at === 'Haiku 5.5' && !afterGone.sent.length && afterGone.says.includes('The menu just opened or changed') && afterGone.line.includes('↵ Choose') && same(goneRested, ['model haiku']),
   { goneAt, onSonnet, afterGone, goneRested });
 
-// The mode's menu has no models to search.
+// The keyboard in the mode's list does not search: its row has no /.
 await intoPanel();
 await sleep(450);
 await page.key('p');
 await until(menuOpen);
-const modeField = await js("!!document.querySelector('.sp-menu .lfilter')?.getClientRects().length");
 const modeLine = await keyLine();
 await page.key('/');
-await afterMenu();
-check('the mode\'s menu has no search field, its key line names no / Search, and / there closes it as any other key does', !modeField && !modeLine.includes('/ Search') && !(await menuOpen()), { modeField, modeLine });
+const noSearch = await js("!document.activeElement?.closest?.('.lfilter') && document.querySelector('.sp-menu .sp-modes')?.hidden === false");
+check('with the keyboard in the mode\'s list the key line names Move, Choose and Esc Close and no / Search, and / there does nothing: the picker stays open with the list shown, and the search field does not take the cursor',
+  modeLine.length === 3 && /Move/.test(modeLine[0]) && /Choose/.test(modeLine[1]) && /Esc/.test(modeLine[2]) && /Close/.test(modeLine[2]) && noSearch && (await menuOpen()), { modeLine, noSearch });
+await closeMenu();
 
 // ---------- Default is the word beside a row ----------
 // Default is no model and no level: one row per model and per level, and

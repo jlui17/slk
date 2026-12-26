@@ -531,7 +531,6 @@ const rowStill = () => until(() => js("[...document.querySelectorAll('#session .
 const chipNow = () => js("(() => { const st = [...document.querySelectorAll('#head .ts-controls .ts-chip')].find((c) => !c.hidden)?.querySelector('.st'); return st ? { text: st.textContent.trim(), tone: st.dataset.tone, shape: st.querySelector('svg')?.innerHTML || '' } : null; })()");
 const boxValue = () => js("document.getElementById('session-box').value");
 const emptyBox = () => js("(() => { const f = document.getElementById('session-box'); f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); return true; })()");
-const hintsShown = () => js("[...document.getElementById('hints').children].filter((c) => c.getClientRects().length).map((c) => c.textContent.replace(/\\s+/g, ' ').trim())");
 // endedGap is how far "Stopped by you." stands under what is above it.
 const endedGap = () => js("(() => { const e = document.querySelector('#session .sp-scroll .sp-ended'); const p = e?.previousElementSibling; return e && p ? { px: Math.round(e.getBoundingClientRect().top - p.getBoundingClientRect().bottom), under: p.className } : null; })()");
 await show('stopped');
@@ -557,12 +556,13 @@ await page.shot('session-ended.png');
   const chip = await chipNow();
   check('the thread header\'s chip of a session he ended says Stopped in grey with the square, as the panel\'s head does',
     chip?.text === 'Stopped' && chip.tone === 'grey' && d.word?.tone === 'grey' && chip.shape === d.word.shape, { chip, head: d.word });
-  // A stopped session's narrow key line keeps its Esc: Scroll and Open
-  // give way first.
+  // A stopped session's narrow key line keeps the options' keys, the
+  // only sign of a mode that has no chip: its hints give way from the
+  // end, Esc first, then Scroll and Open.
   await size(760);
-  const tight = await hintsShown();
-  check('in a window 760 wide the stopped session\'s key line keeps "Esc Back to the thread" at its end and gives up "j k Scroll" and "o Open" first',
-    tight.length > 1 && tight.at(-1) === 'Esc Back to the thread' && !tight.includes('j k Scroll') && !tight.includes('o Open') && d.hints.includes('j k Scroll') && d.hints.includes('o Open'), { tight, wide: d.hints });
+  const tight = (await drawn()).hints.filter(Boolean);
+  check('in a window 760 wide the stopped session\'s key line keeps "m p Model, mode" and gives up its hints from the end: "Esc Back to the thread", "j k Scroll" and "o Open"',
+    tight.includes('m p Model, mode') && JSON.stringify(tight) === JSON.stringify(d.hints.slice(0, tight.length)) && !tight.includes('Esc Back to the thread') && !tight.includes('j k Scroll') && !tight.includes('o Open') && d.hints.includes('j k Scroll') && d.hints.includes('o Open'), { tight, wide: d.hints });
   await size(1600);
 }
 await until(() => js(stillNow('#session .sp-send')));
