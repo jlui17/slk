@@ -1,7 +1,6 @@
 import path from 'node:path';
 import { always } from '../clock/checks.mjs';
 import { assetNames, assetText, done } from '../lib.mjs';
-import { scrollers } from '../scrollers/table.mjs';
 import { at, block, cut, find, holds, inside, lineOf, named, pageRaw, raw, rule, selectRaw } from './helpers.mjs';
 import { ended, endedLines, guard, judge, selects, watch } from './10-only-his-act.mjs';
 import { asked, calls } from './40-names-he-reads.mjs';

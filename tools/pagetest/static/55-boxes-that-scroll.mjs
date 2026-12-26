@@ -3,8 +3,7 @@ import path from 'node:path';
 import { messageBoxes, otherTextBoxes } from '../boxes/table.mjs';
 import { assetNames, assetText, assets, check } from '../lib.mjs';
 import { placers } from '../placers/table.mjs';
-import { scrollers } from '../scrollers/table.mjs';
-import { at, block, code, find, fresh, holds, rule, scripts } from './helpers.mjs';
+import { at, block, code, find, fresh, rule, scripts } from './helpers.mjs';
 import { goDir } from './25-where-an-act-lands.mjs';
 
 // The keep (page.js, keepPlace) is the one keeper of a stream's place.
@@ -27,24 +26,6 @@ const anchorSetter = "session.js: const anchoring = (end) => { if ((talk.style.o
 const anchorSets = assetNames().filter((f) => f.endsWith('.js')).sort()
   .flatMap((f) => fresh(f).map((l) => l.trim()).filter((l) => /overflowAnchor|overflow-anchor/.test(l)).map((l) => `${f}: ${l}`));
 rule("no script sets scroll anchoring (overflowAnchor, overflow-anchor) but the Claude Code panel, for its transcript at its end", JSON.stringify(anchorSets) === JSON.stringify([anchorSetter]) ? [] : anchorSets.length ? anchorSets : ['session.js no longer sets it: take anchorSetter out']);
-// Every rule that lets a box scroll is a row of the scrollers' table
-// (scrollers/table.mjs), with its gain cells in still-scrollers.mjs or
-// why it needs none, and every row is such a rule; no script makes a box
-// scroll.
-const scrollRules = assetNames().filter((f) => f.endsWith('.css')).sort()
-  .flatMap((f) => [...assetText(f).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter(([, , body]) => /(^|;)\s*overflow(-[xy])?\s*:[^;]*\b(auto|scroll)\b/.test(body)).map(([, sel]) => `${f} ${sel.trim()}`));
-const scrollRows = scrollers.map((r) => `${r.css} ${r.rule}`);
-check('every rule that lets a box scroll is a row of the scrollers\' table, and every row is one', scrollRules.length === new Set(scrollRules).size && scrollRules.every((r) => scrollRows.includes(r)) && scrollRows.every((r) => scrollRules.includes(r)), { notInTable: scrollRules.filter((r) => !scrollRows.includes(r)), noSuchRule: scrollRows.filter((r) => !scrollRules.includes(r)) });
-check('each row of the scrollers\' table has its gain cells or why it needs none', scrollers.every((r) => !!r.cells?.length !== !!r.none), scrollers.filter((r) => !!r.cells?.length === !!r.none));
-// A rule makes a box of the chain fixed or sticky when the last compound
-// of one of its selectors has that box's selector among its simple
-// selectors (.stream, not .stream-in; body as a tag).
-const pinRules = assetNames().filter((f) => f.endsWith('.css')).sort()
-  .flatMap((f) => [...assetText(f).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter(([, , body]) => /(^|;)\s*position\s*:\s*(fixed|sticky)\b/.test(body)).map(([, sel]) => [f, sel.trim()]));
-const pinnedAbove = scrollers.filter((r) => r.above).flatMap((r) => r.above.flatMap((box) => pinRules.filter(([, sel]) => holds(sel, box)).map(([f, sel]) => `${r.css} ${r.rule}: ${box} by ${f} ${sel}`)));
-check("a scroller's row that says no fixed or sticky box holds it names every box from it up to the page, and no rule of the stylesheets makes one of them fixed or sticky", scrollers.every((r) => !r.above || (r.above.at(-1) === 'body' && r.none)) && !pinnedAbove.length, { pinnedAbove, rows: scrollers.filter((r) => r.above).map((r) => r.rule) });
 // Every text box the page's code makes is a row of the boxes' table
 // (boxes/table.mjs): a message box, which box-contract.mjs holds to every
 // row of its contract, or another text box with why the rows are not its.

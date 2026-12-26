@@ -1,5 +1,15 @@
 ## The click guard
 
+  The scroll rules below were measured by checks that are gone
+  (`still-scrollers`, `still-scrollown`, `still-anchor`,
+  `still-back-in-view`, `still-wheel-keep`; 1,017 s of runs together), and the names in
+  brackets are their cells. `pointer.mjs` holds one of each kind: the
+  page's own scroll after his wheel, a scroll nobody marked against his
+  wheel's way, a change in the frame of his wheel's scroll, and the
+  browser's anchoring in the list. What no check holds: the scroll keys
+  (which key scrolls what, and for how long), his drag of a scroll bar,
+  and the Claude Code panel's transcript under his wheel.
+
   - **A click acts only on what the reader aimed at** (`page.js`, "A
     click on what the reader aimed at"). A press acts only on a control
     that has lain under that point, unmoved, for 400 ms from the frame
@@ -183,7 +193,7 @@
     his press went down and before his pointerup is his too
     (`heldScroll`). A scroll made after the pointerup has a later time
     and is not his. Of the window's four rules, two have a cell and a
-    mutant that fails it (`still-scrollown.mjs`). Only a release the
+    mutant that fails it (`still-scrollown`). Only a release the
     page saw opens it: a press that ends otherwise opens none
     (drag-late-gone, his press ended by a move with no button down).
     His window's blur and the page hidden end the press (`pressGone`)
@@ -198,7 +208,7 @@
     case is known where either changes a result; they can only take a
     scroll from him. Before, the press's end was read when the scroll's event came, so
     his drag's last step before his release was not his: a click on
-    what it brought under the pointer was refused (`still-scrollown.mjs`,
+    what it brought under the pointer was refused (`still-scrollown`,
     his-drag-late). A key's
     scroll was a move for a while (still rule A dropped the scroll keys
     because the page's own scroll in a key's act counted as his); with
@@ -214,7 +224,7 @@
     content, and the rest is a move. Before, a scroll was his by the
     time alone: any scroll within 1 s of his wheel, inside an act of
     his, or while his press was down, slk's own included: in
-    `still-scrollown.mjs` a click 150 ms after the stream's own
+    `still-scrollown` a click 150 ms after the stream's own
     keepScroll brought the mention under the resting pointer, 100 to 900
     ms after his wheel, acted 24 or 25 of 25 per delay, after the
     browser's pull back into range 22 to 25 of 25, and after slk's
@@ -233,7 +243,7 @@
     browser's scroll anchoring (on in every scroller but a stream), which
     keeps the rows in view in place when slk changes what is above them,
     and it is measured. Before, that anchoring scroll inside his wheel's
-    second was his: in `still-anchor.mjs` a click 150 ms after slk swapped
+    second was his: in `still-anchor` a click 150 ms after slk swapped
     a row above the list's view, so the row above his came under the
     pointer, acted 25 of 25 at 100, 300 and 600 ms after his wheel, and
     one on the row his wheel brought under the pointer, after slk added
@@ -303,7 +313,7 @@
     the last message away and puts it back in one pull, and keepPlace
     returns the stream to its bottom), and the position the last event
     left was then stale by that message's height, 56 px in one scene and
-    103 px in `still-wheel-keep.mjs`'s, standing at his wheel in about
+    103 px in `still-wheel-keep`'s, standing at his wheel in about
     13 of 36 loads. With it stale, a button his plain wheel brought
     under the pointer was refused for longer than 400 ms (13 of 13
     clicks at 60, 150 and 300 ms, by mouse and pen; it acted at 450 ms,
@@ -313,7 +323,7 @@
     0.5 px the page saw no move; further off it saw the move, but the
     still box (the box before his wheel shifted by his scroll and the
     stale amount) sat where the button arrived, so the press counted as
-    aimed at where it had stood still. `still-wheel-keep.mjs` checks
+    aimed at where it had stood still. `still-wheel-keep` checks
     the click 150 ms after his wheel (it acts) and a block coming in
     above the control in his wheel's frame, moving it by that message's
     height or by a third of the control's height more (both refused;
@@ -829,7 +839,7 @@
     where it is, as his scroll brought it, only when all of these hold;
     otherwise it moved now and waits the 400 ms. Each row's mutant takes
     out that part alone and fails the cells named, 3 of 3
-    (`still-scrollown.mjs`):
+    (`still-scrollown`):
 
     | it needs | how the page knows | fails without it alone |
     |---|---|---|
@@ -881,7 +891,7 @@
     where it stood when it left, so until his scroll put it back in that
     very place it read as moved, and any message, link or line of the
     Claude Code panel he scrolled away from and back to refused his
-    click for 400 ms (`still-back-in-view.mjs`: his wheel and his
+    click for 400 ms (`still-back-in-view`: his wheel and his
     PageDown in a channel, his wheel in the panel). A control whose
     label alone changed while it was out of view (one more reply) comes
     back the same way (stream-renamed); one that acts on something else
@@ -939,26 +949,12 @@
     forward, marks and New message pickers, the shortcuts menu, the
     profile card, the form, the presence menu) a control his wheel alone
     brought up was refused (clickWaits about 390 ms), where in a pane it
-    acted. `still-scrollers.mjs` has a cell for each scrolling element of
-    the page, from a table of every stylesheet rule that lets a box
-    scroll (`scrollers/table.mjs`, checked against the stylesheets by
-    `static.mjs`): his wheel alone brings a control with no record (wholly
-    past the window before it) under his resting pointer, and a click at
-    once acts. The measure's view is the window, not the scroller's clip:
-    a control the clip hides inside the window has a record, which his
-    scroll moves as before. Where slk's own content cannot reach past the
-    window the cell adds copies of the scroller's last control (the
-    presence menu, the form, the draft preview). The More menu and the
-    emoji picker have no cell: no fixed or sticky box holds them or
-    anything above them (`static.mjs` checks the chain), so the pin never
-    counted there, and slk's own content in them never reaches past the
-    window, so no control with no record can be brought up in them; they
-    are not covered until the measure's view is the scroller's box. Two
-    cells of the test's own: a scroller inside a sticky box in a stream
-    (nested-inner) acts, for the sticky box holds its controls still for
-    the stream's scroll, not for the inner one's; a sticky box at the
-    foot of Jump's rows (picker-sticky) is still refused, as it stands
-    still inside the scroller that scrolled.
+    acted. The measure's view is the window, not the scroller's clip: a
+    control the clip hides inside the window has a record, which his
+    scroll moves as before. A sticky box at the foot of Jump's rows is
+    still refused, as it stands still inside the scroller that scrolled.
+    No check walks the scrollers (one did, 376 s for a click refused once
+    too often).
 
     Why the size is read at the measure and not heard from the streams'
     ResizeObservers: an observer's callback runs after the frame's
@@ -1024,7 +1020,7 @@
     moved, so a press on it acts at once; that hole is older: the
     marker's extra measures only closed it for the first frames after a
     heard move. And they made a scroll that nobody marked wait when it
-    came after his scroll key's own (still-back-in-view.mjs:
+    came after his scroll key's own (still-back-in-view:
     key-other-way): with the marker left out and a key's scroll still his
     in every pane and both ways, a click on what it brought acted. So the
     marker is left out only together with the key's rule below, one pane
@@ -1082,7 +1078,7 @@
     that has room that way, for 500 ms (`hisScrollMs`) from when the page heard the wheel.
     A wheel over a pane at its end or over what cannot scroll opens
     nothing, and an unmarked scroll of another pane, or of that one the
-    other way, is no scroll of his (still-back-in-view.mjs:
+    other way, is no scroll of his (still-back-in-view:
     stream-wheel-header, panel-wheel-top, panel-wheel-thread,
     stream-wheel-other-way), nor is one 600 ms after it
     (stream-unmarked). Over a box that stands at its end, the pane round
@@ -1115,7 +1111,7 @@
     scrolls), and after what he pressed was replaced. The last scroll
     event of a key came 152 to 251 ms after the page heard it. Before, a
     key made every scroll of the next 1000 ms his, in every pane and both
-    ways (still-back-in-view.mjs: key-late, key-on-header and
+    ways (still-back-in-view: key-late, key-on-header and
     panel-key-thread, each red then; key-other-way, green then for the
     marker's extra measures alone, and red without them;
     key-pressed-drawn-anew for the pane he pressed in). The page's own
@@ -1140,7 +1136,7 @@
     case with his wheel over the header inside the second it then opened
     and 2 of 2 without. Not verified: a real
     trackpad gesture that runs on after the pointer leaves the pane. By
-    where his cursor is, with the `still-scrollown.mjs` cell for each:
+    where his cursor is, with the `still-scrollown` cell for each:
 
     | where his cursor is | PageUp, PageDown, Home, End | Space | Shift+Space | an arrow | with Ctrl, Alt or Cmd |
     |---|---|---|---|---|---|

@@ -259,7 +259,7 @@ moved it by none. In the transcript's scroll listener it is set as his
 hover is (`slk.hisHover`, which the guard takes for no change of the
 page): set plainly there, a change of the page takes what his scroll
 brought into view away from him for the still time
-(`still-back-in-view.mjs`, panel-clipped, failed with it set as the
+(a check since gone, panel-clipped, failed with it set as the
 panel saw the scroll). Every other caller of `seeEnd` sets it plainly:
 `slk.hisHover` hands every change waiting to the guard as the page's
 own, and a draw of slk's reaches `seeEnd` too (a turn that ends with

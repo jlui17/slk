@@ -214,7 +214,7 @@ if (hint) await page.mouse(hint[0], hint[1], true);
 a = await A();
 check('a click on the key line\'s / Search puts the cursor in the field', !!hint && a.cursor === 'field', { hint, a });
 // His wheel with the pointer on the field scrolls the rows and not the
-// field (scrollers/table.mjs's reason for the sheet), so a click at once
+// field, so a click at once
 // after it is a click on the field. The rows' scroll comes when Chrome
 // gets to it, after the click on a busy machine, so the row waits for it.
 await page.key('Escape');

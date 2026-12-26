@@ -352,6 +352,6 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   not throttling; the load average as the gauge of room: here it read 60
   with the CPU 35% busy (the machine's file scanner and Chrome starts
   hold it up), so the cap counts checks instead; marking every
-  timing-sensitive check alone: pointer, still-bless, still-wheel-keep
+  timing-sensitive check alone: pointer, still-bless, a check since gone
   and press-key-held passed on 8 and 11 lanes, and their serial tail
   would cost more than the rare rerun.

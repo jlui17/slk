@@ -822,6 +822,107 @@ await unprobe();
   await h.closeAll();
 }
 
+// ---------- slk moves the page around the reader's own wheel scroll ----------
+// His wheel scrolls the channel, and slk moves a control under his
+// resting pointer beside it: only what his wheel alone brought is his to
+// click at once, so the click does nothing and says why.
+{
+  const S = "document.getElementById('chan-stream')";
+  const C = "document.querySelector('[data-aim]')";
+  const top = (e) => js(`Math.round(${e}.getBoundingClientRect().top)`);
+  // marksAim marks a control of the channel's end (data-aim) and puts a
+  // block of 60 px over it in its message. The channel's first message
+  // gets a tall one: room to scroll the control under the window.
+  const marksAim = async () => {
+    await h.reset({ width: 1440, thread: true });
+    await js(`(() => {
+      const s = ${S};
+      const c = [...document.querySelectorAll('#channel .mention, #channel .msg a[href]')].filter((e) => e.getBoundingClientRect().width && e.getBoundingClientRect().bottom < s.getBoundingClientRect().bottom - 400).pop();
+      c.dataset.aim = '';
+      const room = document.createElement('div');
+      room.style.height = '900px';
+      document.querySelector('#channel .msg .body').before(room);
+      const over = document.createElement('div');
+      over.id = 'over-aim';
+      over.style.height = '60px';
+      c.closest('.body').before(over);
+    })()`);
+  };
+  // wheel turns his wheel by dy with the pointer at p, and waits for the
+  // stream to have scrolled that far. Each row starts with the control
+  // startAt px under the channel's top edge; his wheel moves it by dy and
+  // slk by by.
+  const wheel = async (p, dy) => {
+    const to = (await js(`${S}.scrollTop`)) + dy;
+    await page.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: p.x, y: p.y, deltaX: 0, deltaY: dy });
+    await h.until(() => js(`Math.abs(${S}.scrollTop - ${to}) < 2`), 2000);
+  };
+  const high = await js(`${S}.clientHeight`);
+  for (const [name, startAt, dy, by, move] of [
+    ['his wheel takes a control out of view, and a script\'s scroll back 150 ms later brings it in again', 80, 160, -190, `((${S}.scrollTop -= 190), performance.now())`],
+    ['his wheel scrolls towards a control, and slk\'s own scroll 150 ms later brings it into view', -60, -30, -150, `(slk.ownScroll(${S}, (s) => { s.scrollTop -= 150; }), performance.now())`],
+    ['his wheel brings a control into view, and what is over it goes in the same frame', high + 300, 560, 60], // from under the window's bottom, not the channel's alone
+  ]) {
+    await marksAim();
+    await js(`(${S}.scrollTop += ${await top(C)} - ${await top(S)} - ${startAt}, 0)`);
+    await sleep(500);
+    const at = await centre(C);
+    const aim = { x: at.x, y: at.y - dy - by };
+    await rest(aim);
+    if (!move) await js(`(${S}.addEventListener('scroll', () => { document.getElementById('over-aim').remove(); window.shrunkAt = performance.now(); }, { once: true }), 0)`);
+    await wheel(aim, dy);
+    if (move) await sleep(150);
+    const moved = move ? await js(move) : await js('window.shrunkAt');
+    await h.frame();
+    const under = await js(`!!document.elementFromPoint(${aim.x}, ${aim.y})?.closest('[data-aim]')`);
+    await clearToast();
+    const n = h.s.posts.length;
+    await press(aim, moved + 150);
+    await sleep(150);
+    const did = h.s.posts.slice(n).map((x) => x.type).filter((x) => !['look', 'draft'].includes(x));
+    check(`${name}: a click 150 ms after does nothing and says why`, under && (await toastNow()) === SAID && !did.length, { under, toast: await toastNow(), did, off: (await centre(C)).y - aim.y });
+    await h.closeAll();
+  }
+}
+{
+  // The list: slk puts a row in above his, inside the time of his wheel,
+  // and the browser's scroll anchoring scrolls the list for it: another
+  // row comes under his pointer, and it is not his wheel's.
+  const row = (i) => `<button type="button" class="lrow" tabindex="-1" data-id="C${100 + i}"><span class="g" aria-hidden="true">#</span><span class="nm">dock-${100 + i}</span></button>`;
+  const order = [...Array(60).keys()];
+  await h.reset({ width: 1440, thread: true });
+  state.listRows = order.map(row).join('');
+  h.s.push('list');
+  await h.until(() => js("!!document.querySelector('#list [data-id=\"C159\"]')"), 3000);
+  await js("(() => { const l = document.getElementById('list'); l.scrollTop += l.querySelector('[data-id=\"C130\"]').getBoundingClientRect().top - l.getBoundingClientRect().top - 120; })()");
+  await sleep(600);
+  const at = await centre("document.querySelector('#list [data-id=\"C134\"]')");
+  await rest(at);
+  const under = () => js(`document.elementFromPoint(${at.x}, ${at.y})?.closest('#list .lrow')?.dataset.id || ''`);
+  const from = await js("document.getElementById('list').scrollTop");
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseWheel', x: at.x, y: at.y, deltaX: 0, deltaY: -120 });
+  await h.until(() => js(`document.getElementById('list').scrollTop <= ${from - 119}`), 2000);
+  await sleep(100);
+  const was = +(await under()).slice(1) - 100;
+  // A row far above goes and a new one comes just over his: the list
+  // scrolls up for it, the way his wheel did.
+  const next = order.filter((i) => i !== was - 12);
+  next.splice(next.indexOf(was - 1), 0, 60);
+  const comes = `C${100 + was - 1}`;
+  const came = page.whenTrue(`document.elementFromPoint(${at.x}, ${at.y})?.closest('#list .lrow')?.dataset.id === '${comes}'`);
+  state.listRows = next.map(row).join('');
+  h.s.push('list');
+  const moved = await came;
+  await clearToast();
+  const n = h.s.posts.length;
+  await press(at, moved + 150);
+  await sleep(150);
+  const did = h.s.posts.slice(n).filter((x) => x.type === 'open-conversation').length;
+  check('slk puts a row in the list just after his wheel, and another conversation comes under his pointer: a click 150 ms after opens nothing and says why', (await under()) === comes && !did && (await toastNow()) === SAID, { was, comes, under: await under(), did, toast: await toastNow() });
+  state.listRows = '';
+  await h.closeAll();
+}
+
 // ---------- what the guard costs ----------
 {
   // What the guard costs, the part no clock decides: with nothing

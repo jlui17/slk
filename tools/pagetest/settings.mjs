@@ -633,7 +633,7 @@ check('a file too large for slk is not sent, and the page says the size slk allo
 // ---------- the pointer ----------
 // His own wheel brings another tile under his resting pointer, and a
 // click at once chooses it: what his scroll brought there he aimed at
-// (page.js, a click on what he aimed at; scrollers/table.mjs).
+// (page.js, a click on what he aimed at).
 await key('Home');
 const at = await js(`(() => { const r = document.querySelector('.st-cell[data-theme="t3-chat"]').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
 await tab.mouse(at[0], at[1]);

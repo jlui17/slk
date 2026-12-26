@@ -131,7 +131,7 @@ Checking the page in a browser (`tools/page-test.sh`, `tools/pagetest/`):
   are converted, and `resize.mjs`'s two clicks after a drag, which
   count from the page's own time for the control's last move
   (`slk.movedAt`); then `session-options.mjs`, `session-groups.mjs`,
-  `notice-toast.mjs`, `pinflow.mjs` and `still-wheel-keep.mjs`, each
+  `notice-toast.mjs` and `pinflow.mjs`, each
   row that failed under the knob. A press a check sends through
   `page.cdp` (a pen's, one with no release) takes the named time as
   `page.mouse`'s does. Nothing in the page changed for it, so only a

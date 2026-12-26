@@ -8,7 +8,7 @@
 // click 100 ms after the scroll's event reached the page does nothing and
 // says why. The scroll is the test's and not the page's own (keepScroll),
 // which the page takes out whatever his press does: the page's own scroll
-// under a press kept alive is still-scrollown's held cell. Each rep
+// under a press kept alive was a cell of a check now gone. Each rep
 // asserts that order, or says the test missed its moment. HL_REPS (3).
 import { setup, sleep, check } from './questions/stub.mjs';
 import { done } from './lib.mjs';

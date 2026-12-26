@@ -22,7 +22,6 @@ const stillSleeps = {
   'still-folds.mjs:73': 'what a shut fold hides has to have lain under the pointer for longer than the still time, and is no control a click acts on meanwhile',
   // Long still on purpose: the cell needs what lies under the pointer to
   // have held still past the still time before slk moves it.
-  'still-back-in-view.mjs:82': 'what goes out of view or comes back long still before the next scroll or change, so that only that one is judged',
   'still-bless.mjs:63': 'the twin under the pointer long still before his 1 px move and the script\'s move',
   'still-unseen.mjs:177': 'the mention long still before the picture\'s header moves it',
   'row-actions.mjs:327': 'the sidebar long still, the pointer resting off it, before the hover and the press in the same breath (the cell reads clickWaits)',
