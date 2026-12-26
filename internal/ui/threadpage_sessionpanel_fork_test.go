@@ -89,7 +89,7 @@ func TestSessionPanelOf_EachStretchOfWorkHasItsLineUnderHisMessage(t *testing.T)
 	v := sessionPanelOf(base, tr, fixNow)
 	want := []gui.SessionTurn{
 		{At: 0, Under: true, Text: "Worked for 20 s", End: 4},
-		{At: 4, Under: true, Text: "Working for", Took: "40 s", Since: fixAgo(40 * time.Second).Unix(), Now: fixNow.Unix(), End: 7, Live: true, Key: 4},
+		{At: 4, Under: true, Text: "Working for", Since: fixAgo(40 * time.Second).Unix(), End: 7, Live: true, Key: 4},
 	}
 	if !slices.Equal(v.Turns, want) {
 		t.Errorf("while the turn runs:\n%+v\nwant\n%+v", v.Turns, want)
@@ -104,7 +104,7 @@ func TestSessionPanelOf_EachStretchOfWorkHasItsLineUnderHisMessage(t *testing.T)
 	// stretch that runs is under it.
 	tr.Prompted("third", fixNow)
 	v = sessionPanelOf(base, tr, fixNow)
-	if n := len(v.Turns); n != 3 || v.Turns[2] != (gui.SessionTurn{At: 8, Under: true, Text: "Working for", Took: "0 s", Since: fixNow.Unix(), Now: fixNow.Unix(), End: 9, Live: true, Key: 8}) {
+	if n := len(v.Turns); n != 3 || v.Turns[2] != (gui.SessionTurn{At: 8, Under: true, Text: "Working for", Since: fixNow.Unix(), End: 9, Live: true, Key: 8}) {
 		t.Errorf("his next message: %+v", v.Turns)
 	}
 }
@@ -139,7 +139,7 @@ func TestSessionPanelOf_ABackgroundEndStartsAStretchAndAnUnseenEndHasNoTime(t *t
 	crash := hostEvents(t, "crash", k)
 	tr.Apply(crash[len(crash)-1], fixNow)
 	v = sessionPanelOf(base, tr, fixNow)
-	if len(v.Turns) != 1 || v.Turns[0].Text != "Worked" || v.Turns[0].Live || v.Turns[0].Took != "" || !v.Turns[0].Under || v.Turns[0].End != len(v.Items) {
+	if len(v.Turns) != 1 || v.Turns[0].Text != "Worked" || v.Turns[0].Live || v.Turns[0].Since != 0 || !v.Turns[0].Under || v.Turns[0].End != len(v.Items) {
 		t.Errorf("a turn whose end slk never saw: %+v (%d items)", v.Turns, len(v.Items))
 	}
 }
@@ -171,13 +171,13 @@ func TestSessionPanelOf_ATurnsLineStandsWhereTheTurnBegan(t *testing.T) {
 	k := pinned.Key{Team: "T1", Channel: "C1", Thread: "1700000000.000100"}
 	base := gui.SessionPanel{TeamID: "T1", ChannelID: k.Channel, ThreadTS: k.Thread}
 	v := sessionPanelOf(base, replayed(t, "plain", k, 10), fixNow)
-	if len(v.Turns) != 1 || v.Turns[0].At != 0 || !v.Turns[0].Under || !strings.HasPrefix(v.Turns[0].Text, "Worked for ") || v.Turns[0].Took != "" || v.Items[5].Kind != gui.SessionItemTurn || v.Items[5].Text != "" {
+	if len(v.Turns) != 1 || v.Turns[0].At != 0 || !v.Turns[0].Under || !strings.HasPrefix(v.Turns[0].Text, "Worked for ") || v.Turns[0].Since != 0 || v.Items[5].Kind != gui.SessionItemTurn || v.Items[5].Text != "" {
 		t.Errorf("an ended turn: %+v, its end %+v", v.Turns, v.Items[5])
 	}
 	v = sessionPanelOf(base, replayed(t, "plain", k, 6), fixNow)
-	want := gui.SessionTurn{At: 0, Under: true, Text: "Working for", Took: "25 min 0 s", Since: fixAgo(25 * time.Minute).Unix(), Now: fixNow.Unix(), End: 3, Live: true}
-	if len(v.Turns) != 1 || v.Turns[0] != want {
-		t.Errorf("a running turn: %+v, want %+v", v.Turns, want)
+	want := gui.SessionTurn{At: 0, Under: true, Text: "Working for", Since: fixAgo(25 * time.Minute).Unix(), End: 3, Live: true}
+	if len(v.Turns) != 1 || v.Turns[0] != want || v.Now != fixNow.Unix() {
+		t.Errorf("a running turn: %+v at %d, want %+v", v.Turns, v.Now, want)
 	}
 	v = sessionPanelOf(base, replayed(t, "replaced", k, 9), fixNow)
 	if len(v.Turns) != 1 || v.Turns[0] != (gui.SessionTurn{At: 0, Under: true, Text: "Working for 24 min 0 s", End: 3, Live: true}) {

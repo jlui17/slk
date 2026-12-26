@@ -33,7 +33,7 @@
 //
 //   node tools/pagetest/session-work.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
-import { lookOf, stub, browser, check, done, sleep, fixture } from './lib.mjs';
+import { lookOf, stub, browser, check, done, sleep, fixture, turnTimed } from './lib.mjs';
 
 const read = (...p) => fs.readFileSync(fixture(...p), 'utf8');
 const quiet = (n) => read('threadstate', 'quiet', `${n}.html`);
@@ -75,7 +75,7 @@ const show = async (name) => {
   s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
   await until(shown);
   await until(() => js(`(() => {
-    const want = new DOMParser().parseFromString(${JSON.stringify(fx(name, 'session'))}, 'text/html').querySelector('[data-slot="talk"]');
+    const want = new DOMParser().parseFromString(${JSON.stringify(turnTimed(fx(name, 'session')))}, 'text/html').querySelector('[data-slot="talk"]');
     return document.querySelector('#session .sp-scroll')?.textContent === want.textContent;
   })()`));
   await sleep(150);

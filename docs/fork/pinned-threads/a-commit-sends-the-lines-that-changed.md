@@ -35,6 +35,11 @@ What keeps it right:
   which said how many lines stay at the start and the end) or none gets
   every part whole, from this slk and from an older one. A change of the
   form takes a new number.
+  Until it is reloaded, a tab from before the page wrote the time shows
+  a running turn's line as "Working for" with no time: the figure was in
+  the line. It says "slk was updated" with a button that reloads it, and
+  everything else in the part is right (`older-page.mjs`, the page of a
+  commit from git on this slk).
 - **Only the session's part is cut**, by slk, and the page looks for the
   comment in no part. A text of his or claude's that says the comment is
   escaped as every `<` in it is.
@@ -46,11 +51,11 @@ What it does and does not save, for a part of 580 KB in 200 lines:
   answers, off the app's loop) where sending it whole took 0.43. With an
   800 KB transcript the page takes 14.6 to 17.1 ms for it where it took
   22.1 to 24.4, its longest task 7.9 to 9.7 where it was 10.9 to 16.1.
-- **A running turn with work under its line is one line**, which says how
-  long the turn has run: it is sent again each second and with each call,
-  288 KB as JSON for a part of 250. The text that comes at the turn's end
-  is a line of its own, 2.5 KB there, and only the first piece of it in
-  each new second has the turn's line with it.
+- **A running turn with work under its line is one line**: it is sent
+  again with each call, 288 KB as JSON for a part of 250. The text that
+  comes at the turn's end is a line of its own, 2.5 KB there. How long
+  the turn has run is not in the line ("The page writes the time",
+  the session panel's turns).
 - Over five turns of the real slk with short replies, 1.84 MB went out as
   lines where the parts whole were 3.10: 41% less, not 99.
 - A whole part of 800 KB (a snapshot, a thread opened) costs the page 8.1

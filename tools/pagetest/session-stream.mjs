@@ -47,7 +47,7 @@
 //   node tools/pagetest/session-stream.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
 import path from 'node:path';
-import { lookOf, stub, browser, check, done, sleep, fixture, shots } from './lib.mjs';
+import { lookOf, stub, browser, check, done, sleep, fixture, shots, turnTimed } from './lib.mjs';
 
 const read = (...p) => fs.readFileSync(fixture(...p), 'utf8');
 const quiet = (n) => read('threadstate', 'quiet', `${n}.html`);
@@ -94,7 +94,7 @@ const show = async (name, html = null) => {
   s.push('head', 'thread', 'box', 'pinned', 'thread-state', 'session');
   await until(shown);
   const drawn = await until(() => js(`(() => {
-    const want = new DOMParser().parseFromString(${JSON.stringify(html ?? fx(name, 'session'))}, 'text/html').querySelector('[data-slot="talk"]');
+    const want = new DOMParser().parseFromString(${JSON.stringify(turnTimed(html ?? fx(name, 'session')))}, 'text/html').querySelector('[data-slot="talk"]');
     return document.querySelector('#session .sp-scroll')?.textContent === want.textContent;
   })()`));
   await sleep(120).then(() => until(() => js("!document.querySelector('#session .sp-holds')"))); // and a glide to the new line has ended (session.js, hold)
@@ -1210,6 +1210,16 @@ await js(`(() => { Date.now = () => ${AT + 61} * 1000 + 300; return true; })()`)
 const minutes = await until(async () => (await turnLine()) === 'Working for 1 min 5 s', 2500);
 await js(`(() => { Date.now = window.__realNow; return true; })()`);
 check('a page whose clock is slk\'s counts the turn on each second, in slk\'s words: 4 s as drawn, 7 s three seconds on, 1 min 5 s a minute after', drawnAt === 'Working for 4 s' && counted && minutes, { drawnAt, counted, minutes, is: await turnLine() });
+// An slk from before the page wrote the time: no clock on the transcript,
+// slk's drawing and the figure in the turn's line.
+const inLine = (now) => fx(frame(9), 'session').replace(` data-now="${AT}"`, '')
+  .replace(/data-since="(\d+)">/, (_, since) => `data-since="${since}" data-now="${now}">${now - since} s`);
+const olderDrew = await show(frame(9), inLine(AT));
+await sleep(1300); // past the page's own second
+const olderFirst = await turnLine();
+const olderAgain = await show(frame(9), inLine(AT + 5));
+const olderThen = await turnLine();
+check('an slk that writes the time in the line itself: the page leaves each drawing\'s figure as it is', olderDrew && olderAgain && olderFirst === 'Working for 4 s' && olderThen === 'Working for 9 s', { olderDrew, olderFirst, olderAgain, olderThen });
 
 done();
 // page-test: areas=session

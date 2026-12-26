@@ -119,7 +119,7 @@ func sessionEveryItem() SessionPanel {
 		{Kind: SessionItemText, Text: "Pushed."},
 		{Kind: SessionItemText, Coming: true, Text: "The build **passes** and *one\n\n- a list\n- of tw\n\n```go\nfunc f() {"},
 	}
-	v.Turns = []SessionTurn{{At: 0, Under: true, Text: "Worked for 12 s"}, {At: 20, Under: true, Text: "Working for", Took: "3 s", Since: 100, Now: 103}}
+	v.Turns = []SessionTurn{{At: 0, Under: true, Text: "Worked for 12 s"}, {At: 20, Under: true, Text: "Working for", Since: 100}}
 	v.Work = []SessionWork{{Kind: "command", What: "npm run dev", Started: "started 2 min ago", ID: "w1"}}
 	v.Earlier, v.Prompts = 3, 9
 	return v

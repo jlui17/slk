@@ -501,9 +501,9 @@ func TestSessionTurns_ALineStandsWhereItsStretchBegan(t *testing.T) {
 		{Kind: SessionItemYou, Text: "first"}, tool("Read", "/a.go"), {Kind: SessionItemTurn},
 		tool("Bash", "go test"), {Kind: SessionItemText, Text: "On it."},
 	}
-	v.Turns = []SessionTurn{{At: 0, Under: true, Text: "Worked for 12 s", End: 2}, {At: 3, Text: "Working for", Took: "5 s", Since: 1700000000, Now: 1700000005, End: 5, Live: true, Key: 3}}
+	v.Turns = []SessionTurn{{At: 0, Under: true, Text: "Worked for 12 s", End: 2}, {At: 3, Text: "Working for", Since: 1700000000, End: 5, Live: true, Key: 3}}
 	got := between(renderSessionPanel(v), `data-slot="talk">`, `<div class="sp-card"`)
-	turn := `<summary class="sp-turn" tabindex="-1"><span>Working for <span class="sp-took" data-since="1700000000" data-now="1700000005">5 s</span></span></summary>`
+	turn := `<summary class="sp-turn" tabindex="-1"><span>Working for <span class="sp-took" data-since="1700000000"></span></span></summary>`
 	if want := `<div class="sp-you"><p>first</p></div><details class="sp-turnfold" data-fold="t0"><summary class="sp-turn"><span>Worked for 12 s</span>` + sessionChevron + `</summary><div class="sp-turnwork"><details class="sp-call" data-fold="c1">`; !strings.HasPrefix(got, want) {
 		t.Errorf("the ended stretch's line is not under its prompt:\n%s", got)
 	}

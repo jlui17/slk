@@ -378,22 +378,28 @@
     const d = e.target.closest?.('details.sp-call > summary')?.parentElement;
     if (d && !d.matches('[data-opens], [data-cut]')) e.preventDefault(); // a line that holds nothing back opens nothing
   });
-  // A running turn's line (sessionturns.go) says how long the turn has
-  // worked, as slk drew it; countTurn counts on from there, each second
-  // and after each draw, in slk's words (claudesession.Took). It counts
-  // only on a line slk drew while the page's clock agreed with slk's, to
-  // within clockSlack: a page whose clock is elsewhere shows slk's own
-  // figure, which slk draws again at each of the session's lines and
-  // each minute.
+  // countTurn writes how long a running turn has worked in its line
+  // (sessionturns.go), each second and after each draw, in slk's words
+  // (claudesession.Took). slk sends when the turn started, and when it
+  // drew the transcript (data-now, on the talk slot). The page counts on
+  // by its own clock while that agreed with slk's, to within clockSlack,
+  // as slk's drawing came: a page whose clock is elsewhere shows how long
+  // it was at slk's drawing, which slk draws again at each of the
+  // session's lines and each minute. An slk that sends no data-now there
+  // wrote the time in the line itself, which stays as slk wrote it.
   const clockSlack = 90; // s
   const took = (secs) => (secs >= 60 ? `${Math.floor(secs / 60)} min ${secs % 60} s` : `${secs} s`);
-  const counts = new WeakMap(); // a turn's time -> whether the page counts it on
+  let judged = null; // slk's drawing the page last held its clock to
+  let agrees = false; // the page's clock was slk's as that came
   const countTurn = () => {
+    const drawing = slot('talk');
+    if (!drawing?.dataset.now) return;
     const now = Math.floor(Date.now() / 1000);
+    const at = Number(drawing.dataset.now);
+    if (drawing !== judged) [judged, agrees] = [drawing, Math.abs(now - at) <= clockSlack];
     for (const el of talk.querySelectorAll('.sp-turn .sp-took')) {
-      if (!counts.has(el)) counts.set(el, Math.abs(now - Number(el.dataset.now)) <= clockSlack);
-      const words = took(Math.max(0, now - Number(el.dataset.since)));
-      if (counts.get(el) && el.textContent !== words) el.textContent = words;
+      const words = took(Math.max(0, (agrees ? now : at) - Number(el.dataset.since)));
+      if (el.textContent !== words) el.textContent = words;
     }
   };
   setInterval(countTurn, 1000);

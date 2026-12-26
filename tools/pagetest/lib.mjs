@@ -263,6 +263,16 @@ const index = assetText('index.html')
 // first commit, unless the check serves its own pinned part ('' for
 // none).
 const handledMs = 50;
+// turnTimed is a session part with how long a running turn had worked when
+// slk drew it in the turn's line, as a page writes it whose clock is not
+// slk's (session.js, countTurn): the fixtures' day is past.
+export const turnTimed = (html) => {
+  const at = Number(html.match(/ data-now="(\d+)"/)?.[1]);
+  return html.replace(/data-since="(\d+)">/g, (since, began) => {
+    const s = at - began;
+    return since + (s >= 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s} s`);
+  });
+};
 // A page that takes lines (commits?...&lines=2) gets the Claude Code
 // session's part as slk sends it (sentLines, internal/gui/partlines.go):
 // the lines of its transcript, each its HTML or, where the part before
@@ -272,9 +282,9 @@ const handledMs = 50;
 const lineMark = '<!--line-->';
 const noEnd = new Set(['br', 'hr', 'img', 'input', 'wbr']);
 export function sessionLines(html) {
-  const talk = '<div class="sp-talk" data-slot="talk">';
-  const from = html.indexOf(talk) + talk.length;
-  if (from < talk.length) return null;
+  const talk = html.match(/<div class="sp-talk"[^>]* data-slot="talk">/);
+  if (!talk) return null;
+  const from = talk.index + talk[0].length;
   const lines = [];
   let at = from, depth = 0;
   for (const m of html.slice(from).matchAll(/<(\/?)([a-z][a-z0-9-]*)[^>]*?(\/?)>/g)) {

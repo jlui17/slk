@@ -56,13 +56,11 @@ type SessionTurn struct {
 	Under bool
 	// Text is the line's words: "Worked for 12 s", "Working", and for a
 	// turn that waits on the reader "Working for 10 s", standing still.
-	// Took is how long a running turn has worked ("12 s"), after Text,
-	// "" for a turn slk did not see start and one that waits;
-	// Since and Now are then when it started and when slk drew this, in
-	// Unix seconds: the page counts on only while its own clock agrees
-	// with Now.
-	Text, Took string
-	Since, Now int64
+	Text string
+	// Since is when a running turn started, in Unix seconds: the page
+	// writes how long it has worked after Text (session.js, countTurn). 0
+	// for a turn slk did not see start and one that waits.
+	Since int64
 	// End is the index in Items after the stretch's last item (what
 	// ended it, or len(Items) while it runs): what the line folds is
 	// from the line to there.
@@ -177,10 +175,10 @@ func sessionTurnWords(t SessionTurn) string {
 	if t.Failed {
 		return `<span class="sp-failed" title="` + esc(t.Text) + `">` + pinnedIcon(string(pinned.ShapeTriangle), "") + `<span>` + esc(t.Text) + `</span></span>`
 	}
-	if t.Took == "" {
+	if t.Since == 0 {
 		return `<span>` + esc(t.Text) + `</span>`
 	}
-	return fmt.Sprintf(`<span>%s <span class="sp-took" data-since="%d" data-now="%d">%s</span></span>`, esc(t.Text), t.Since, t.Now, esc(t.Took))
+	return fmt.Sprintf(`<span>%s <span class="sp-took" data-since="%d"></span></span>`, esc(t.Text), t.Since)
 }
 
 // sessionTurnFoldHTML opens a stretch's fold: its line as the fold's

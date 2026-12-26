@@ -47,7 +47,8 @@ func TestChangedLines_PutAmongThoseBeforeAreThePart(t *testing.T) {
 		{Kind: SessionItemText, Text: "Done."}, {Kind: SessionItemText, Text: "Done."}, {Kind: SessionItemTurn},
 		{Kind: SessionItemYou, Text: "and now?"}, tool("Read", "/b.go"), {Kind: SessionItemText, Text: "It", Coming: true},
 	}
-	v.Turns = []SessionTurn{{At: 0, Under: true, Text: "Worked for 12 s", End: 6, Key: 0}, {At: 7, Under: true, Text: "Working for", Took: "4 s", Since: 1, Now: 5, End: 10, Live: true, Key: 7}}
+	v.Turns = []SessionTurn{{At: 0, Under: true, Text: "Worked for 12 s", End: 6, Key: 0}, {At: 7, Under: true, Text: "Working for", Since: 1, End: 10, Live: true, Key: 7}}
+	v.Now = 5
 	was := renderSessionPanelLines(v)
 	_, lines, _ := cutLines(was)
 	type sentStep struct {
@@ -65,7 +66,7 @@ func TestChangedLines_PutAmongThoseBeforeAreThePart(t *testing.T) {
 	}{
 		{"the reply grows", func() { v.Items[9].Text = "It works" }, 1},
 		{"nothing", func() {}, 0},
-		{"a second goes by", func() { v.Turns[1].Took, v.Turns[1].Now = "5 s", 6 }, 1},
+		{"a second goes by", func() { v.Now = 6 }, 0},
 		{"another text comes", func() {
 			v.Items = append(v.Items, SessionItem{Kind: SessionItemText, Text: "And", Coming: true})
 			v.Items[9].Coming, v.Turns[1].End = false, 11

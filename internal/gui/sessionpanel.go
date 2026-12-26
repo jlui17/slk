@@ -36,6 +36,10 @@ type SessionPanel struct {
 	// Turns are the turns' lines (sessionturns.go), in the order of the
 	// items they stand at.
 	Turns []SessionTurn
+	// Now is when slk drew a running turn's line, in Unix seconds, and 0
+	// with none that counts. It is no part of the line: the line would
+	// change, and be sent again with the turn's work, each second.
+	Now int64
 	// Work is what the session runs in the background (sessionwork.go),
 	// oldest first; WorkUnknown says slk missed lines and does not know.
 	Work        []SessionWork
@@ -306,7 +310,11 @@ func renderSessionPanelLines(v SessionPanel) string {
 		b.WriteString(`<button type="button" class="sp-ctl sp-end" data-action="` + ActionStopSession + `" data-key="X" title="End the session: Claude Code exits, and a new session starts fresh (X)" aria-label="End the session">` + sessionIcon("end", "") + `<span class="nm">End session</span></button>`)
 	}
 	b.WriteString(`<button type="button" class="sp-ctl" data-action="panel" data-key="s" title="Hide the panel. The session goes on." aria-label="Hide the panel">` + sessionIcon("hide", "") + `</button></div>`)
-	b.WriteString(`<div class="sp-talk" data-slot="talk">`)
+	b.WriteString(`<div class="sp-talk"`)
+	if v.Now > 0 {
+		fmt.Fprintf(&b, ` data-now="%d"`, v.Now)
+	}
+	b.WriteString(` data-slot="talk">`)
 	if v.Earlier > 0 {
 		fmt.Fprintf(&b, `<p class="sp-earlier">%s not shown.</p>`, esc(sessionPlural(v.Earlier, "earlier line")))
 	}

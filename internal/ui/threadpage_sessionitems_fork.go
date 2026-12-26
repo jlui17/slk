@@ -114,7 +114,7 @@ func sessionTurnsOf(v gui.SessionPanel, t *claudesession.Transcript, from int, n
 			case t.State == pinned.StateAsks:
 				line.Text = "Working for " + claudesession.Took(time.Duration(t.Since.Unix()-began.Unix())*time.Second)
 			default:
-				line.Text, line.Took, line.Since, line.Now = "Working for", claudesession.Took(time.Duration(now.Unix()-began.Unix())*time.Second), began.Unix(), now.Unix()
+				line.Text, line.Since, v.Now = "Working for", began.Unix(), now.Unix()
 			}
 		case ended:
 			line.Stopped, line.Failed = claudesession.Interrupted(*by), claudesession.TurnFailed(*by)

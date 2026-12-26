@@ -60,14 +60,18 @@ moment, so the end of the work adds no line.
 - **The time has a space before its unit** ("12 s", "1 min 5 s"), as
   every age T3Slack writes has ("12 min", "18 h"), where T3 Code writes
   "12s": one spelling within the page.
-- **The page counts on, slk's clock ruling.** The line carries when the
-  stretch started and when slk drew it (`data-since`, `data-now`, Unix
-  seconds). session.js counts on from there each second and after each
-  draw, in slk's words (`claudesession.Took`: "12 s", "1 min 5 s"),
-  only for a line slk drew while the page's clock agreed with slk's to
-  within 90 s: a page whose clock is elsewhere shows slk's own figure,
-  which slk draws again at each of the session's lines. Go and the page
-  both use whole seconds, so a draw does not step the figure back.
+- **The page writes the time, slk's clock ruling.** The line carries
+  when the stretch started (`data-since`, Unix seconds) and the
+  transcript's box when slk drew it (`data-now`). session.js writes how
+  long that is, each second and after each draw, in slk's words
+  (`claudesession.Took`: "12 s", "1 min 5 s"), by its own clock when that
+  agreed with slk's to within 90 s as the drawing came: a page whose
+  clock is elsewhere shows how long it was at slk's drawing, and slk
+  draws again at each of the session's lines. The line had slk's clock
+  and figure in it, so the first piece of a reply in each new second
+  sent it again with the whole turn's work, which is one line with it.
+  With 250 calls in the turn that piece now has the page parse 7.6 KB
+  and copy 2 elements, where it parsed 143 KB and copied 2,507.
 - A turn that ended well in under half a second did no work to time (a
   command Claude Code answers itself: `/context` in a session of
   2.1.355 run for this, `duration_ms` 317, `num_turns` 0), and "Worked

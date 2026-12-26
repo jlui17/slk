@@ -3,6 +3,8 @@ package ui
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -211,6 +213,22 @@ func sessionStreamStates(t *testing.T, k pinned.Key) map[string]*claudesession.T
 // line.
 const streamSent = `And tag the release v2.4.1 with the changelog and the notes for the kiosk team, then tell the channel`
 
+// withTurnTime is a session part with how long a running turn has worked
+// written in its line, as the page writes it (session.js, countTurn).
+func withTurnTime(part string) string {
+	at := regexp.MustCompile(` data-now="(\d+)"`).FindStringSubmatch(part)
+	if at == nil {
+		return part
+	}
+	now, _ := strconv.Atoi(at[1])
+	part = strings.Replace(part, at[0], "", 1)
+	for _, since := range regexp.MustCompile(`data-since="(\d+)">`).FindAllStringSubmatch(part, -1) {
+		began, _ := strconv.Atoi(since[1])
+		part = strings.Replace(part, since[0], since[0]+claudesession.Took(time.Duration(now-began)*time.Second), 1)
+	}
+	return part
+}
+
 // The stream's states show what their names say: a call that runs is
 // the transcript's last line, a turn's line stands under its prompt and
 // counts the steps the turn has worked, and a long command is kept
@@ -257,8 +275,8 @@ func TestSessionStreamFixtures_ShowTheirStates(t *testing.T) {
 		"stream-no-end": {ended + `<span>Worked</span><span class="sp-failed">`, `data-state="stopped"`},
 	} {
 		for _, w := range want {
-			if !strings.Contains(all[name].session, w) {
-				t.Errorf("%s: no %s\n%s", name, w, all[name].session)
+			if got := withTurnTime(all[name].session); !strings.Contains(got, w) {
+				t.Errorf("%s: no %s\n%s", name, w, got)
 			}
 		}
 	}

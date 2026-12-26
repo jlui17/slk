@@ -49,10 +49,10 @@ func TestSessionTurnFold_AnEndedStretchFoldsItsWorkAndKeepsItsReplyOut(t *testin
 func TestSessionTurnFold_ARunningTurnIsOpenAndItsLastTextStandsAfterIt(t *testing.T) {
 	v := sessionPanelOf(pinned.StateWorking)
 	v.Items = []SessionItem{{Kind: SessionItemYou, Text: "fix it"}, {Kind: SessionItemText, Text: "Looking."}, tool("Read", "/a.go"), {Kind: SessionItemText, Text: "Found it."}}
-	turn := SessionTurn{At: 0, Under: true, Text: "Working for", Took: "5 s", Since: 1700000000, Now: 1700000005, End: 4, Live: true}
+	turn := SessionTurn{At: 0, Under: true, Text: "Working for", Since: 1700000000, End: 4, Live: true}
 	v.Turns = []SessionTurn{turn}
 	got := turnTalk(v)
-	words := `<span>Working for <span class="sp-took" data-since="1700000000" data-now="1700000005">5 s</span></span>`
+	words := `<span>Working for <span class="sp-took" data-since="1700000000"></span></span>`
 	if want := `</div><details class="sp-turnfold" data-fold="t0" data-live="true" open><summary class="sp-turn" tabindex="-1">` + words + `</summary><div class="sp-turnwork"><div class="sp-text"><p>Looking.</p></div><details class="sp-call" data-fold="c2">`; !strings.Contains(got, want) {
 		t.Errorf("the running turn's fold:\n%s\nwant\n%s", got, want)
 	}
