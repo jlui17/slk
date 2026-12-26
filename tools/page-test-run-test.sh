@@ -30,7 +30,7 @@ unset PAGE_TEST_CLOCK PAGE_TEST_LANDING PAGE_TEST_QUIET PAGE_TEST_ROWS PAGE_TEST
 here=$(cd "$(dirname "$0")" && pwd -P)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/slk-page-test-run-test.XXXXXX")
 tmp=$(cd "$tmp" && pwd -P)
-trap 'rm -rf "$tmp" "$tmp.runs" "$tmp.runs.clocks" "$tmp.runs.starts" "$tmp.runs.slow" "$tmp.runs.slow.ended"' EXIT
+trap 'rm -rf "$tmp" "$tmp.runs" "$tmp.runs.clocks" "$tmp.runs.starts" "$tmp.runs.slow" "$tmp.runs.slow.ended" "$tmp.runs.runner"' EXIT
 rows=$tmp/.cache/slk-sandbox/page-test-slots/timing-rows.jsonl
 mkdir -p "$tmp/tmp" "$tmp/tools/pagetest" "$(dirname "$rows")"
 # RUNS is outside the copy's tree, whose files a check reads are checked.
