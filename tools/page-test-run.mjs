@@ -12,6 +12,9 @@
 //   tools/page-test.sh --lanes 6 NAME…  these, on 6 lanes
 //   tools/page-test.sh --failed-again --fast   and each check that
 //                                       failed, again alone
+//   tools/page-test.sh --reuse --fast   and leave out each check whose
+//                                       last pass still stands: nothing
+//                                       it read has changed since
 //   tools/page-test.sh --keep-going …   in a landing's gate: every check,
 //                                       also after one failed for good
 //
@@ -84,12 +87,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { commitNow, keep, reusable } from './pagetest/passes/passes.mjs';
 import { always, jumping } from './pagetest/clock/checks.mjs';
 import { status as slots, QUIET_OTHERS, QUIET_WAIT_MS, TIMING_ROWS } from './pagetest/slots.mjs';
 
 const tools = path.dirname(new URL(import.meta.url).pathname);
 const dir = path.join(tools, 'pagetest');
-const usage = 'usage: tools/page-test.sh [--lanes N] [--failed-again] [--keep-going] [--dry-run] (--fast | --area NAME | --per-commit | --changed BASE | --all | NAME...)';
+const usage = 'usage: tools/page-test.sh [--lanes N] [--failed-again] [--keep-going] [--dry-run] [--reuse] (--fast | --area NAME | --per-commit | --changed BASE | --all | NAME...)';
 
 // ---------- what to run ----------
 const argv = process.argv.slice(2);
@@ -98,6 +102,8 @@ let lanes = 8;
 const landing = process.env.PAGE_TEST_LANDING === '1';
 // Whether a check that failed in the parallel part runs again, alone.
 let failedAgain = landing;
+// Whether a check whose last pass still stands is not run.
+let reuse = false;
 // Whether the run ends at the first check that fails for good.
 let stopsEarly = landing;
 const names = [];
@@ -111,6 +117,7 @@ for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--lanes' || a === '-j') lanes = Number(argv[++i]);
   else if (a === '--failed-again') failedAgain = true;
+  else if (a === '--reuse') reuse = true;
   else if (a === '--keep-going') stopsEarly = false;
   else if (a === '--dry-run') dryRun = true;
   else if (a === '--fast') names.push(...listFile('page-test-fast.txt'));
@@ -127,6 +134,7 @@ for (let i = 0; i < argv.length; i++) {
     named.add(names.at(-1));
   }
 }
+if (reuse && landing) die('--reuse is for the rounds of work, never for a landing: its gate runs every check it names');
 if (changedOnly && !names.length) process.exit(0);
 if (!names.length || !(lanes >= 1)) die(usage);
 for (const n of names) if (!fs.existsSync(path.join(dir, `${n}.mjs`))) die(`no check ${n} (tools/pagetest/${n}.mjs)`);
@@ -210,10 +218,21 @@ const times = (() => {
     return {};
   }
 })();
+// The checks whose last pass still stands (passes/passes.mjs) are not run.
+const stands = new Map();
+if (reuse) {
+  const hashes = new Map();
+  for (const n of checks) {
+    const { pass, why } = reusable(n, hashes);
+    if (pass) stands.set(n, pass), alone.delete(n);
+    else if (why) console.log(`runs  ${n.padEnd(32)} its last pass does not stand: ${why}`);
+  }
+}
+const toRun = checks.filter((n) => !stands.has(n));
 // Longest first, so the lanes end close together; a check with no time
 // yet goes first, as it may be long.
 const time = (n) => times[n] ?? Infinity;
-const parallel = checks.filter((n) => !alone.has(n)).sort((a, b) => time(b) - time(a));
+const parallel = toRun.filter((n) => !alone.has(n)).sort((a, b) => time(b) - time(a));
 // Where the run stops early the quick answers come first. Replayed on the
 // 105 gates of two days, 60 s cost the least time over all (docs/fork.md).
 const SHORT_MS = 60_000;
@@ -236,6 +255,10 @@ function ownFilesChanged() {
 
 const shots = process.env.PAGE_TEST_SHOTS || fs.mkdtempSync(path.join(os.tmpdir(), 'page-test-run-'));
 fs.mkdirSync(shots, { recursive: true });
+
+// The passes that may be kept, once the reads guard at the end has not
+// named their check.
+const passed = [];
 
 // ---------- running one check ----------
 const running = new Map(); // pid -> child
@@ -270,9 +293,12 @@ function run(name, part, { wait = false, again = false } = {}) {
     // An alone run is alone among this run's checks; other runs' checks
     // may run beside it, QUIET_OTHERS at most (it waits for a quiet slot),
     // and its line says how many held a slot as it took its own.
+    // Only a check's first run on the lanes, or its one run alone, can
+    // leave a pass that stands: one that failed first has a fault in it.
+    const notes = reuse && !results.has(name) && !wait ? `${folder}.pass-reads.json` : '';
     // tools/page-test-reads.mjs records the files of the repository it reads.
     const clock = again ? 'real' : process.env.PAGE_TEST_CLOCK;
-    const child = spawn(process.execPath, ['--import', path.join(tools, 'page-test-reads.mjs'), `${name}.mjs`], { cwd: dir, env: { ...process.env, PAGE_TEST_RUNNER: String(process.pid), ...(clock && { PAGE_TEST_CLOCK: clock }), PAGE_TEST_SHOTS: folder, PAGE_TEST_READS: `${folder}.reads.json`, PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : '' }, stdio: ['ignore', log, log] });
+    const child = spawn(process.execPath, [...(notes ? ['--import', path.join(dir, 'passes', 'reads.mjs')] : []), '--import', path.join(tools, 'page-test-reads.mjs'), `${name}.mjs`], { cwd: dir, env: { ...process.env, ...(notes && { PAGE_TEST_PASS_READS: notes }), PAGE_TEST_RUNNER: String(process.pid), ...(clock && { PAGE_TEST_CLOCK: clock }), PAGE_TEST_SHOTS: folder, PAGE_TEST_READS: `${folder}.reads.json`, PAGE_TEST_QUIET: part === 'alone' ? (wait ? 'wait' : '1') : '' }, stdio: ['ignore', log, log] });
     running.set(child.pid, child);
     // The most slots others held at once while it held its own, read
     // every second.
@@ -323,6 +349,7 @@ function run(name, part, { wait = false, again = false } = {}) {
         const now = slots();
         r.machine = { othersAtStart: slot ? Number(slot[2]) : null, othersAtEnd: now.held.length, waitingAtEnd: now.waiting.length, chromesAtEnd: pageChromes(), load: os.loadavg().map((n) => Math.round(n * 100) / 100), cpus: os.cpus().length };
       }
+      if (notes && r.ok && !r.notQuiet) passed.push({ name, notes, at: new Date().toISOString(), rows: r.pass, ms: Math.round(r.ms), tally: r.tally });
       const beside = slot && (part === 'alone' || waited >= 1000) ? ` (${part === 'alone' ? `${wait ? `${alone.has(name) ? 'second run, as its first' : 'third run, as its second'} failed not quiet; ` : ''}${crowdedStart ? 'NOT QUIET: ' : ''}${slot[2]} others held a slot, ${QUIET_OTHERS} at most${crowdedStart ? ' on a quiet one' : ''}; ${crowdedLater ? `NOT QUIET THROUGHOUT: ${cameIn} others held one while it ran; ` : ''}${r.onceMore ? 'it runs once more, on a quiet slot however long the wait; ' : ''}` : ''}waited ${secs(waited)} s for its slot)` : '';
       console.log(`${r.ok ? 'pass' : r.stopped ? 'stop' : 'FAIL'}  ${name.padEnd(32)} ${String(r.pass).padStart(4)}/${r.fail}  ${String(secs(r.ms)).padStart(6)} s  ${part}${wait ? ' again' : ''}${beside}${r.ok ? '' : `  (${folder}.log)`}`);
       resolve(r);
@@ -386,7 +413,8 @@ process.on('uncaughtException', (e) => {
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => stop(130));
 
 // ---------- the run ----------
-console.log(`${checks.length} checks: ${parallel.length} on ${Math.min(lanes, parallel.length)} lanes, then ${alone.size} alone${alone.size ? ` (${[...alone].join(', ')})` : ''}${failedAgain ? ' and any that failed' : ''}. Logs: ${shots}`);
+for (const [n, p] of stands) console.log(`pass  ${n.padEnd(32)} ${String(p.rows).padStart(4)}/0  reused from ${p.commit}, ${p.at}: nothing it read has changed`);
+console.log(`${checks.length} checks: ${stands.size ? `${stands.size} reused, ` : ''}${parallel.length} on ${Math.min(lanes, parallel.length)} lanes, then ${alone.size} alone${alone.size ? ` (${[...alone].join(', ')})` : ''}${failedAgain ? ' and any that failed' : ''}. Logs: ${shots}`);
 const results = new Map();
 const alones = new Map();
 // The runs that failed on a slot that was not quiet, of the checks that
@@ -397,13 +425,13 @@ let failedForGood = ''; // the check that ended the run early
 // The one place that answers for a check with no result, whatever ended
 // the run: its own end, a check that failed for good, a signal, an
 // exception, or an exit from anywhere below.
-const noResult = () => checks.filter((n) => !alones.has(n) && !results.has(n));
+const noResult = () => checks.filter((n) => !stands.has(n) && !alones.has(n) && !results.has(n));
 // Those that failed on the lanes and were owed a second run when another
 // check ended the run.
 const noSecond = () => (failedForGood ? checks.filter((n) => !alones.has(n) && results.has(n) && !results.get(n).ok) : []);
 process.on('exit', (code) => {
   // Before anything is written, which throws when nobody reads it.
-  if (!code && checks.some((n) => !(alones.get(n) || results.get(n))?.ok)) process.exitCode = 1;
+  if (!code && toRun.some((n) => !(alones.get(n) || results.get(n))?.ok)) process.exitCode = 1;
   const none = noResult();
   const once = noSecond();
   if (!none.length && !once.length) return;
@@ -504,6 +532,10 @@ const table = [];
 for (const n of checks) {
   const p = results.get(n);
   const a = alones.get(n);
+  if (stands.has(n)) {
+    table.push([n, `pass, reused from ${stands.get(n).commit.slice(0, 11)}`, `${stands.get(n).rows}/0`, 0, '']);
+    continue;
+  }
   if (!a && !p) {
     table.push([n, 'no result: the run ended before it', '-', '-', '']);
     continue;
@@ -530,9 +562,9 @@ for (const n of checks) {
 // run.txt is the run's tallies as tools/page-test-lists.mjs reads them
 // (RUN: a line per check, its name and passed/failed), from the last run
 // of each.
-fs.writeFileSync(path.join(shots, 'run.txt'), checks.filter((n) => alones.has(n) || results.has(n)).map((n) => {
+fs.writeFileSync(path.join(shots, 'run.txt'), checks.filter((n) => stands.has(n) || alones.has(n) || results.has(n)).map((n) => {
   const r = alones.get(n) || results.get(n);
-  return `${n} ${r.pass}/${r.fail}\n`;
+  return stands.has(n) ? `${n} ${stands.get(n).rows}/0\n` : `${n} ${r.pass}/${r.fail}\n`;
 }).join(''));
 
 console.log(`\n${'check'.padEnd(32)} ${'result'.padEnd(40)} ${'pass/fail'.padStart(9)} ${'s'.padStart(7)} ${'alone s'.padStart(8)}`);
@@ -586,6 +618,8 @@ for (const r of [...results.values(), ...alones.values()]) if (r.name !== 'stati
 let unseen = '';
 // A check that passed with no record of its reads went past the guard.
 const unrecorded = [...new Set([...results.values(), ...alones.values()].filter((r) => r.name !== 'static' && r.ok && r.noReads).map((r) => r.name))];
+// The checks the guard names: none of these passes is kept.
+const unguarded = new Set(unrecorded);
 if (unrecorded.length) {
   unseen = unrecorded.join(' ');
   console.log(`\npassed with no record of the files they read (tools/page-test-reads.mjs writes it as the check's process ends), so their reads went unchecked: ${unseen}`);
@@ -597,8 +631,20 @@ if (Object.keys(reads).length) {
   } catch (e) {
     const lines = e.stdout || e.message;
     unseen += lines;
+    // A line that names no check says nothing of which are sound: all go.
+    for (const l of lines.split('\n').filter(Boolean)) {
+      const n = l.match(/^FAIL ([\w-]+): /)?.[1];
+      for (const c of n in reads ? [n] : checks) unguarded.add(c);
+    }
     console.log(`\nread files tools/page-test-lists.mjs does not see them reach, so a change to one would not choose them (teach it how they read them):\n${lines.trim().split('\n').map((l) => `  ${l}`).join('\n')}`);
   }
+}
+const commit = passed.length ? commitNow() : '';
+for (const { name, notes, tally, ...pass } of passed) {
+  const why = unguarded.has(name) ? 'what it reads went past the guard above'
+    : !pass.rows || tally !== `${pass.rows} passed, 0 failed` ? 'its tally is not of the rows it passed'
+      : keep(name, notes, { ...pass, commit });
+  if (why) console.log(`INFO  ${name}: this pass is not kept: ${why}`);
 }
 // A check that failed or has no result fails the run as it exits (above).
 if (unseen) process.exitCode = 1;

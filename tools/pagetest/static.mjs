@@ -1662,10 +1662,12 @@ rule('a key during a press that began with a layer open is dropped until its cli
 // worker reads where that preload does not record it: no file here
 // starts one, but lib.mjs (Chrome, which reads the page over the stub),
 // static.mjs (git, and it reads the whole tree), slots-test.mjs and
-// chrome-leaves-no-folder.mjs (no page asset in either).
+// chrome-leaves-no-folder.mjs (no page asset in either). passes/ is no
+// check: the runner's own (git), and the recorder a reused pass rests on,
+// which names both modules to refuse the pass of a check that uses one.
 {
   const own = [];
-  const may = new Set(['lib.mjs', 'static.mjs', 'slots-test.mjs', 'chrome-leaves-no-folder.mjs']);
+  const may = new Set(['lib.mjs', 'static.mjs', 'slots-test.mjs', 'chrome-leaves-no-folder.mjs', 'passes/passes.mjs', 'passes/reads.mjs']);
   const walk = (dir) => {
     for (const f of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, f.name);
@@ -1674,7 +1676,7 @@ rule('a key during a press that began with a layer open is dropped until its cli
     }
   };
   walk(here);
-  rule("no check starts a child process or a worker, whose reads the runner's reads guard does not see (but lib.mjs, static.mjs, slots-test.mjs and chrome-leaves-no-folder.mjs)", own);
+  rule("no check starts a child process or a worker, whose reads the runner's reads guard does not see (but lib.mjs, static.mjs, slots-test.mjs, chrome-leaves-no-folder.mjs and the runner's passes/)", own);
 }
 // No check works on the Mac's clipboard, which the person at this Mac is
 // using: the page's clipboard in a check is lib.mjs's stand-in

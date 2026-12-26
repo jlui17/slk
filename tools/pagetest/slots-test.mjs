@@ -616,7 +616,7 @@ const next = (dir) => status(dir).waiting[0]?.pid;
     return fs.statSync(file).isFile() && fs.readFileSync(file, 'utf8').includes('PAGE_TEST_LANDING');
   }).sort();
   const sets = fs.readFileSync(path.join(tools, 'land.sh'), 'utf8').split('\n').filter((l) => l.includes('PAGE_TEST_LANDING'));
-  check("tools/land.sh sets PAGE_TEST_LANDING=1 for its gate, on one line, and no other file under tools/ names it but slots.mjs, page-test.sh, page-test-run.mjs, tools-test.sh and behavior-test.sh, which read it, and the five tests", sets.length === 1 && sets[0].includes(`export SLK_ROLE=agent PAGE_TEST_LANDING=1 PS4='+ gate step at $SECONDS s: ' && exec sh -xc "$gate"`) && same(naming, ['behavior-test.sh', 'land-test.sh', 'land.sh', 'page-test-run-test.sh', 'page-test-run.mjs', 'page-test-test.sh', 'page-test.sh', 'pagetest/slots-test.mjs', 'pagetest/slots.mjs', 'tools-test-test.sh', 'tools-test.sh']), { sets, naming });
+  check("tools/land.sh sets PAGE_TEST_LANDING=1 for its gate, on one line, and no other file under tools/ names it but slots.mjs, page-test.sh, page-test-run.mjs, tools-test.sh and behavior-test.sh, which read it, passes/reads.mjs, which leaves it out of what a pass stands on, and the six tests", sets.length === 1 && sets[0].includes(`export SLK_ROLE=agent PAGE_TEST_LANDING=1 PS4='+ gate step at $SECONDS s: ' && exec sh -xc "$gate"`) && same(naming, ['behavior-test.sh', 'land-test.sh', 'land.sh', 'page-test-reuse-test.sh', 'page-test-run-test.sh', 'page-test-run.mjs', 'page-test-test.sh', 'page-test.sh', 'pagetest/passes/reads.mjs', 'pagetest/slots-test.mjs', 'pagetest/slots.mjs', 'tools-test-test.sh', 'tools-test.sh']), { sets, naming });
 }
 
 // ---------- a folder that cannot be written ----------

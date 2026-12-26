@@ -38,7 +38,8 @@ host-bridge|python3 tools/host-bridge-test.py|tools/host-bridge.py tools/host-br
 fork-boundary|python3 tools/fork-boundary-test.py|tools/fork-boundary.py tools/fork-boundary-test.py
 page-test|tools/page-test-test.sh|tools/page-test.sh tools/page-test-test.sh
 page-test-full-pass|tools/page-test-full-pass-test.sh|tools/page-test-full-pass.sh tools/page-test-full-pass-test.sh
-page-test-run|tools/page-test-run-test.sh|tools/page-test-run.mjs tools/pagetest/slots.mjs tools/pagetest/clock/checks.mjs tools/page-test-lists.mjs tools/page-test-reads.mjs tools/page-test-per-commit.txt tools/page-test-run-test.sh
+page-test-run|tools/page-test-run-test.sh|tools/page-test-run.mjs tools/pagetest/slots.mjs tools/pagetest/clock/checks.mjs tools/pagetest/passes/ tools/page-test-lists.mjs tools/page-test-reads.mjs tools/page-test-per-commit.txt tools/page-test-run-test.sh
+page-test-reuse|tools/page-test-reuse-test.sh|tools/page-test-run.mjs tools/pagetest/slots.mjs tools/page-test-reads.mjs tools/pagetest/passes/ tools/page-test-reuse-test.sh tools/land.sh tools/page-test-full-pass.sh tools/prove.py tools/perf.mjs
 prove|tools/prove-test.sh|tools/prove.py tools/prove-test.sh
 perf|tools/perf-test.sh|tools/perf.sh tools/perf.mjs tools/perf-test.sh tools/machine-has-room.sh
 machine-has-room|tools/machine-has-room-test.sh|tools/machine-has-room.sh tools/machine-has-room-test.sh

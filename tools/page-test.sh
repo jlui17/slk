@@ -41,6 +41,9 @@
 #   tools/page-test.sh --lanes 4 edit list
 #   tools/page-test.sh --failed-again --fast   and each check that failed,
 #                                     again alone, on a quiet slot
+#   tools/page-test.sh --reuse --fast   but for each check whose last
+#                                     pass still stands: nothing it
+#                                     read has changed since
 #   tools/page-test.sh --dry-run --changed main   the checks it would
 #                                     run, a line each; it runs none
 #

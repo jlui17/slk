@@ -37,6 +37,7 @@ mkdir -p "$tmp/tmp" "$tmp/tools/pagetest" "$(dirname "$rows")"
 export HOME=$tmp TMPDIR=$tmp/tmp RUNS=$tmp.runs
 cp "$here/page-test-run.mjs" "$here/page-test-reads.mjs" "$here/page-test-lists.mjs" "$tmp/tools/"
 cp "$here/pagetest/slots.mjs" "$tmp/tools/pagetest/slots.mjs"
+cp -R "$here/pagetest/passes" "$tmp/tools/pagetest/passes"
 mkdir "$tmp/tools/pagetest/clock"
 echo "export const always = new Set(); export const jumping = new Set(['sleepy']);" >"$tmp/tools/pagetest/clock/checks.mjs"
 cat >"$tmp/tools/pagetest/fine.mjs" <<'EOF'

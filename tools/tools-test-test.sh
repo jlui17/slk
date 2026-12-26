@@ -126,7 +126,7 @@ is "a commit that changes a suite's file outside tools/: that suite" "$rc $ran" 
 on_a_branch
 echo changed >>"$r/tools/land.sh"
 run --changed main
-is "land.sh changed and not committed: the landing's two suites" "$rc $ran" '0 land land-faults '
+is "land.sh changed and not committed: the landing's two suites, and the reuse's, which holds that a landing never asks for it" "$rc $ran" '0 page-test-reuse land land-faults '
 on_a_branch
 echo new >"$r/tools/claude-host/new.py"
 run --changed main
