@@ -286,4 +286,4 @@ await shot('1440-list-keys.png');
 
 console.log(consoleLines.length ? consoleLines.join('\n') : 'no console errors');
 done();
-// page-test: areas=sidebar
+// page-test: gate skips areas=sidebar

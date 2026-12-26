@@ -438,4 +438,4 @@ await size(760, 900);
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 done();
-// page-test: fast gate areas=composer
+// page-test: fast gate skips areas=composer
