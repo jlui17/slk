@@ -61,6 +61,10 @@
 // and headless Chrome, one Chrome for every box; every person and message
 // is invented.
 //
+// A landing's gate runs this file, the rows about his text, his sends and
+// his presses; the full pass on main runs box-contract-looks.mjs too, all
+// the other rows.
+//
 //   node tools/pagetest/box-contract.mjs   (tools/page-test.sh runs every check)
 //   BOX_CONTRACT_ROWS='^session drawn' node tools/pagetest/box-contract.mjs   only the
 //       rows whose "box row" the pattern matches, for a builder at work on one
@@ -1710,9 +1714,16 @@ const wholeRow = ([w, h]) => ({
   },
 });
 const slkOf = (box) => ({ reply: threadSlk, edit: threadSlk, channel: channelSlk, session: sessionSlk })[box.name];
-// BOX_CONTRACT_ROWS runs only the rows whose "box row" its pattern matches.
+// The rows that keep him from losing what he typed or sending what he did
+// not mean to run here. The rest, how a box looks and how high it stands,
+// run as box-contract-looks.mjs, which imports this file with looks set.
+const { looks = false } = globalThis.boxContract || {};
+const holdsHisText = (id) => /^(enter|survives|keeps|after-send|send-state|press)\b/.test(id);
+const runsHere = (id) => holdsHisText(id) !== looks;
+// BOX_CONTRACT_ROWS runs only the rows whose "box row" its pattern
+// matches, of both files.
 const only = process.env.BOX_CONTRACT_ROWS ? new RegExp(process.env.BOX_CONTRACT_ROWS) : null;
-const rowsOf = (box) => [...rows, ...box.controls.map(pressRow), sendRow, ...SIZES.map(wholeRow)].filter((r) => !only || only.test(`${box.name} ${r.id}`));
+const rowsOf = (box) => [...rows, ...box.controls.map(pressRow), sendRow, ...SIZES.map(wholeRow)].filter((r) => (only ? only.test(`${box.name} ${r.id}`) : runsHere(r.id)));
 
 // ---------- the run: every row over every box ----------
 await page.open(threadSlk.url);
@@ -1749,9 +1760,9 @@ for (const box of messageBoxes) {
     }
   }
 }
-const stale = only ? [] : known.filter((k) => !ran.has(`${k.box} ${k.row}`));
+const stale = only ? [] : known.filter((k) => runsHere(k.row) && !ran.has(`${k.box} ${k.row}`));
 check('every known breach names a row that ran', !stale.length, stale);
 const errors = page.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 done();
-// page-test: areas=session,composer
+// page-test: gate skips areas=session,composer

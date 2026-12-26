@@ -17,7 +17,9 @@ the same question.
   `makeBox`, `contenteditable`) and fails on one no row names, saying
   to add it. A text box that is no message box (a form's field) is a
   row of `otherTextBoxes`, with why.
-- **The check** (`tools/pagetest/box-contract.mjs`). Each rule is
+- **The check** (`tools/pagetest/box-contract.mjs`, and
+  `box-contract-looks.mjs` for the rows about height and looks, which
+  run in the full pass and not in a landing's gate). Each rule is
   written once, as a function of a row of the table, and run over every
   box: the box rests at its lines, grows as text wraps, shrinks when it
   is deleted, and is back at rest after a send; a placeholder alone

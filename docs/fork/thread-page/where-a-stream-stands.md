@@ -106,7 +106,7 @@
   which the height observer undoes. `fitToText` notes the streams'
   places before the measure and gives them back after it (the batch's
   `notePlaces` and `givePlacesBack`; inside a batch the batch gives
-  them back). `box-contract.mjs` holds every message box to it (its
+  them back). `box-contract-looks.mjs` holds every message box to it (its
   stream rows: typing, deleting, a box the page fills). Not taken, and
   not measured: a copy of the box off the
   page to measure in (a second box to keep in step with the first's
