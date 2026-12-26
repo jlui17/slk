@@ -97,7 +97,7 @@ const show = async (name, html = null) => {
     const want = new DOMParser().parseFromString(${JSON.stringify(html ?? fx(name, 'session'))}, 'text/html').querySelector('[data-slot="talk"]');
     return document.querySelector('#session .sp-scroll')?.textContent === want.textContent;
   })()`));
-  await sleep(120);
+  await sleep(120).then(() => until(() => js("!document.querySelector('#session .sp-holds')"))); // and a glide to the new line has ended (session.js, hold)
   return drawn;
 };
 const frame = (n) => `stream-${String(n).padStart(2, '0')}`;
