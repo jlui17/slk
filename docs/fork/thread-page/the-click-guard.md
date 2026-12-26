@@ -410,16 +410,18 @@
     which sits in a message, and each measure of it searched the whole
     page again. The lists are exact because what is a block or a control
     follows from an element's own attributes and its ancestors': no
-    selector of a control names a sibling, looks inside or asks for a
-    state. So a change that no selector sees leaves them too: an
-    attribute none names, a text, an element with no control and no block
-    in it, and one that is back as it was. That is all a commit from slk
+    selector of a control names a sibling, looks inside, asks for a
+    state, or for a class but by its plain name. So a change that no
+    selector sees leaves them too: an attribute or a class none names (the
+    glide to a new line puts one on the transcript and takes it off), a
+    text, an element with no control and no block in it, and one that is
+    back as it was. That is all a commit from slk
     with nothing new in it does, some 20 writes, and each had the guard
     search the page again, three times for a letter in a box; with a long
     transcript in the panel that was the largest part of what the letter
     cost. The key line's hints, new buttons after each commit, are a block
     of their own for it. `guard-keeps-found.mjs` holds that, no search for
-    his wheel, his pointer, a letter or such a commit, and after 43 kinds
+    his wheel, his pointer, a letter or such a commit, and after 47 kinds
     of change, asked in the same task, what a search finds then. A whole
     block that comes or goes, as a message or a line of the transcript
     does, is put in the lists or taken out with no search: no block holds

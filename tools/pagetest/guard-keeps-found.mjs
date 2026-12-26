@@ -9,7 +9,8 @@
 // goes; and after each kind of change, made and asked about in one task,
 // what the guard has is what a search of the whole page finds then, the
 // blocks in any order. The last holds what that rests on: no selector of a control
-// names a sibling, looks inside (:has) or asks for a state.
+// names a sibling, looks inside (:has), asks for a state, or for a class but
+// by its plain name.
 //
 //   node tools/pagetest/guard-keeps-found.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
@@ -134,6 +135,10 @@ const changes = {
   'a plain element and a button come in one write': "document.querySelector('#col-chan .head').append(document.createElement('i'), document.createElement('button'));",
   'a plain element and a button go in one write': "const d = document.createElement('div'); d.append(document.createElement('i'), document.createElement('button')); document.querySelector('#col-chan .head').append(d); foundNow(); d.replaceChildren();",
   'a control that is one by where it stands goes': "const x = document.createElement('i'); x.className = 'sp-ctl'; document.getElementById('session').append(x); foundNow(); x.remove();",
+  'a control has another class for its own, in one write': "const x = document.createElement('i'); x.className = 'sp-ctl'; document.getElementById('session').append(x); foundNow(); x.className = 'msg';",
+  'an element gets the class alone that makes it a control': "const x = document.createElement('i'); x.id = 'gk-named'; document.getElementById('session').append(x); foundNow(); x.className = 'sp-ctl';",
+  'it loses it (the class)': "document.getElementById('gk-named').className = '';",
+  'a class that only starts with that name, up to a no-break space, becomes it': "const x = document.getElementById('gk-named'); x.className = 'sp-ctl\u00a0gk'; foundNow(); x.className = 'sp-ctl';",
   'a box goes with such a control in it': "const d = document.createElement('div'); d.innerHTML = '<i class=\"sp-ctl\"></i>'; document.getElementById('session').append(d); foundNow(); d.remove();",
   'a box goes with one two levels down in it': "const d = document.createElement('div'); d.innerHTML = '<span><i class=\"sp-ctl\"></i></span>'; document.getElementById('session').append(d); foundNow(); d.remove();",
   'a box loses its button and goes into a message, in one write': "const d = document.createElement('span'); d.append(document.createElement('button')); document.querySelector('#col-chan .head').append(d); foundNow(); d.replaceChildren(); document.getElementById('c-3.105').append(d);",
@@ -169,26 +174,28 @@ const same = await js(`(() => {
   keeps('a text', () => { head.append('Invented'); });
   keeps('an element with no control', () => { head.append(document.createElement('i')); });
   keeps('a class off and on', () => { const was = body.className; body.className = ''; body.className = was; });
+  keeps('a class no control is named by', () => { document.querySelector('#session .sp-scroll').classList.toggle('gk-any'); });
   keeps('hidden on and off', () => { head.hidden = true; head.hidden = false; });
   return out;
 })()`).catch((e) => String(e));
-check('a title, a text, an element with no control, and a class or a hidden put back as it was leave what it has as it is', Object.values(same).length === 5 && Object.values(same).every((x) => x === true), same);
+check('a title, a text, an element with no control, a class no control is named by, and a class or a hidden put back as it was leave what it has as it is', Object.values(same).length === 6 && Object.values(same).every((x) => x === true), same);
 const kept = await js(`(() => { foundNow(); const a = foundNow().outside; document.getElementById('c-3.103').classList.toggle('gk-any'); document.documentElement.append(Object.assign(document.createElement('span'), { className: 'shown-mark' })); document.documentElement.lastChild.remove(); return foundNow().outside === a; })()`).catch((e) => String(e));
 check('a change inside a message, and the guard\'s own marker, leave what it has as it is', kept === true, kept);
 
 const sels = await js('slk.controlRules.flatMap((r) => r.selectors.map((x) => r.file + ": " + x))');
-const looks = (sel) => /:has\(|[+~](?![^[]*\])|:(?!not\(|is\(|where\()[a-z-]+/.test(sel);
+const looks = (sel) => /:has\(|[+~](?![^[]*\])|:(?!not\(|is\(|where\()[a-z-]+|\[\s*class\b|\\|[^\x00-\x7f]/.test(sel);
 const reads = sels.filter((x) => looks(x.slice(x.indexOf(': ') + 2)));
-const finds = ['.a:has(.b)', '.a + .b', '.a ~ .b', '.a:checked .b', '.a:not(:first-child)'].filter((x) => !looks(x)).concat(['.a:not(.b) > [c~="d"]', ':is(.a, .b) .c'].filter(looks));
-check(`no selector of a control (${sels.length}, from the stylesheets) names a sibling, looks inside or asks for a state: what is a control follows from an element's own attributes and its ancestors'`, sels.length > 20 && !reads.length && !finds.length, { reads, finds });
+const finds = ['.a:has(.b)', '.a + .b', '.a ~ .b', '.a:checked .b', '.a:not(:first-child)', '[class*="a"] .b', '.a\\:b', '.caf\u00e9'].filter((x) => !looks(x)).concat(['.a:not(.b) > [c~="d"]', ':is(.a, .b) .c'].filter(looks));
+check(`no selector of a control (${sels.length}, from the stylesheets) names a sibling, looks inside, asks for a state or for a class but by its plain name: what is a control follows from an element's own attributes and its ancestors'`, sels.length > 20 && !reads.length && !finds.length, { reads, finds });
 // Each attribute a selector names is heard, wherever it changes: some, as
-// an input's type, change no list by themselves.
+// an input's type, change no list by themselves. Of a class, one a selector
+// names.
 const deaf = await js(`(() => {
   const names = new Set(['class', 'id', ...[...(controlSel + ',' + blockSel).matchAll(/\\[\\s*([a-z-]+)/g)].map((m) => m[1])]);
   const el = document.createElement('i');
   document.querySelector('#col-chan .head').append(el);
   const out = [];
-  for (const n of names) { const a = foundNow(); el.setAttribute(n, 'gk'); if (foundNow() === a) out.push(n); el.removeAttribute(n); }
+  for (const n of names) { const a = foundNow(); el.setAttribute(n, n === 'class' ? 'msg' : 'gk'); if (foundNow() === a) out.push(n); el.removeAttribute(n); }
   return { names: names.size, out };
 })()`);
 check('the guard hears a change of every attribute a selector of a control or a block names', deaf.names >= 8 && !deaf.out.length, deaf);

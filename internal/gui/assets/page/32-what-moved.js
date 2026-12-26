@@ -101,9 +101,10 @@ function controlsOutside(blocks) {
 // sibling and no state, which guard-keeps-found.mjs holds), so a change
 // inside a block, as the bar following his pointer is, leaves both lists
 // as they are. So does one that no selector can see (a title, a text, an
-// element with no control in it), and one that is back as it was (a commit
-// from slk takes each mark off and puts it on again): only an attribute a
-// selector names, or a control or a block that came or went, changes them.
+// element with no control in it, a class none names, as the glide's own),
+// and one that is back as it was (a commit from slk takes each mark off
+// and puts it on again): only a class or an attribute a selector names, or
+// a control or a block that came or went, changes them.
 // A whole block that came or went (a message, a line of the transcript) is
 // put in or taken out; anything else makes them anew. What went is known by
 // the lists and not by the selectors: it can have been a control by where
@@ -112,6 +113,10 @@ let found = null; // { blocks, outside, all }, all being both, or null once a ch
 const foundSel = `${controlSel}, ${blockSel}`;
 const holdsFound = (n) => n instanceof Element && (n.matches(foundSel) || !!n.querySelector(foundSel));
 const wasFound = (n) => n instanceof Element && (found.all.has(n) || [...n.querySelectorAll('*')].some((x) => found.all.has(x)));
+// namedIn is what of a class attribute the selectors can see: the classes
+// they name (none asks for a class in another way, guard-keeps-found.mjs).
+const foundClasses = new Set([...foundSel.matchAll(/\.([\w-]+)/g)].map((m) => m[1]));
+const namedIn = (value) => [...new Set((value ?? '').split(/[ \t\n\f\r]+/))].filter((c) => foundClasses.has(c)).sort().join(' ');
 const foundLost = (list) => {
   if (!found) return;
   const taken = new Map(); // an element -> its attributes in list so far: the first change of each says what it was before them all
@@ -124,7 +129,8 @@ const foundLost = (list) => {
     const names = taken.get(m.target);
     if (names.has(m.attributeName)) return false;
     names.add(m.attributeName);
-    return m.oldValue !== m.target.getAttribute(m.attributeName);
+    const [was, is] = [m.oldValue, m.target.getAttribute(m.attributeName)];
+    return m.attributeName === 'class' ? namedIn(was) !== namedIn(is) : was !== is;
   };
   const inBlock = (m) => found.blocks.has(m.target.closest(blockSel));
   if (list.some((m) => [...m.removedNodes].some((n) => !wentWhole(n) && wasFound(n)) || (!inBlock(m) && changes(m)))) found = null;
