@@ -104,17 +104,19 @@ behavior('shared-cache/pinned-threads-version-moves-with-each-change-and-only-th
 
   // A session's option. slk takes a choice once it has read the
   // thread's options, so the first choice is asked until it is in the
-  // cache; the two after it are each sent once.
+  // cache; the two after it are each sent once. A choice names the panel
+  // it was made in: a thread that never had a session has one, the new
+  // session's.
   await act('read-session-options', thread);
-  await asked(act, 'set-session-option', { ...thread, option: 'effort', value: 'high' }, async () => (await read()).effort === 'high', 'a session option\'s first choice in the cache');
+  await asked(act, 'set-session-option', { ...thread, option: 'effort', value: 'high', for: 'new' }, async () => (await read()).effort === 'high', 'a session option\'s first choice in the cache');
   now = await read();
   assert.ok(now.version > 6, 'the first choice of a session option moves the version');
   await stays(async () => (await read()).version === now.version, 'the version, with nothing written', 1500);
   let from = now.version;
-  await act('set-session-option', { ...thread, option: 'effort', value: 'high' });
+  await act('set-session-option', { ...thread, option: 'effort', value: 'high', for: 'new' });
   now = await moved(from, 'the version moved by a session option chosen as it is');
   assert.deepEqual([now.version, now.effort], [from + 1, 'high'], 'a session option chosen as it is stored moves the version up by exactly one');
-  await act('set-session-option', { ...thread, option: 'model', value: 'opus' });
+  await act('set-session-option', { ...thread, option: 'model', value: 'opus', for: 'new' });
   now = await moved(from + 1, 'the version moved by another session option');
   assert.deepEqual([now.version, now.model, now.effort], [from + 2, 'opus', 'high'], 'another session option chosen moves the version up by exactly one, and the read that gets it gets the choice');
 
