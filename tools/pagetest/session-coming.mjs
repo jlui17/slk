@@ -495,10 +495,14 @@ await toEnd();
 const follows = [];
 for (let n = 1; n <= WHOLE; n++) {
   await show(frame(n));
+  // A draw that makes the transcript taller brings it to its end by a
+  // short glide (session-glide.mjs reads the way there).
+  const onTheWay = (await pill()).shows;
+  await until(() => js(`(() => { const t = document.querySelector('#session .sp-scroll'); return t.scrollHeight - t.clientHeight - t.scrollTop <= 4; })()`), 1000);
   const sn = await snap();
-  follows.push({ n, tall: sn.tall, fromEnd: sn.fromEnd, pill: (await pill()).shows });
+  follows.push({ n, tall: sn.tall, fromEnd: sn.fromEnd, pill: onTheWay || (await pill()).shows });
 }
-check('with him at the transcript\'s end it stays at its end as the text grows past the panel\'s height, and the button to the end does not show',
+check('with him at the transcript\'s end it comes to its end after each draw as the text grows past the panel\'s height, and the button to the end shows neither on the way there nor there',
   follows.at(-1).tall && follows.filter((f) => f.tall).length >= 5 && follows.every((f) => f.fromEnd <= 4 && !f.pill), follows.filter((f) => f.fromEnd > 4 || f.pill).slice(0, 5));
 // Scrolled up as the text comes: he stays where he reads, and the
 // button counts the text that grows as one line.

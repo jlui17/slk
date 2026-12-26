@@ -810,8 +810,16 @@ check('the gate stops a modifier alone before any listener', /^function gate\(e\
 const anchorRules = fs.readdirSync(assets).filter((f) => f.endsWith('.css')).sort()
   .flatMap((f) => fs.readFileSync(path.join(assets, f), 'utf8').split('\n').map((l, i) => [f, i + 1, l]).filter(([, , l]) => /overflow-anchor/.test(l)).map(([f, n, l]) => `${f}:${n}: ${l.trim()}`));
 check("every stream's scroll anchoring is off in the stylesheet (.stream), and no other rule names it", anchorRules.length === 1 && /^page\.css:\d+: \.stream \{[^}]*overflow-anchor: none;/.test(anchorRules[0]), anchorRules);
-rule('no script sets scroll anchoring (overflowAnchor, overflow-anchor)', fs.readdirSync(assets).filter((f) => f.endsWith('.js')).sort()
-  .flatMap((f) => fresh(f).map((l, i) => [l, i + 1]).filter(([l]) => /overflowAnchor|overflow-anchor/.test(l)).map(([l, n]) => `${f}:${n}: ${l.trim()}`)));
+// One box that is no stream names it from script: the Claude Code panel's
+// transcript, whose place the browser keeps through a draw that finds
+// him above its end and the panel alone keeps through one that finds it
+// at its end (session.js, anchoring: a glide to a new line needs the line
+// to leave the transcript short of its end, and Chrome's anchoring took
+// it there by itself).
+const anchorSetter = "session.js: const anchoring = (end) => { if ((talk.style.overflowAnchor === 'none') !== end) talk.style.overflowAnchor = end ? 'none' : ''; };";
+const anchorSets = fs.readdirSync(assets).filter((f) => f.endsWith('.js')).sort()
+  .flatMap((f) => fresh(f).map((l) => l.trim()).filter((l) => /overflowAnchor|overflow-anchor/.test(l)).map((l) => `${f}: ${l}`));
+rule("no script sets scroll anchoring (overflowAnchor, overflow-anchor) but the Claude Code panel, for its transcript at its end", JSON.stringify(anchorSets) === JSON.stringify([anchorSetter]) ? [] : anchorSets.length ? anchorSets : ['session.js no longer sets it: take anchorSetter out']);
 // Every rule that lets a box scroll is a row of the scrollers' table
 // (scrollers/table.mjs), with its gain cells in still-scrollers.mjs or
 // why it needs none, and every row is such a rule; no script makes a box
@@ -939,8 +947,10 @@ const scrollWriters = [
   ['dragrows.js', 'if (by) slk.ownScroll(list, (l) => { l.scrollTop += by; });', "a list he drags rows of (the pinned sidebar's, the rules of Folded messages): a row held near its top or bottom edge scrolls it, a few pixels a frame"],
   ['picker.js', 'if (s) slk.ownScroll(s, (x) => { x.scrollTop = top; });', "the picker's preview: the place it had, given back when slk draws the same thread again"],
   ['richview.js', 'if (layer.scrollTop !== area.scrollTop) slk.ownScroll(layer, (l) => { l.scrollTop = area.scrollTop; });', "a box's drawn text (the layer over its textarea): where the textarea's own scroll is, which is his or the browser's"],
-  ['session.js', 'const toEnd = () => slk.ownScroll(talk, (t) => { t.scrollTop = endAt(t); });', "the Claude Code panel's transcript: at its newest line while he has it there, and at his G or his press on its button to the end (endAt: at its top while his first message on its way is all it holds and fits)"],
-  ['session.js', 'slk.ownScroll(talk, (t) => { const top = t.scrollTop; slk.fitToText(field, fieldRoom); t.scrollTop = atEnd ? endAt(t) : top; });', "the Claude Code panel's transcript: at its newest line, or at the line he has it at, while the box under it changes height"],
+  ['session.js', 'slk.ownScroll(talk, (t) => { t.scrollTop = endAt(t); });', "the Claude Code panel's transcript: at its newest line while he has it there, and at his G or his press on its button to the end (toEnd; endAt: at its top while his first message on its way is all it holds and fits)"],
+  ['session.js', 'slk.ownScroll(talk, (t) => { t.scrollTop = from; });', "the Claude Code panel's transcript: where it stood, after follow put it at its end to read where it will rest there, before anything is drawn: a glide to a new line starts from it"],
+  ['session.js', 'slk.ownScroll(talk, (t) => { t.scrollTop = g.from + (g.to - g.from) * (1 - (1 - p) ** 3); });', "the Claude Code panel's transcript: one frame of its glide to a new line at its end (glideStep)"],
+  ['session.js', 'slk.ownScroll(talk, (t) => { const top = t.scrollTop; slk.fitToText(field, fieldRoom); t.scrollTop = atEnd && !glide ? endAt(t) : top; });', "the Claude Code panel's transcript: at its newest line, or at the line he has it at, or where its glide has it, while the box under it changes height"],
   ['session.js', 'slk.ownScroll(field, (f) => { f.scrollTop = showEnd ? f.scrollHeight : inside; });', "the Claude Code panel's box: its own text where he has it, or its end after he wrote at the end, while the box changes height"],
   ['session.js', "if (k === 'j' || k === 'ArrowDown') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop += step; });", "the Claude Code panel's transcript: his j"],
   ['session.js', "else if (k === 'k' || k === 'ArrowUp') fn = () => slk.ownScroll(talk, (t) => { t.scrollTop -= step; });", "the Claude Code panel's transcript: his k"],
@@ -1109,8 +1119,8 @@ rule('whether his key scrolls a pane is decided in scrollKeyScrolls alone (page.
 const hisOwn = {
   'his-hover': {
     maker: 'slk.hisHover = (change) => {',
-    sites: ['select.js: slk.hisHover(redrawSelection);', 'select.js: slk.hisHover(redrawSelection);'],
-    why: 'the action bar follows his pointer onto the message under it (and goes when the pointer leaves the column); the bar is absolute over the message (page.css .acts), so nothing moves',
+    sites: ['select.js: slk.hisHover(redrawSelection);', 'select.js: slk.hisHover(redrawSelection);', 'session.js: if (inScroll) slk.hisHover(() => anchoring(atEnd));'],
+    why: 'the action bar follows his pointer onto the message under it (and goes when the pointer leaves the column); the bar is absolute over the message (page.css .acts), so nothing moves. And the Claude Code panel turns the browser\'s scroll anchoring of its transcript on as his scroll leaves the end and off as it comes back: a property that moves nothing when it is set. Its one caller is the transcript\'s scroll listener (seeEnd(true)); seeEnd called from a draw of slk\'s sets the property plainly, since slk.hisHover hands every waiting change to the guard as the page\'s own (session-glide.mjs holds it)',
   },
   'his-scroll': {
     maker: 'function scrolledBy(el, t) {',
@@ -1118,6 +1128,25 @@ const hisOwn = {
     why: 'his scroll, measured at the next frame once drawn, so what it brought into view is his there and his scroll\'s mark (hisScroll) ends: it lasts one frame, not until whatever change comes next',
   },
 };
+// A glide's steps ask the guard for no measure and its end asks for the
+// one (slk.ownGlide, slk.ownGlideEnd). The guard's rules were read
+// against the one glide there is: the Claude Code panel's transcript
+// following a new line (session.js). Another caller is another glide to
+// read them against, so the callers are named. And one measure a glide
+// is sound only while a glide is shorter than the still time: a measure
+// in the middle of a longer one (a press asks for one) is 400 ms old at
+// its end, and the end's measure then takes the place the control had in
+// the middle as one it stood still at, where a press acts. The glide's
+// time is --reveal (motion.css).
+{
+  const sites = (name) => find(new RegExp(`slk\\.${name}\\(`)).map((l) => l.replace(/:\d+:/, ':'));
+  const want = { ownGlide: ['session.js: slk.ownGlide(talk, () => {'], ownGlideEnd: ['session.js: slk.ownGlideEnd(talk);', 'session.js: slk.ownGlideEnd(talk);'] };
+  rule("a glide the guard measures once for is the Claude Code panel's transcript's alone: slk.ownGlide is called in glideStep, slk.ownGlideEnd where that glide ends (toEnd, and the frame a scroll of his ends it), and nowhere else", Object.entries(want).flatMap(([name, at]) => (JSON.stringify(sites(name)) === JSON.stringify(at) ? [] : [`slk.${name} is called at ${JSON.stringify(sites(name))}, not at ${JSON.stringify(at)}`])));
+  const reveal = /--reveal:\s*([\d.]+)(ms|s)\b/.exec(fs.readFileSync(path.join(assets, 'motion.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''));
+  const still = /^const clickStill = (\d+);/m.exec(pageRaw.join('\n'));
+  const ms = reveal ? Number(reveal[1]) * (reveal[2] === 's' ? 1000 : 1) : NaN;
+  rule('a glide is shorter than the still time: --reveal (motion.css), the time a glide takes, is under clickStill (page.js), so no measure in the middle of a glide is that old at its end', ms > 0 && ms < Number(still?.[1]) ? [] : [`--reveal is ${reveal ? reveal[0] : 'not found'}, clickStill ${still ? still[1] : 'not found'}`]);
+}
 const soon = block('page.js', /^function measureSoon\(cause\) \{$/);
 const soonLines = soon ? pageRaw.slice(soon[0] + 1, soon[1]) : [];
 const markLine = `  if (${Object.keys(hisOwn).map((c) => `cause !== '${c}'`).join(' && ')}) changedSince = true;`;
@@ -2080,6 +2109,7 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   rule("in a whenShown((t) => { … }) block, t stays whenShown's value: no line sets it again or names another t", tMoved.map((i) => `page.js:${i + 1}: ${pageRaw[i].trim()}`));
   const allowed = [
     [/^scriptScrolled\.set\(doc \? document : el, shownStamp\(\)\);$/, false],
+    [/^scriptScrolled\.set\(el, shownStamp\(\)\);$/, false], // a glide's end (slk.ownGlideEnd)
     [/^r\.moved = movedNow\(\);$/, false],
     [/^r = \{ box: boxOf\(c\), moved: \{ at: t \}, still: null, id: recordId\(c\) \};$/, false],
   ];
@@ -2148,15 +2178,17 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
   if (mn < 1 || pageRaw[mn - 1].trim() !== 'let stamp = null;' || pageRaw[mn].trim() !== 'const movedNow = () => (stamp ||= shownStamp());') atWrites.push(`movedNow is not let stamp = null; const movedNow = () => (stamp ||= shownStamp());: ${mn < 0 ? 'not found' : pageRaw.slice(Math.max(0, mn - 1), mn + 1).map((l) => l.trim()).join(' ')}`);
   for (const [i, l] of pageRaw.entries()) if (/\bstamp\b/.test(code(l)) && i !== mn && i !== mn - 1) atWrites.push(`page.js:${i + 1}: ${l.trim()}`);
   rule("a stamp's .at is written only in shownStamp's whenShown block, once, as whenShown's value unchanged (s.at = t), and starts as Infinity; the measure's records take theirs through movedNow (stamp ||= shownStamp())", atWrites);
-  // The script scrolls' stamps are read only by scrolledAt, unchanged,
-  // and scrolledByScript compares the newest with t. No cell sees that
+  // The script scrolls' stamps are read only by scrolledAt, unchanged
+  // (a scroller the page is gliding reads as scrolled now, whatever its
+  // stamp: slk.ownGlide), and scrolledByScript compares the newest with
+  // t. No cell sees that
   // read come early: a pending stamp reads Infinity whatever is taken
   // from it, and no cell presses in the last ms of a script scroll's
   // still time.
   const sa = pageRaw.indexOf('const scrolledAt = (el) => {');
-  const saWant = ['const scrolledAt = (el) => {', '  let at = scriptScrolled.get(document)?.at ?? -Infinity;', '  for (let n = el.parentElement; n; n = n.parentElement) at = Math.max(at, scriptScrolled.get(n)?.at ?? -Infinity);', '  return at;', '};', 'const scrolledByScript = (el, t) => t - scrolledAt(el) < clickStill;'];
+  const saWant = ['const scrolledAt = (el) => {', '  let at = scriptScrolled.get(document)?.at ?? -Infinity;', '  for (let n = el.parentElement; n; n = n.parentElement) at = Math.max(at, gliding.has(n) ? Infinity : (scriptScrolled.get(n)?.at ?? -Infinity));', '  return at;', '};', 'const scrolledByScript = (el, t) => t - scrolledAt(el) < clickStill;'];
   const saGot = sa < 0 ? [] : pageRaw.slice(sa, sa + saWant.length);
-  const scrollReads = pageRaw.flatMap((l, i) => (/\bscriptScrolled\b/.test(code(l)) && !/^\s*scriptScrolled\.set\(doc \? document : el, shownStamp\(\)\);$/.test(l) && !/^const scriptScrolled = new WeakMap\(\);/.test(l) && !(sa >= 0 && i > sa && i < sa + 3) ? [`page.js:${i + 1}: ${l.trim()}`] : []));
+  const scrollReads = pageRaw.flatMap((l, i) => (/\bscriptScrolled\b/.test(code(l)) && !/^\s*scriptScrolled\.set\((?:doc \? document : )?el, shownStamp\(\)\);$/.test(l) && !/^const scriptScrolled = new WeakMap\(\);/.test(l) && !(sa >= 0 && i > sa && i < sa + 3) ? [`page.js:${i + 1}: ${l.trim()}`] : []));
   if (saGot.join('\n') !== saWant.join('\n')) scrollReads.unshift(`scrolledAt and scrolledByScript are not ${saWant.map((l) => l.trim()).join(' ')}: ${sa < 0 ? 'not found' : saGot.map((l) => l.trim()).join(' ')}`);
   rule("a script scroll's stamp is read only in scrolledAt, as it is, and scrolledByScript compares the newest with t (t - scrolledAt(el) < clickStill)", scrollReads);
   // A record's moved is read on five lines, each as it is: the test

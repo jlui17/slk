@@ -47,6 +47,7 @@ session-groups
 session-stream
 panel-draw-unchanged
 session-coming
+session-glide
 session-sent
 session-markdown
 tables

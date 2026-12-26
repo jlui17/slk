@@ -1728,6 +1728,7 @@ let measureByAct = false;
 let measureHasSlk = false; // the measure due takes in what slk applied
 let fresh = new Set(); // elements the page added since the last measure
 const scriptScrolled = new WeakMap(); // a scroller -> when a script last scrolled it (a shownStamp)
+const gliding = new Set(); // the scrollers the page is scrolling frame by frame (slk.ownGlide)
 const scrolledTo = new WeakMap(); // a scroller -> its last scroll position, [left, top]
 const scrollers = new Set(); // every scroller scrolledTo holds, to set it at each measure
 const measuredAt = new WeakMap(); // a scroller -> its scroll position at the last measure, [left, top]
@@ -1844,10 +1845,11 @@ function foundNow() {
   return found;
 }
 // scrolledByScript says whether a script scrolled what holds el in the
-// last clickStill ms, at t.
+// last clickStill ms, at t. One the page is scrolling frame by frame
+// (slk.ownGlide) is scrolled now.
 const scrolledAt = (el) => {
   let at = scriptScrolled.get(document)?.at ?? -Infinity;
-  for (let n = el.parentElement; n; n = n.parentElement) at = Math.max(at, scriptScrolled.get(n)?.at ?? -Infinity);
+  for (let n = el.parentElement; n; n = n.parentElement) at = Math.max(at, gliding.has(n) ? Infinity : (scriptScrolled.get(n)?.at ?? -Infinity));
   return at;
 };
 const scrolledByScript = (el, t) => t - scrolledAt(el) < clickStill;
@@ -2275,6 +2277,13 @@ function byHisWay(el, by, t) {
   const ways = by.map((d, i) => Math.abs(d) >= 0.5 && `${i} ${Math.sign(d)}`).filter(Boolean);
   return ways.length ? ways.every((way) => t < on[way]) : Object.values(on).some((until) => t < until);
 }
+// hisScrollOn says whether a scroll of his may be on its way to el, a
+// scroller, now: his wheel or a scroll key of his was heard for it
+// within hisScrollMs (hisWays), a drag of his is on, or his press is
+// held (a drag of a scroll bar). The Claude Code panel asks before it
+// glides the transcript to a new line (session.js, follow): a glide
+// would pull against his hand.
+slk.hisScrollOn = (el) => performance.now() < readerScrolls || byHisWay(el, [0, 0], performance.now()) || (pressDown && !pressUpSeen);
 // His key whose default scrolls a pane is taken in (keyHeard) once its
 // event is done (actEnded asks scrollKeyScrolls): the browser scrolls
 // after the last listener, and goes on scrolling after the act ends (it
@@ -2357,6 +2366,11 @@ function scrolledBy(el, t) {
     return d < 0 && pulled < 0 ? d - Math.max(d, pulled) : d;
   });
   const others = left[0] !== at[0] - before[0] || left[1] !== at[1] - before[1];
+  // A scroll of a scroller the page is gliding (slk.ownGlide), a step's
+  // or his own on top of it: the glide's end is what asks for the
+  // measure (slk.ownGlideEnd), and a scroll of his ends the glide in the
+  // same frame. Until then nothing in it is his scroll's (scrolledAt).
+  if (gliding.has(el)) return;
   // The scroll slk's own apply made (slkApplies) is slk's, whatever act
   // of his is open.
   if (slkScrolls.get(el) === at[1] && !left[0] && !left[1]) {
@@ -2543,6 +2557,30 @@ slk.ownScroll = (el, scroll) => {
     if (batchPlaces?.has(n)) batchPlaces.set(n, streamPlace(n));
     judgeScroll(n, atEndNow(n));
   }
+};
+
+// ownGlide runs step, one frame of a scroll the page makes of el frame by
+// frame (session.js: the transcript following a new line), and
+// ownGlideEnd ends that scroll. A step asks for no measure and marks
+// nothing as changed, neither its scroll nor what it sets on el itself
+// for it (the transcript's clip): the measure a step asked for, each
+// frame, cost more script than the reply being followed (docs/fork.md,
+// "The transcript follows a new line by a short glide"). What that leaves
+// to the still rule: from its first step to its end el is scrolled by a
+// script now (scrolledAt), so nothing that comes into view in it is his
+// scroll's; a press in between finds what it lands on elsewhere than its
+// record and measures it there (stillLeft); and the end asks for the one
+// measure, which stamps what the glide moved as moved then.
+slk.ownGlide = (el, step) => {
+  changed(changes(domWatch.takeRecords()));
+  gliding.add(el);
+  step();
+  changed(changes(domWatch.takeRecords()).filter((m) => m.target !== el));
+};
+slk.ownGlideEnd = (el) => {
+  if (!gliding.delete(el)) return;
+  scriptScrolled.set(el, shownStamp());
+  measureSoon();
 };
 
 // stillUnder says whether the press e lands on c, a control or the
