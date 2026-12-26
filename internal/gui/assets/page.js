@@ -1777,8 +1777,10 @@ const isFresh = (el) => {
 // of a turn that is open there (the turn as one block would be searched
 // whole for as long as it runs; one that is shut shows its line alone, and
 // is one block). Blocks hold thousands of controls, most far off, so measure
-// looks into those in view alone. No block holds another.
-const blockSel = 'article.msg, .sp-scroll > :not(.sp-turnfold[open]), .sp-turnfold[open] > .sp-turnwork > *';
+// looks into those in view alone. The key line's hints are a block as well:
+// they are drawn anew after each commit from slk, and what changes in a
+// block leaves the lists as they are (foundNow). No block holds another.
+const blockSel = 'article.msg, .sp-scroll > :not(.sp-turnfold[open]), .sp-turnfold[open] > .sp-turnwork > *, #hints';
 // controlsOutside is every control that lies in none of blocks. It asks
 // for the controls of the page around them piece by piece: one query of
 // the whole page with the blocks left out still walks every element in
@@ -1798,6 +1800,48 @@ function controlsOutside(blocks) {
   };
   take(document.documentElement);
   return out;
+}
+// foundNow is every block of the page and every control outside them, kept
+// from one measure to the next. What is a block or a control follows from
+// an element's own attributes and its ancestors' (controlSel names no
+// sibling and no state, which guard-keeps-found.mjs holds), so a change
+// inside a block, as the bar following his pointer is, leaves both lists
+// as they are. So does one that no selector can see (a title, a text, an
+// element with no control in it), and one that is back as it was (a commit
+// from slk takes each mark off and puts it on again): only an attribute a
+// selector names, or a control or a block that came or went, makes them
+// anew. What went is known by the lists and not by the selectors: it can
+// have been a control by where it stood.
+let found = null; // { blocks, outside, all }, all being both, or null once a change can have made them wrong
+const foundSel = `${controlSel}, ${blockSel}`;
+const holdsFound = (n) => n instanceof Element && (n.matches(foundSel) || !!n.querySelector(foundSel));
+const wasFound = (n) => n instanceof Element && (found.all.has(n) || [...n.querySelectorAll('*')].some((x) => found.all.has(x)));
+const foundLost = (list) => {
+  if (!found) return;
+  const taken = new Map(); // an element -> its attributes in list so far: the first change of each says what it was before them all
+  const changes = (m) => {
+    if (m.type === 'childList') return [...m.addedNodes].some(holdsFound);
+    if (!taken.has(m.target)) taken.set(m.target, new Set());
+    const names = taken.get(m.target);
+    if (names.has(m.attributeName)) return false;
+    names.add(m.attributeName);
+    return m.oldValue !== m.target.getAttribute(m.attributeName);
+  };
+  const inBlock = (m) => found.blocks.has(m.target.closest(blockSel));
+  if (list.some((m) => [...m.removedNodes].some(wasFound) || (!inBlock(m) && changes(m)))) found = null;
+};
+const foundWatch = new MutationObserver(foundLost);
+// The attributes the selectors name, and no other.
+const foundAttrs = ['class', 'id', ...[...foundSel.matchAll(/\[([\w-]+)/g)].map((m) => m[1])];
+foundWatch.observe(document.documentElement, { subtree: true, childList: true, attributeFilter: foundAttrs, attributeOldValue: true });
+function foundNow() {
+  foundLost(foundWatch.takeRecords());
+  if (!found) {
+    const blocks = document.querySelectorAll(blockSel);
+    const outside = controlsOutside(blocks);
+    found = { blocks: new Set(blocks), outside, all: new Set([...blocks, ...outside]) };
+  }
+  return found;
 }
 // scrolledByScript says whether a script scrolled what holds el in the
 // last clickStill ms, at t.
@@ -1886,8 +1930,8 @@ function measure(t) {
   // The controls in view: those outside every block (blockSel), and the
   // blocks in view with theirs.
   const pins = new Map();
-  const blocks = document.querySelectorAll(blockSel);
-  const els = controlsOutside(blocks);
+  const { blocks, outside } = foundNow();
+  const els = [...outside];
   for (const b of blocks) {
     if (!inView(boxOf(b))) continue;
     if (isMsg(b) || b.matches(controlSel)) els.push(b);

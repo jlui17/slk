@@ -8176,8 +8176,28 @@ The frame (`index.html`, `page.css`, `page.js`):
     and `controlsOutside` as they are written), that with the folds shut
     whatever the guard leaves out is hidden, that a measure asks for no
     box inside a shut turn out of view, and that no control of
-    any session fixture lies above or below its block; a fast wheel scroll of 30 turns measures at most once a
-    frame, each measure asked by his scroll or by the action bar
+    any session fixture lies above or below its block. The blocks and the
+    controls outside them are kept from one measure to the next
+    (`foundNow`) until something changes that is not inside a block: a
+    scroll of his changes nothing but the bar that follows his pointer,
+    which sits in a message, and each measure of it searched the whole
+    page again. The lists are exact because what is a block or a control
+    follows from an element's own attributes and its ancestors': no
+    selector of a control names a sibling, looks inside or asks for a
+    state. So a change that no selector sees leaves them too: an
+    attribute none names, a text, an element with no control and no block
+    in it, and one that is back as it was. That is all a commit from slk
+    with nothing new in it does, some 20 writes, and each had the guard
+    search the page again, three times for a letter in a box; with a long
+    transcript in the panel that was the largest part of what the letter
+    cost. The key line's hints, new buttons after each commit, are a block
+    of their own for it. `guard-keeps-found.mjs` holds that, no search for
+    his wheel, his pointer, a letter or such a commit, and after 33 kinds
+    of change, asked in the same task, what a search finds then. What
+    went is known by the lists themselves: a line of the transcript is a
+    block, and some controls are controls, only by where they stand, so
+    the selectors say nothing of them once they are out of the page. A
+    fast wheel scroll of 30 turns measures at most once a frame, each measure asked by his scroll or by the action bar
     following the message under the pointer: 30 or 31 measures, the
     31st when the bar moves in a frame after the scroll's, 3 to 6 ms
     each on average and 11.1 ms at the slowest seen. Those are headless
@@ -8874,8 +8894,8 @@ The frame (`index.html`, `page.css`, `page.js`):
     found at the press. With one such move and a press 600 ms after it,
     the press acted; now it is refused, says why, and the next one acts.
     A control that such moves take away and bring back is taken as never
-    moved, so a press on it acts at once: that hole is older than the
-    marker's change, which only closed it for the first frames after a
+    moved, so a press on it acts at once; that hole is older: the
+    marker's extra measures only closed it for the first frames after a
     heard move. And they made a scroll that nobody marked wait when it
     came after his scroll key's own (still-back-in-view.mjs:
     key-other-way): with the marker left out and a key's scroll still his

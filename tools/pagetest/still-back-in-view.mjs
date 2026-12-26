@@ -261,10 +261,13 @@ const unmarkedAfterKey = (el, by, ms = 300) => js(`(addEventListener('keydown', 
   const y = was[1] + 90;
   await keysOn(STREAM);
   const top = await js(`${STREAM}.scrollTop`);
-  await js(`(addEventListener('keydown', () => setTimeout(() => { window.__keyTop = ${STREAM}.scrollTop; slk.ownScroll(${STREAM}, (s) => { s.scrollTop = ${top + off[1] - y}; }); }, 350), { once: true, capture: true }), 0)`);
+  await js(`(addEventListener('keydown', () => { const heard = performance.now(); setTimeout(() => { window.__keyTop = ${STREAM}.scrollTop; window.__ownAfter = performance.now() - heard; slk.ownScroll(${STREAM}, (s) => { s.scrollTop = ${top + off[1] - y}; }); }, 350); }, { once: true, capture: true }), 0)`);
   const r = await back('key-own', () => page.key('PageDown'), at(y));
   const down = await js('__keyTop');
-  check("key-own: his PageDown scrolled the channel down first, and the page's own scroll went on down", down > top + 50 && down < top + off[1] - y - 50, { top, down, to: top + off[1] - y });
+  // By the page's clock. The timer asks for 350 ms, so it may come up to
+  // 150 ms late; later than that the row judges nothing, and says so here.
+  const ownAfter = await js('__ownAfter');
+  check("key-own: his PageDown scrolled the channel down first, and the page's own scroll went on down within the key's 500 ms", down > top + 50 && down < top + off[1] - y - 50 && ownAfter < 500, { top, down, to: top + off[1] - y, ownAfter });
   waits('key-own', "his PageDown scrolled the channel down, and the page's own scroll brought the mention back", r);
 }
 {

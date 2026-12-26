@@ -1023,9 +1023,23 @@ rule('a press is judged against the still time on what it acts on: the control u
   // Both take in first the scrolls whose events have not come (scrollsSeen):
   // the gate at every pointerdown, before the press changes the act.
   ...(!/^function gate\(e\) \{\n {2}if \(!trusted\(e\)\) return;\n {2}if \(modifierAlone\(e\)\) \{\n {4}e\.stopImmediatePropagation\(\);\n {4}return;\n {2}\}\n(?:\s*\/\/.*\n|\s*\n)*\s+if \(e\.type === 'pointerdown'\) scrollsSeen\(e\.timeStamp\);$/m.test(pageRaw.join('\n')) || !/^slk\.clickWaits = \(x, y\) => \{\n\s+scrollsSeen\(performance\.now\(\)\);$/m.test(pageRaw.join('\n')) ? ['page.js: the gate (at a pointerdown, first) or clickWaits does not take in the scrolls still to come (scrollsSeen)'] : []),
-  ...(lineOf(pageRaw, /^const blockSel = 'article\.msg, \.sp-scroll > :not\(\.sp-turnfold\[open\]\), \.sp-turnfold\[open\] > \.sp-turnwork > \*';$/) < 0 || !/\n {2}const blocks = document\.querySelectorAll\(blockSel\);\n {2}const els = controlsOutside\(blocks\);\n {2}for \(const b of blocks\) \{\n {4}if \(!inView\(boxOf\(b\)\)\) continue;\n {4}if \(isMsg\(b\) \|\| b\.matches\(controlSel\)\) els\.push\(b\);\n {4}els\.push\(\.\.\.b\.querySelectorAll\(controlSel\)\);\n {2}\}\n/.test(pageRaw.join('\n')) ? ['page.js: measure does not take in each message in view'] : []),
+  ...(lineOf(pageRaw, /^const blockSel = 'article\.msg, \.sp-scroll > :not\(\.sp-turnfold\[open\]\), \.sp-turnfold\[open\] > \.sp-turnwork > \*, #hints';$/) < 0 || !/\n {4}const blocks = document\.querySelectorAll\(blockSel\);\n {4}const outside = controlsOutside\(blocks\);\n {4}found = \{ blocks: new Set\(blocks\), outside, all: new Set\(\[\.\.\.blocks, \.\.\.outside\]\) \};\n/.test(pageRaw.join('\n')) || !/\n {2}const \{ blocks, outside \} = foundNow\(\);\n {2}const els = \[\.\.\.outside\];\n {2}for \(const b of blocks\) \{\n {4}if \(!inView\(boxOf\(b\)\)\) continue;\n {4}if \(isMsg\(b\) \|\| b\.matches\(controlSel\)\) els\.push\(b\);\n {4}els\.push\(\.\.\.b\.querySelectorAll\(controlSel\)\);\n {2}\}\n/.test(pageRaw.join('\n')) ? ['page.js: measure does not take in each message in view'] : []),
   ...find(/stillUnder\(/, []).filter((l) => !/^page\.js:\d+: (function stillUnder\(e, c\) \{|if \(on && !stillUnder\(e, on\)\) return refuse\(a\);|if \(u\) pressAim\.underStill = stillUnder\(e, u\);)$/.test(l)),
 ]);
+// S1f: the lists measure goes by (page.js, found) are dropped by foundLost
+// and made by foundNow, and by nothing else: the page's watcher tells
+// foundLost of every change a selector can see, and foundNow asks it for
+// those the watcher has not told of yet.
+{
+  const text = pageRaw.join('\n');
+  const writes = [...text.matchAll(/(?<![\w.$-])found = .*$/gm)].map((m) => m[0]);
+  rule('the controls and blocks the click guard keeps (page.js, found) are dropped by foundLost alone, on what its watcher hears and foundNow asks for first, and made anew by foundNow alone', [
+    ...(!/\n {2}if \(list\.some\(\(m\) => \[\.\.\.m\.removedNodes\]\.some\(wasFound\) \|\| \(!inBlock\(m\) && changes\(m\)\)\)\) found = null;\n\};\nconst foundWatch = new MutationObserver\(foundLost\);\n/.test(text) ? ['page.js: foundLost does not drop the lists, or the watcher does not tell it'] : []),
+    ...(!text.includes("\nfoundWatch.observe(document.documentElement, { subtree: true, childList: true, attributeFilter: foundAttrs, attributeOldValue: true });\nfunction foundNow() {\n  foundLost(foundWatch.takeRecords());\n  if (!found) {\n") ? ['page.js: the watcher does not hear the whole page, or foundNow does not ask it first'] : []),
+    ...(writes.length !== 3 || writes[0] !== 'found = null;' || writes[1] !== 'found = null;' || !writes[2].startsWith('found = { blocks: ') ? [`page.js: found is written elsewhere: ${writes.join(' | ')}`] : []),
+    ...find(/\bfoundWatch\b/).filter((l) => !/^page\.js:\d+: (const foundWatch = |foundWatch\.observe\(|foundLost\(foundWatch\.takeRecords)/.test(l)),
+  ]);
+}
 // S1s: a scroller is taken in (scrollers, then scrolledTo at the
 // measure's end) the first time a measure draws a control it holds
 // (scrollersHeld), not first at its own first scroll event: his first
