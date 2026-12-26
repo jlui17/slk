@@ -557,12 +557,32 @@ await row(async () => {
   // his wheel on the list beside the panel during one is all the guard
   // has heard of: the transcript counts as scrolled by a script for as
   // long as it glides (page.js, scrolledAt), and what the glide brought
-  // into view waits. His wheel comes more than the still time after the
-  // draw, whose own scroll no longer covers it, and before the glide's
-  // last step (by the page's clock, or the row is run again); the pointer
-  // is over the list from before, and the list is off its top, so that
-  // his wheel changes nothing there but its place.
-  await to(3);
+  // into view waits. The pointer is over the list from before, and the
+  // list is off its top, so that his wheel changes nothing there but its
+  // place.
+  //
+  // That line of scrolledAt is all that keeps the Copy from him only when
+  // the rest of what the guard asks (page.js, measure: hisAlone,
+  // scrolledByScript, where the control came from) says his, so the page
+  // itself asks, in the frame that measures his wheel's scroll and before
+  // that measure, and says what the guard knew there. The row is run again
+  // unless all of this held:
+  // - his wheel was all the guard had heard of (hisScroll, no change
+  //   since its last measure);
+  // - no measure had the Copy in what the transcript shows. A glide's
+  //   first step runs before the guard's first measure after the draw, in
+  //   the same frame: when that frame comes late the Copy is in view at
+  //   that measure, a control that moved, which waits whoever scrolled.
+  //   The reply grows from its first frame, which leaves the Copy 118 px
+  //   under the view's lower edge, further than a first step inside
+  //   190 ms goes;
+  // - the last script scroll of the transcript on screen (the draw's own)
+  //   was more than the still time before;
+  // - the glide was not over.
+  // The press is asked where the Copy stands in that frame: a frame
+  // later the glide has moved it, and a press outside the box it was
+  // measured in waits for that.
+  await to(0);
   const other = await js(`(() => {
     const el = [...document.querySelectorAll('*')].find((e) => !e.closest('#session') && e.scrollHeight > e.clientHeight + 100 && /auto|scroll/.test(getComputedStyle(e).overflowY) && e.getClientRects().length && e.clientHeight > 100);
     if (!el) return null;
@@ -576,24 +596,46 @@ await row(async () => {
   await rested();
   await sleep(900);
   const copies = await js(`${TALK}.querySelectorAll('.md-copy').length`);
-  const { t, was, d0 } = await grows(15); // twelve steps of the reply in one draw: its code block comes with its Copy, drawn under the view's lower edge
-  const spot = () => js(`(() => {
+  const { t, was, d0 } = await grows(15); // fifteen steps of the reply in one draw: its code block comes with its Copy, drawn under the view's lower edge
+  // What the guard knows of the Copy and of the transcript's script
+  // scrolls (since: ms since the last one's stamp, less than 0 while that
+  // is not on screen yet), and where the Copy stands.
+  const SPOT = `(() => {
     const talk = ${TALK}, box = talk.getBoundingClientRect(), all = talk.querySelectorAll('.md-copy'), c = all[all.length - 1], b = c.getBoundingClientRect();
-    const at = [b.left + b.width / 2, b.top + b.height / 2];
+    const at = [b.left + b.width / 2, b.top + b.height / 2], now = performance.now();
+    const stamp = (s) => scriptScrolled.get(s)?.at ?? -Infinity;
+    const since = Math.max(-1e6, Math.min(1e6, now - Math.max(stamp(talk), stamp(document))));
     // under: it stood under the view's lower edge where the transcript was at the draw (was.top), however far the glide has gone since.
-    return { now: Math.round(performance.now()), copies: all.length, seen: b.top >= box.top && b.bottom <= box.bottom, under: b.top + talk.scrollTop - ${was.top} >= box.bottom, on: document.elementFromPoint(...at) === c, at, top: talk.scrollTop, end: talk.scrollHeight - talk.clientHeight, other: window.__glide.other.scrollTop };
-  })()`);
+    return { now: Math.round(now), copies: all.length, seen: b.top >= box.top && b.bottom <= box.bottom, under: b.top + talk.scrollTop - ${was.top} >= box.bottom, on: document.elementFromPoint(...at) === c, at, top: talk.scrollTop, end: talk.scrollHeight - talk.clientHeight, other: window.__glide.other.scrollTop, hisScroll, changedSince, measureDue, gliding: gliding.has(talk), record: records.has(c), unseen: unseen.has(c), left: left.has(c), since: Math.round(since) };
+  })()`;
+  const spot = () => js(SPOT);
+  const unshown = (g) => !g.record || g.unseen || g.left;
   const first = await spot();
-  await until(async () => (await now()) >= d0 + STILL + 100, 2000);
+  await until(async () => { const g = await spot(); return g.now >= d0 + STILL + 100 && g.since >= STILL + 50; }, 2000);
+  const before = await spot();
+  judged(unshown(before), `a measure had the Copy in what the transcript shows before his wheel came (${JSON.stringify({ record: before.record, unseen: before.unseen, left: before.left })}): the guard has it as a control that moved, and does not ask who scrolled`);
+  // The page looks at each frame for his wheel's scroll of the list, and
+  // asks in the first that has it: the scroll's event came before the
+  // frame's callbacks, and the measure it asked for runs after this one.
+  const asking = js(`new Promise((done) => {
+    const list = window.__glide.other, t0 = performance.now();
+    const look = () => {
+      if (list.scrollTop === ${other.top}) return performance.now() - t0 > 3000 ? done(null) : requestAnimationFrame(look);
+      const mid = ${SPOT};
+      done({ ...mid, waits: slk.clickWaits(...mid.at) });
+    };
+    requestAnimationFrame(look);
+  })`);
   await mouse('mouseWheel', ...other.at, { deltaX: 0, deltaY: 30 });
-  judged(await until(async () => (await spot()).other !== other.top, 3000), 'his wheel did not move the list beside the panel in 3 s');
-  await drew(await now(), 1); // the frame his scroll is measured in
-  const mid = await spot();
-  const waits = await js(`slk.clickWaits(${mid.at[0]}, ${mid.at[1]})`);
+  const mid = await asking;
+  judged(mid !== null, 'his wheel did not move the list beside the panel in 3 s');
   await rested();
   const last = (await from(t)).scrolls.findLast((x) => x.by === 'toEnd<glideStep');
-  judged(!last || last.t > mid.now + 20, `the check asked about the Copy ${Math.round(mid.now - d0)} ms after the draw, ${Math.round(mid.now - last?.t)} ms after the glide's last step: too late to ask during the glide`);
-  check(`a control a glide brought into view (the Copy of a code block that came under the view's lower edge) takes no press while he scrolls the list beside the panel, where his wheel is all the guard has heard of: asked ${Math.round(mid.now - d0)} ms after the draw and ${Math.round(last?.t - mid.now)} ms before the glide's last step, his wheel having moved the list, a press on the Copy would wait ${Math.round(waits)} ms`, mid.copies === copies + 1 && first.under && mid.seen && mid.on && mid.end > was.end && mid.other !== other.top && mid.now > d0 + STILL + 50 && !!last && waits > 0, { other, copies, was, first, mid, last, waits });
+  judged(mid.hisScroll && mid.measureDue && !mid.changedSince, `in the frame that had his wheel's scroll the guard had not heard of it alone (${JSON.stringify({ hisScroll: mid.hisScroll, measureDue: mid.measureDue, changedSince: mid.changedSince })})`);
+  judged(unshown(mid), `a measure had the Copy in what the transcript shows before his wheel's (${JSON.stringify({ record: mid.record, unseen: mid.unseen, left: mid.left })})`);
+  judged(mid.since >= STILL, `the transcript's last script scroll came on screen ${mid.since} ms before the page asked, inside the still time: that scroll keeps the Copy from him, glide or no glide`);
+  judged(mid.gliding, `the page asked about the Copy ${Math.round(mid.now - d0)} ms after the draw, ${Math.round(mid.now - last?.t)} ms after the glide's last step: too late to ask during the glide`);
+  check(`a control a glide brought into view (the Copy of a code block that came under the view's lower edge) takes no press while he scrolls the list beside the panel, where his wheel is all the guard has heard of, no measure had the Copy in the transcript's view and the transcript's last script scroll was ${mid.since} ms before: asked in the frame that has his wheel's scroll, ${Math.round(mid.now - d0)} ms after the draw and ${Math.round(last?.t - mid.now)} ms before the glide's last step, a press on the Copy would wait ${Math.round(mid.waits)} ms`, mid.copies === copies + 1 && first.under && mid.seen && mid.on && mid.end > was.end && mid.other !== other.top && !!last && last.t > mid.now && mid.waits > 0, { other, copies, was, first, before, mid, last });
   const left = (await page.untilClickActs((await spot()).at)).left;
   check('... and takes one once it has stood still', left === 0, left);
   await mouse('mouseMoved', ...(await overTalk()));

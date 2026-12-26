@@ -19668,7 +19668,20 @@ act of the check's came during a glide when the curve still had px to
 go at the page's time the act was done. A row that cannot judge (too
 few frames, an act that came late) says nothing and is run again, eight
 times at most (the row at 120 ms more: it needs a frame inside that
-time), and fails if it never could.
+time), and fails if it never could. The row of the Copy that his wheel
+on the list finds during a glide is asked by the page itself, in the
+frame that has his wheel's scroll and before the guard measures it, and
+is run again unless his wheel was all the guard had heard of, no measure
+had had the Copy in what the transcript shows, the transcript's last
+script scroll came on screen more than the still time before, and the
+glide was not over: only then is `scrolledAt`'s line for a gliding
+scroller all that keeps the Copy from him. Asked by the check a frame
+after his wheel's, as it was at first, the row passed with that line
+taken out when the first frame after the draw came 135 ms late: a
+glide's first step runs before the guard's first measure after the draw,
+so the Copy, 70 px under the view's lower edge, was in view at that
+measure, a control that moved, which waits whoever scrolled. The reply
+now grows from its first frame, which leaves the Copy 118 px under.
 `tools/pagetest/motion.mjs` names the functions of the page that scroll
 frame by frame.
 
