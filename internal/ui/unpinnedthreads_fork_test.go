@@ -325,7 +325,7 @@ func TestUnpinnedRow_PinPinsAThreadSlkDoesNotShow(t *testing.T) {
 	one, _ := twoSlksOnOneCache(t)
 	one.opensFull(twoSlkX)
 	one.app.pinnedThreads.unpinned[0].title = "Kiosk receipt layout"
-	cmd, out := one.app.pagePinThread(gui.Action{Type: gui.ActionPinThread, Args: &gui.PinThread{},
+	cmd, out := one.app.pagePinThreadInPlace(gui.Action{Type: gui.ActionPinThreadInPlace, Args: &struct{}{},
 		Target: gui.Target{TeamID: twoSlkX.Team, ChannelID: twoSlkX.Channel, ThreadTS: twoSlkX.Thread}})
 	runPinned(one.app, cmd)
 	waitPinnedWrites(one.app)

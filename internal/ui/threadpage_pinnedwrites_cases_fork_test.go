@@ -321,7 +321,11 @@ func TestPinnedPage_ThePickersPinIsPendingThenDone(t *testing.T) {
 			root := messages.MessageItem{TS: k.Thread, UserID: "UHUMAN", Text: "the dock lights stay on all night", ReplyCount: 1}
 			svc.threads[k] = CachedThread{Root: root, Replies: []messages.MessageItem{{TS: pinnedAgo(110), ThreadTS: k.Thread, UserID: "UNEW", Text: "the timer is set to PM"}}, LastRead: pinnedAgo(110)}
 			a, _ := pickerApp(t, svc, root)
-			cmd := takePinnedAction(a, pinnedAct(gui.ActionPinThread, k, &gui.PinThread{Open: open}))
+			typ, args := gui.ActionPinThreadInPlace, any(&struct{}{})
+			if open {
+				typ, args = gui.ActionPinThread, &gui.PinThread{}
+			}
+			cmd := takePinnedAction(a, pinnedAct(typ, k, args))
 			if got := outcomeNow(a, "act"); got != "pending" {
 				t.Errorf("as slk took the pin: %q; want pending", got)
 			}

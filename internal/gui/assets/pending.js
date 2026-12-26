@@ -356,6 +356,10 @@
   // He stopped waiting for request id (page.js, giveUpWait): its sign
   // goes, and what he pressed takes a press again.
   slk.sign.end = end;
+  // The signs drawn again on what carries them now: for a sender that
+  // held a second press back (slk.awaits) when that press drew its
+  // control again (a click on a button of a message's bar, select.js).
+  slk.sign.redraw = draw;
   // unanswered says, beside what he pressed (el), that slk did not answer
   // the press what names: under its message, else in a toast.
   function unanswered(el, what) {
@@ -409,6 +413,16 @@
   slk.taking = (action) => {
     const same = JSON.stringify({ ...action, id: '' });
     return [...taken.values()].some((p) => p.once && p.same === same);
+  };
+
+  // slk.awaits says whether a request like action (its id apart) carries
+  // the sign: slk has not answered it. For the sender of a type slk takes
+  // again (not in onceTypes) whose second press slk would only answer
+  // with a refusal of its own: a pin in place, "pinned already"
+  // (picker.js, threadstate.js).
+  slk.awaits = (action) => {
+    const same = JSON.stringify({ ...action, id: '' });
+    return [...taken.values()].some((p) => p.same === same);
   };
 
   // A control that carries the sign takes no second press: the click, and

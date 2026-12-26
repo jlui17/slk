@@ -154,6 +154,7 @@ var pageActions = map[string]pageAction{
 	gui.ActionPlaceThread:      {do: (*App).pagePlaceThread, targets: pinnedTargets},
 	gui.ActionPlaceThreadGroup: {do: (*App).pagePlaceThreadGroup, targets: workspaceTargets},
 	gui.ActionPinThread:        {do: (*App).pagePinThread, targets: workspaceTargets, moves: true},
+	gui.ActionPinThreadInPlace: {do: (*App).pagePinThreadInPlace, targets: workspaceTargets},
 	gui.ActionPreviewThread:    {do: (*App).pagePreviewThread, targets: workspaceTargets, quiet: true, reads: true},
 	// Claude Code sessions (threadpage_session_fork.go): none moves slk's
 	// place.

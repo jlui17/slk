@@ -126,10 +126,10 @@ const s = await stub({
       return;
     }
     // slk pins the thread (and with open, opens it), or unpins it on Undo.
-    if (b.type === 'pin-thread' && `${b.channel}/${b.thread}` === OPEN) {
+    if ((b.type === 'pin-thread' || b.type === 'pin-thread-in-place') && `${b.channel}/${b.thread}` === OPEN) {
       state.pinned = true;
       state.notice = ++notices;
-      if (b.open) state.open = true;
+      if (b.type === 'pin-thread') state.open = true;
       s.push(...slkParts, { by: b.id }); // the request's own commit, as slk's
     }
     // Enter on its root opens the thread in slk, q closes it.
@@ -165,6 +165,9 @@ const until = async (fn, ms = 3000) => {
   return false;
 };
 const posted = (from, type) => s.posts.slice(from).filter((p) => !type || p.type === type);
+// A pin as the page sends it: pin-thread pins and opens, pin-thread-in-place
+// pins and moves nothing. open says which.
+const pinsOf = (from) => s.posts.slice(from).filter((p) => p.type === 'pin-thread' || p.type === 'pin-thread-in-place').map((p) => ({ ...p, open: p.type === 'pin-thread' }));
 
 // where is the keyboard, the view and what the page draws of the open
 // thread; drawn says whether the keyboard's own column shows.
@@ -217,7 +220,7 @@ if (look !== 't3') {
   await sleep(300);
   const w = await js("({ view: frameEl.dataset.view ?? null, ts: !!document.querySelector('#head .ts-controls [data-action]'), bar: !!document.querySelector('.pickbar')?.getClientRects().length })");
   check('slk: n opens no picker and draws no thread state', w.view !== 'pick' && !w.ts && !w.bar, w);
-  check('slk: n and f send no pin', !posted(before, 'pin-thread').length, posted(before));
+  check('slk: n and f send no pin', !pinsOf(before).length, posted(before));
   check('no script errors', !page.scriptErrors().length, page.scriptErrors());
   done();
 }
@@ -261,10 +264,10 @@ for (const width of [1440, 1100, 760]) {
   });
   await sleep(250);
   w = await where();
-  const pin = posted(from, 'pin-thread');
+  const pin = pinsOf(from);
   check(`${width}: Enter sends one pin of the thread, open`, pin.length === 1 && pin[0].open === true && `${pin[0].channel}/${pin[0].thread}` === OPEN, pin);
   check(`${width}: it lands in the thread view, the keyboard in the thread's column, which shows`, landed && w.view === 'thread' && w.kb === 'thread' && w.drawn, w);
-  check(`${width}: the header and sentence are the thread just pinned's: "${TITLE}", Unpin among its controls, "1 new."`, w.title === TITLE && w.for === OPEN && w.controls.includes('unpin-thread') && !w.controls.includes('pin-thread') && w.sentence.startsWith('1 new.'), w);
+  check(`${width}: the header and sentence are the thread just pinned's: "${TITLE}", Unpin among its controls, "1 new."`, w.title === TITLE && w.for === OPEN && w.controls.includes('unpin-thread') && !w.controls.includes('pin-thread-in-place') && w.sentence.startsWith('1 new.'), w);
   // The line ends with "Ctrl+K Actions" and "? All keys" at every width.
   // At 760 it has no room for all three of the thread's keys: it keeps
   // Settle and drops from its end what does not fit, as it drops any
@@ -307,18 +310,18 @@ for (const [width, how] of [[1440, 'f'], [1100, 'click'], [760, 'f']]) {
   await page.asReader("(slk.pinnedList.leave(), slk.focusColumn(thread), slk.keyline(), true)");
   await sleep(200);
   let w = await where();
-  check(`${width}: a thread that is not pinned shows "Pin" in its header, and "Not pinned."`, w.controls.join() === 'pin-thread' && w.sentence.startsWith('Not pinned.') && w.kb === 'thread', w);
+  check(`${width}: a thread that is not pinned shows "Pin" in its header, and "Not pinned."`, w.controls.join() === 'pin-thread-in-place' && w.sentence.startsWith('Not pinned.') && w.kb === 'thread', w);
   await shot(`5-not-pinned-${width}`);
   const was = { kb: w.kb, sel: await js("slk.selected()?.id || ''") };
   const from = s.posts.length;
   if (how === 'f') await page.key('f');
-  else await page.click('#head .ts-controls [data-action="pin-thread"]');
+  else await page.click('#head .ts-controls [data-action="pin-thread-in-place"]');
   await until(async () => (await where()).controls.includes('unpin-thread'));
   await sleep(250);
   w = await where();
-  const pin = posted(from, 'pin-thread');
+  const pin = pinsOf(from);
   check(`${width}: ${how === 'f' ? 'f' : 'a click on Pin'} sends the pin, not open`, pin.length === 1 && pin[0].open === false && `${pin[0].channel}/${pin[0].thread}` === OPEN, pin);
-  check(`${width}: the thread is pinned: the header then shows Unpin and no Pin, and the sentence no "Not pinned."`, w.controls.includes('unpin-thread') && !w.controls.includes('pin-thread') && !w.sentence.startsWith('Not pinned.'), w);
+  check(`${width}: the thread is pinned: the header then shows Unpin and no Pin, and the sentence no "Not pinned."`, w.controls.includes('unpin-thread') && !w.controls.includes('pin-thread-in-place') && !w.sentence.startsWith('Not pinned.'), w);
   check(`${width}: the pin moved no keyboard and no selection`, w.kb === was.kb && (await js("slk.selected()?.id || ''")) === was.sel && w.view === 'thread', { w, was });
   await shot(`6-pinned-here-${width}`);
 }

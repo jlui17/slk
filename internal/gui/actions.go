@@ -103,6 +103,7 @@ var actionArgs = map[string]func() any{
 
 	// Pinned threads and the picker (pinned.go, threadpreview.go).
 	ActionPinThread:        func() any { return new(PinThread) },
+	ActionPinThreadInPlace: func() any { return new(struct{}) },
 	ActionPreviewThread:    func() any { return new(struct{}) },
 	ActionUnpinThread:      func() any { return new(UnpinThread) }, // unpinned.go
 	ActionSettleThread:     func() any { return new(struct{}) },

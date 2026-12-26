@@ -18,7 +18,7 @@ behavior('config/try-environment-command-with-another-word-starts-nothing', 'wit
     const app = await w.gui({ env: { SLK_CLAUDE_CODE_COMMAND: command } });
     const page = await reader(w, app);
     // The thread pinned, and open in its own view.
-    assert.equal((await page.act({ type: 'pin-thread', ...target, open: true })).state, 'done', 'the thread is pinned and opened');
+    assert.equal((await page.act({ type: 'pin-thread', ...target })).state, 'done', 'the thread is pinned and opened');
     await until(async () => (await page.part('thread-state')).includes(`title="${UNSET}"`), `the pinned thread's follow control reading "${UNSET}", with the command ${command}`);
     assert.deepEqual(await page.act({ type: 'start-session', ...target, shown: '' }), { state: 'refused', reason: `${UNSET}.` }, `with the command ${command}, start-session is refused with the sentence`);
     await app.stop();

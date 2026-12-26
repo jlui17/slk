@@ -94,6 +94,9 @@ export const presses = [
   // on. It owes still, which measures the selected message (there is none
   // under Jump, and the row itself goes as Jump closes), and again: with
   // no answer Jump says "Look at slk, then try again.", not which key.
+  // f is a letter key and its request names no message: the sender names
+  // the selected message, which carries the sign (picker.js, send).
+  { type: 'pin-thread-in-place', way: 'f on a message of the conversation', setup: [{ click: '#col-chan article.msg .body p' }], press: { keys: ['f'] }, on: 'article.msg' },
   { type: 'jump', way: 'Enter on a row of Jump (Ctrl+P)', setup: [{ keys: ['Ctrl+P', ...'rent'] }, { until: "document.querySelectorAll('.jump-row').length === 1", still: '.jump-row' }], press: { keys: ['Enter'] }, on: '.jump-row', line: 'Opening…', owes: ['still', 'again'] },
 ];
 

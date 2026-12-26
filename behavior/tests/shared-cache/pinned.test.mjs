@@ -71,7 +71,7 @@ behavior('shared-cache/pinned-threads-version-moves-with-each-change-and-only-th
   }, what);
   assert.deepEqual(await read(), { version: 0, pins: 0, title: '', settled: 0, thread_group: 0, groups: 0, effort: '', model: '' });
 
-  await asked(act, 'pin-thread', { ...thread, open: false }, async () => (await read()).version !== 0, 'the version moved by the pin');
+  await asked(act, 'pin-thread-in-place', thread, async () => (await read()).version !== 0, 'the version moved by the pin');
   let now = await read();
   assert.equal(now.version, 1, 'a pin moves the version up by exactly one');
   assert.equal(now.pins, 1, 'the read that gets the new version gets the pin');
@@ -98,7 +98,7 @@ behavior('shared-cache/pinned-threads-version-moves-with-each-change-and-only-th
   // An unpin of the thread that is not pinned now; then a pin, to see
   // the number after both.
   await act('unpin-thread', thread);
-  await act('pin-thread', { ...thread, open: false });
+  await act('pin-thread-in-place', thread);
   now = await moved(5, 'the version moved by the second pin');
   assert.deepEqual([now.version, now.pins], [6, 1], 'an unpin of a thread that is not pinned leaves the version, and the pin after it moves it by exactly one');
 

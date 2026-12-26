@@ -120,7 +120,7 @@ func TestThreadState_FollowsTheOpenThreadAndNotACursorMove(t *testing.T) {
 	a, pageURL, _ := pinnedPageApp(t, svc)
 
 	html, _ := threadStateHTML(a)
-	if got := firstGroup(tsThreadRe, html); got != "C1/1.0" || strings.Contains(html, "data-pinned") || !strings.Contains(html, `data-action="pin-thread"`) {
+	if got := firstGroup(tsThreadRe, html); got != "C1/1.0" || strings.Contains(html, "data-pinned") || !strings.Contains(html, `data-action="pin-thread-in-place"`) {
 		t.Fatalf("a thread that is not pinned: thread %q, part:\n%s", got, html)
 	}
 	if !strings.Contains(html, "Not pinned.") {
@@ -176,7 +176,7 @@ func TestThreadState_FollowsTheOpenThreadAndNotACursorMove(t *testing.T) {
 	}
 	a.Update(threadPageNoopMsg{})
 	html, _ = threadStateHTML(a)
-	if strings.Contains(html, "data-pinned") || !strings.Contains(html, "Not pinned.") || !strings.Contains(html, `data-action="pin-thread"`) {
+	if strings.Contains(html, "data-pinned") || !strings.Contains(html, "Not pinned.") || !strings.Contains(html, `data-action="pin-thread-in-place"`) {
 		t.Errorf("after the unpin the part is:\n%s", html)
 	}
 }

@@ -122,7 +122,7 @@ behavior('config/every-fork-key-is-read-under-its-documented-name', 'each of the
   const target = { team: w.workspace.team.id, channel: w.workspace.channel('general').id, thread: thread.ts };
   const app = await w.gui();
   const page = await reader(w, app);
-  assert.equal((await page.act({ type: 'pin-thread', ...target, open: true })).state, 'done', 'the thread is pinned and opened');
+  assert.equal((await page.act({ type: 'pin-thread', ...target })).state, 'done', 'the thread is pinned and opened');
   assert.equal((await page.act({ type: 'read-session-options', ...target })).state, 'done', 'slk read the thread\'s options');
   const shown = await until(async () => (await page.part('session')).match(/ data-choice="([^"]+)"/)?.[1], 'the options the thread\'s Claude Code panel shows for a start');
   assert.deepEqual(await page.act({ type: 'start-session', ...target, shown }), { state: 'done', reason: '' }, 'the page\'s start-session starts a session');

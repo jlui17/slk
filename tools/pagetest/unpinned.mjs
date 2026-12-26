@@ -279,7 +279,7 @@ const acts = await js(`(() => {
   return [...row.querySelectorAll('.pn-act')].map((b) => { const c = b.getBoundingClientRect(); return { act: b.dataset.act, title: b.title, shows: getComputedStyle(b).opacity === '1', inside: c.left >= r.left && c.right <= r.right && c.top >= r.top && c.bottom <= r.bottom, overTitle: row.querySelector('.ttl').getBoundingClientRect().right > c.left }; });
 })()`);
 check('under the pointer a row shows Pin and Close thread, named with their keys, inside the row and clear of its title',
-  acts.length === 2 && acts[0].act === 'pin-thread' && acts[0].title === 'Pin (f)' && acts[1].act === 'close-unpinned-thread' && acts[1].title === 'Close thread (q)' && acts.every((b) => b.shows && b.inside && !b.overTitle), acts);
+  acts.length === 2 && acts[0].act === 'pin-thread-in-place' && acts[0].title === 'Pin (f)' && acts[1].act === 'close-unpinned-thread' && acts[1].title === 'Close thread (q)' && acts.every((b) => b.shows && b.inside && !b.overTitle), acts);
 await shot('five-hover');
 
 await start(['threadstate', 'not-pinned']);
@@ -342,7 +342,7 @@ check('t on a pinned thread shows the thread view on its pinned row, and lists n
 
 // ---------- f: pin in place, and unpin back ----------
 
-await start(['unpinned', 'listed'], { 'pin-thread': ['unpinned', 'pinned'], 'unpin-thread': ['unpinned', 'unpinned-in-place'] });
+await start(['unpinned', 'listed'], { 'pin-thread-in-place': ['unpinned', 'pinned'], 'unpin-thread': ['unpinned', 'unpinned-in-place'] });
 await full();
 from = s.posts.length;
 state.wait = 700;
@@ -357,9 +357,9 @@ check('while the pin waits the key line names no f and the head\'s Pin shows no 
 await until(async () => (await at()).toast !== '');
 state.wait = 0;
 a = await at();
-let sent = posts(from, 'pin-thread');
+let sent = posts(from, 'pin-thread-in-place');
 check('f on a thread listed without a pin pins it where it is: its row is under "Pinned", marked, the "Not pinned" part is gone, the thread stays open and the keyboard in it',
-  sent.length === 1 && sent[0].open === false && sent[0].thread === TS && a.inPinned === 'marked' && a.waiting.length === 0 && a.rows.length === 0 && a.label === '' && a.view === 'thread' && a.thread === OPEN && a.kb === 'thread', { sent, ...a });
+  sent.length === 1 && sent[0].thread === TS && a.inPinned === 'marked' && a.waiting.length === 0 && a.rows.length === 0 && a.label === '' && a.view === 'thread' && a.thread === OPEN && a.kb === 'thread', { sent, ...a });
 check('the pin\'s notice offers Undo', a.undo && a.toast.includes('Pinned'), a.toast);
 check('the row slk moved under "Pinned" has no ring: he is in the thread, its row is marked as the open thread\'s, and a ring is the keyboard\'s alone', a.ring.length === 0 && a.inPinned === 'marked' && a.kb === 'thread', a.ring);
 await shot('pinned');
@@ -386,7 +386,7 @@ check('the unpin\'s notice says what an unpin\'s says, with Undo, and rings no r
 await shot('unpinned-in-place');
 
 // slk refuses the pin: the row goes back where it was.
-await start(['unpinned', 'listed'], { 'pin-thread': 'slk could not store the pin. Try again in a moment.' }, 300);
+await start(['unpinned', 'listed'], { 'pin-thread-in-place': 'slk could not store the pin. Try again in a moment.' }, 300);
 state.wait = 0;
 await full();
 state.wait = 300;
@@ -399,7 +399,7 @@ check('when slk refuses the pin the row is back under "Not pinned", marked, noth
 
 // His first pin: with nothing pinned yet the pinned list says so, and
 // those words go as the row the page draws shows there.
-await start(['unpinned', 'listed-first'], { 'pin-thread': ['unpinned', 'pinned-first'] }, 700);
+await start(['unpinned', 'listed-first'], { 'pin-thread-in-place': ['unpinned', 'pinned-first'] }, 700);
 await full();
 const nothingYet = () => js(`[...document.querySelectorAll('#pinned .pn-list .pn-first')].some((el) => el.getClientRects().length > 0)`);
 const yetBefore = await nothingYet();
@@ -411,9 +411,20 @@ await until(async () => (await at()).toast !== '');
 check('with nothing pinned yet, f on a listed thread shows its row under "Pinned" in the press\'s own frame, and "Nothing pinned yet" goes with it',
   yetBefore && !yetPressed && a.waiting.join() === `pinned:${OPEN}` && a.inPinned === 'marked', { yetBefore, yetPressed, waiting: a.waiting, inPinned: a.inPinned });
 
-// Only the row's own keys wait for slk. (An unpin: a pin is a request
-// that may move slk's place, and the page's keys wait for every such
-// request's answer, page.js.)
+// Only the row's own keys wait for slk: a pin in place moves nothing of
+// slk's, so no other key waits for its answer.
+await start(['unpinned', 'listed'], { 'pin-thread-in-place': ['unpinned', 'pinned'] });
+await full();
+await stillAt('#head .ts-ctl[data-key="pin"]'); // he looks, then presses f
+from = s.posts.length;
+state.wait = 4000;
+await page.key('f');
+await page.key('f');
+await page.key('i');
+a = await at();
+check('while the pin waits for slk a second f sends nothing more, and i puts the cursor in the thread\'s box at once: only the row\'s own keys wait',
+  a.waiting.join() === `pinned:${OPEN}` && posts(from, 'pin-thread-in-place').length === 1 && a.cursor === 'thread box', { sent: typesOf(from), ...a });
+// The same for an unpin.
 await start(['unpinned', 'pinned'], { 'unpin-thread': ['unpinned', 'unpinned-in-place'] });
 await full();
 await stillAt('#head .ts-ctl[data-key="pin"]'); // he looks, then presses f
@@ -507,16 +518,41 @@ await until(() => posts(from, 'unpin-thread').length === 1);
 sent = posts(from, 'unpin-thread');
 check('f on a pinned thread in the Slack view unpins it as before: the page does not ask for its row to stay', sent.length === 1 && !('stay' in sent[0]), sent);
 
+// f on a thread with no row in the sidebar (the Slack view, the thread
+// open at the right, neither pinned nor listed): no row moves, so the
+// header's Pin carries the page's sign, and f again sends nothing more.
+await start(['threadstate', 'not-pinned'], { 'pin-thread-in-place': ['unpinned', 'pinned'] });
+await page.asReader('(slk.list.leave(), slk.focusColumn(thread), slk.keyline(), true)');
+await stillAt('#head .ts-ctl[data-key="pin"]');
+const pinSigned = () => js(`[...document.querySelectorAll('#head .ts-ctl[data-key="pin"]')].filter((e) => e.getClientRects().length).map((e) => e.getAttribute('aria-busy') === 'true' && e.classList.contains('taken'))`);
+from = s.posts.length;
+state.wait = 1500;
+const noRow = { before: await pinSigned() };
+await page.key('f');
+noRow.pressed = await pinSigned();
+await sleep(300);
+noRow.at300 = await pinSigned();
+await page.key('f');
+await sleep(200);
+noRow.sent = typesOf(from);
+await until(async () => (await at()).inPinned !== '');
+await sleep(200);
+state.wait = 0;
+a = await at();
+noRow.answered = await pinSigned();
+check('f on a thread open in the Slack view that has no row in the sidebar, while slk is slow: the header\'s Pin carries the page\'s sign from the press, a second f sends nothing more, and when slk answers the sign is gone and the thread\'s row is under "Pinned"',
+  noRow.before.join() === 'false' && noRow.pressed.join() === 'true' && noRow.at300.join() === 'true' && noRow.sent.join() === 'pin-thread-in-place' && noRow.answered.every((x) => !x) && a.inPinned !== '', { ...noRow, inPinned: a.inPinned, view: a.view });
+
 // ---------- the row's keys and buttons ----------
 
 // Another thread is open (a pinned one); the listed thread's row is not marked.
-await start(['unpinned', 'listed-away'], { 'pin-thread': ['unpinned', 'pinned'] });
+await start(['unpinned', 'listed-away'], { 'pin-thread-in-place': ['unpinned', 'pinned'] });
 from = s.posts.length;
 await page.click(`#pinned .pn-unpinned .pn-row[data-key="${OPEN}"] .ttl`);
 await until(() => posts(from, 'open-pinned-thread').length === 1);
 sent = posts(from, 'open-pinned-thread');
 check('a click on a row listed without a pin asks slk to open its thread, as a pinned row\'s does', sent.length === 1 && sent[0].channel === CH && sent[0].thread === TS, typesOf(from));
-await start(['unpinned', 'listed-away'], { 'pin-thread': ['unpinned', 'pinned'] });
+await start(['unpinned', 'listed-away'], { 'pin-thread-in-place': ['unpinned', 'pinned'] });
 await page.asReader(`(slk.pinnedList.enter(${JSON.stringify(OPEN)}), slk.keyline(), true)`);
 a = await at();
 check('with the keyboard on the row the key line names Open, Pin and Close thread, and no key of a pinned row',
@@ -538,22 +574,22 @@ check('f on the row moves it under "Pinned" at once, drawn as waiting and not ma
 await until(async () => { const x = await at(); return x.waiting.length === 0 && x.inPinned !== ''; });
 state.wait = 0;
 a = await at();
-sent = posts(from, 'pin-thread');
+sent = posts(from, 'pin-thread-in-place');
 check('f on the row pins its thread and opens nothing: the row is under "Pinned" and the keyboard is still on it',
-  sent.length === 1 && sent[0].open === false && sent[0].channel === CH && sent[0].thread === TS && typesOf(from).join() === 'pin-thread' && a.inPinned !== '' && a.rows.length === 0 && a.kb === 'sidebar' && a.kbRow === OPEN, { sent: typesOf(from), ...a });
+  sent.length === 1 && sent[0].channel === CH && sent[0].thread === TS && typesOf(from).join() === 'pin-thread-in-place' && a.inPinned !== '' && a.rows.length === 0 && a.kb === 'sidebar' && a.kbRow === OPEN, { sent: typesOf(from), ...a });
 
-await start(['unpinned', 'listed-away'], { 'pin-thread': ['unpinned', 'pinned'] });
+await start(['unpinned', 'listed-away'], { 'pin-thread-in-place': ['unpinned', 'pinned'] });
 from = s.posts.length;
 await page.mouse(...(await js(`(() => { const r = document.querySelector('#pinned .pn-unpinned .pn-row').getBoundingClientRect(); return [r.left + 40, r.top + r.height / 2]; })()`)));
 await sleep(350);
 state.wait = 600;
-await page.click('#pinned .pn-unpinned .pn-row .pn-act[data-act="pin-thread"]');
+await page.click('#pinned .pn-unpinned .pn-row .pn-act[data-act="pin-thread-in-place"]');
 a = await at();
 check('a click on the row\'s Pin moves the row under "Pinned" at once, drawn as waiting, as the key does', a.waiting.join() === `pinned:${OPEN}` && a.rows.length === 0, a);
-await until(() => posts(from, 'pin-thread').length === 1);
+await until(() => posts(from, 'pin-thread-in-place').length === 1);
 await answered();
 state.wait = 0;
-check('a click on the row\'s Pin pins its thread and opens nothing', typesOf(from).join() === 'pin-thread' && posts(from, 'pin-thread')[0].thread === TS, typesOf(from));
+check('a click on the row\'s Pin pins its thread and opens nothing', typesOf(from).join() === 'pin-thread-in-place' && posts(from, 'pin-thread-in-place')[0].thread === TS, typesOf(from));
 
 // A press that comes twice. The page draws the row's move before slk
 // answers, so the second press meets another screen than the first.
@@ -573,9 +609,9 @@ const twice = async (sel) => {
 };
 const underPointer = async () => {
   await page.mouse(...(await js(`(() => { const r = document.querySelector('#pinned .pn-unpinned .pn-row').getBoundingClientRect(); return [r.left + 40, r.top + r.height / 2]; })()`)));
-  await stillAt('#pinned .pn-unpinned .pn-row .pn-act[data-act="pin-thread"]', '#pinned .pn-unpinned .pn-row .pn-act[data-act="close-unpinned-thread"]');
+  await stillAt('#pinned .pn-unpinned .pn-row .pn-act[data-act="pin-thread-in-place"]', '#pinned .pn-unpinned .pn-row .pn-act[data-act="close-unpinned-thread"]');
 };
-await start(['unpinned', 'listed-away'], { 'pin-thread': ['unpinned', 'pinned'] }, 600);
+await start(['unpinned', 'listed-away'], { 'pin-thread-in-place': ['unpinned', 'pinned'] }, 600);
 await page.asReader(`(slk.pinnedList.enter(${JSON.stringify(OPEN)}), slk.keyline(), true)`);
 from = s.posts.length;
 await page.key('f');
@@ -584,18 +620,18 @@ await answered();
 await sleep(200);
 a = await at();
 check('f pressed twice on a row pins its thread once and does nothing else: the row it moved takes no f while it waits',
-  typesOf(from).join() === 'pin-thread' && a.inPinned !== '' && a.rows.length === 0, { sent: typesOf(from), ...a });
+  typesOf(from).join() === 'pin-thread-in-place' && a.inPinned !== '' && a.rows.length === 0, { sent: typesOf(from), ...a });
 
-await start(['unpinned', 'listed-away'], { 'pin-thread': ['unpinned', 'pinned'] }, 600);
+await start(['unpinned', 'listed-away'], { 'pin-thread-in-place': ['unpinned', 'pinned'] }, 600);
 await underPointer();
 from = s.posts.length;
-await twice('#pinned .pn-unpinned .pn-row .pn-act[data-act="pin-thread"]');
-await until(() => posts(from, 'pin-thread').length === 1, 1500);
+await twice('#pinned .pn-unpinned .pn-row .pn-act[data-act="pin-thread-in-place"]');
+await until(() => posts(from, 'pin-thread-in-place').length === 1, 1500);
 await answered();
 await sleep(200);
 a = await at();
 check('a double click on a row\'s Pin pins its thread once: the second press, on what came under the pointer, is refused ("The page moved. Click again.") and opens no row',
-  typesOf(from).join() === 'pin-thread' && a.rows.length === 0 && a.said.some((t) => t.includes('Click again')), { sent: typesOf(from), ...a });
+  typesOf(from).join() === 'pin-thread-in-place' && a.rows.length === 0 && a.said.some((t) => t.includes('Click again')), { sent: typesOf(from), ...a });
 
 await start(['unpinned', 'five'], { 'close-unpinned-thread': ['unpinned', 'five'] }, 600);
 await page.asReader(`(slk.pinnedList.enter(${JSON.stringify(FERRY)}), slk.keyline(), true)`);

@@ -692,7 +692,7 @@ func (failingRead) PinsAndUnpinned(string) ([]pinned.Pin, []pinned.Unpinned, err
 func TestStartSession_OnAListedThreadIsRefusedWhereItsPinIs(t *testing.T) {
 	app, fakes, svc, k, pageURL := listedFollowApp(t)
 	svc.notMember = true
-	_, pin := app.pagePinThread(gui.Action{Type: gui.ActionPinThread, Args: &gui.PinThread{},
+	_, pin := app.pagePinThreadInPlace(gui.Action{Type: gui.ActionPinThreadInPlace, Args: &struct{}{},
 		Target: gui.Target{TeamID: k.Team, ChannelID: k.Channel, ThreadTS: k.Thread}})
 	if pin.State != gui.Refused || !strings.HasPrefix(pin.Reason, "Join #") {
 		t.Fatalf("f answered %s %q; want it refused, saying to join the channel first", pin.State, pin.Reason)

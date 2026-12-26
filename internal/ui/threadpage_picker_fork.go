@@ -321,39 +321,62 @@ func (a *App) refusePin(k pinned.Key) string {
 	return "slk does not show that message, so nothing was pinned."
 }
 
-// pagePinThread pins the thread the picker's cursor is on, and with Open
-// opens it as a pinned row's Enter does (pageOpenPinnedThread). A thread
-// pinned already is opened, or with no Open refused. The notice goes to
-// the sidebar's slot.
+// pagePinThread pins the thread the picker's cursor is on and opens it
+// as a pinned row's Enter does (pageOpenPinnedThread). A thread pinned
+// already is opened. The notice goes to the sidebar's slot. A request
+// with "open": false is the pin that stays, as a tab loaded before
+// pin-thread-in-place came sends it: it moves that reader nowhere.
 func (a *App) pagePinThread(act gui.Action) (tea.Cmd, pageOutcome) {
+	if open := act.Args.(*gui.PinThread).Open; open != nil && !*open {
+		return a.pagePinThreadInPlace(act)
+	}
 	k := a.pickedKey(act.Target)
-	open := act.Args.(*gui.PinThread).Open
 	if why := a.refusePin(k); why != "" {
 		return nil, refused(why)
 	}
 	opened := gui.Action{Type: gui.ActionOpenPinnedThread, Target: gui.Target{TeamID: k.Team, ChannelID: k.Channel, ThreadTS: k.Thread}}
 	if _, ok := a.pinnedThread(k); ok {
-		if !open {
-			return nil, refused("That thread is pinned already, so nothing was done.")
-		}
 		return a.pageOpenPinnedThread(opened)
 	}
-	if open {
-		if why := a.pageThreadBusy(); why != "" {
-			return nil, refused(why)
-		}
+	if why := a.pageThreadBusy(); why != "" {
+		return nil, refused(why)
 	}
-	n, cmd, err := a.pinnedMove(pinned.MovePin, k, "")
-	if err != nil {
-		return nil, refused(pinnedRefusal(err))
-	}
-	a.seedPinFromPreview(k, &n)
-	a.showPinnedNotice(n)
-	if !open {
-		return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
+	cmd, why := a.pinPicked(k)
+	if why != "" {
+		return nil, refused(why)
 	}
 	openCmd, out := a.pageOpenPinnedThread(opened)
 	return tea.Batch(cmd, openCmd), out
+}
+
+// pagePinThreadInPlace pins the thread and moves nothing: slk's place
+// stays, so the request holds no key of the reader's. A thread pinned
+// already is refused.
+func (a *App) pagePinThreadInPlace(act gui.Action) (tea.Cmd, pageOutcome) {
+	k := a.pickedKey(act.Target)
+	if why := a.refusePin(k); why != "" {
+		return nil, refused(why)
+	}
+	if _, ok := a.pinnedThread(k); ok {
+		return nil, refused("That thread is pinned already, so nothing was done.")
+	}
+	cmd, why := a.pinPicked(k)
+	if why != "" {
+		return nil, refused(why)
+	}
+	return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
+}
+
+// pinPicked writes the pin of k and shows its notice, or says why the
+// store refused it.
+func (a *App) pinPicked(k pinned.Key) (tea.Cmd, string) {
+	n, cmd, err := a.pinnedMove(pinned.MovePin, k, "")
+	if err != nil {
+		return nil, pinnedRefusal(err)
+	}
+	a.seedPinFromPreview(k, &n)
+	a.showPinnedNotice(n)
+	return cmd, ""
 }
 
 // seedPinFromPreview fills a thread just pinned from the read slk made

@@ -16,7 +16,7 @@
 // and a control drawn for a thread does nothing once another shows.
 // The moves are P1.4's (pinned.js and pinned.go: settle-thread,
 // unsettle-thread, wake-thread, unpin-thread, and the snooze menu, opened
-// through slk.pinnedList.snooze), P1.5's pin-thread, start-session, and
+// through slk.pinnedList.snooze), P1.5's pin-thread-in-place, start-session, and
 // "panel", the page's own move that shows or hides the Claude Code
 // panel (session.js; docs/fork.md, "Claude Code beside the thread");
 // none of slk's moves moves the keyboard. Only his own key or click
@@ -204,11 +204,16 @@
   // ---------- The moves ----------
 
   // send posts a move on the open thread k; a refusal or failure says why
-  // in a toast. track hears where it stands.
-  async function send(type, k, fields = {}, track = null) {
+  // in a toast. track hears where it stands. on names what he pressed,
+  // for the page's sign (pending.js): while a request like this one
+  // carries it, slk not having answered, the same press sends nothing
+  // more.
+  async function send(type, k, fields = {}, track = null, on = undefined) {
     const [channel, ts] = k.split('/');
+    const action = { type, team: root.dataset.team, channel, thread: ts, message: '', ...fields };
+    if (on && slk.awaits(action)) return;
     const id = newID();
-    const res = await slk.post({ type, id, team: root.dataset.team, channel, thread: ts, message: '', ...fields });
+    const res = await slk.post({ ...action, id }, { on });
     if (res?.status === 202) {
       slk.track(id, (state, reason) => {
         if (state === 'refused' || state === 'failed') slk.toast(reason, state);
@@ -263,13 +268,15 @@
     // While that row waits, f waits with it: the row's own key.
     if (rowMoves(el, k)) return;
     const stay = action === 'unpin-thread' && view() === 'thread';
-    const track = action === 'pin-thread' ? slk.pinnedList?.moveEarly(k, 'pinned') : stay ? slk.pinnedList?.moveEarly(k, 'unpinned') : null;
-    send(action, k, action === 'pin-thread' ? { open: false } : stay ? { stay: true } : {}, track);
+    const track = action === 'pin-thread-in-place' ? slk.pinnedList?.moveEarly(k, 'pinned') : stay ? slk.pinnedList?.moveEarly(k, 'unpinned') : null;
+    // A pin of a thread with no row to move has nothing drawn as waiting:
+    // the control he pressed, or f names, carries the page's sign.
+    send(action, k, stay ? { stay: true } : {}, track, action === 'pin-thread-in-place' && !track ? el : undefined);
   }
 
   // rowMoves says el is the thread k's Pin or Unpin while the row that
   // press moved still waits for slk (pinned.js, moveEarly).
-  const rowMoves = (el, k) => ['pin-thread', 'unpin-thread'].includes(el.dataset.action) && !!slk.pinnedList?.moving(k);
+  const rowMoves = (el, k) => ['pin-thread-in-place', 'unpin-thread'].includes(el.dataset.action) && !!slk.pinnedList?.moving(k);
 
   // control is the header control (or the sentence's or the line's
   // button) of a move with key name, as drawn now: the header's first.

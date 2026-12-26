@@ -59,7 +59,8 @@ func TestPinnedActions_ARequestForAThreadNotPinnedIsRefused(t *testing.T) {
 		{gui.ActionWakeThread, ``, notPinned},
 		{gui.ActionOpenPinnedThread, ``, "That thread is not in your sidebar, so nothing was done."},
 		{gui.ActionUndoThreadMove, `,"move":7`, ""},
-		{gui.ActionPinThread, `,"open":true`, ""},
+		{gui.ActionPinThread, ``, ""},
+		{gui.ActionPinThreadInPlace, ``, ""},
 		{gui.ActionPreviewThread, ``, ""},
 	} {
 		for _, team := range []string{"T1", "T2"} {

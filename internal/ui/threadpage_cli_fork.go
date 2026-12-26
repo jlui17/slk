@@ -32,7 +32,7 @@ type CLIRequestMsg struct {
 // cliRuns is every page action a command may run. Each sends nothing to
 // Slack and ends nothing: an unpin, which stops the thread's session for
 // good, is not among them.
-var cliRuns = map[string]bool{gui.ActionPinThread: true, gui.ActionNewThreadGroup: true}
+var cliRuns = map[string]bool{gui.ActionPinThreadInPlace: true, gui.ActionNewThreadGroup: true}
 
 const (
 	// cliPinsWaiting is how many pins may wait their turn behind the one
@@ -434,7 +434,7 @@ func (a *App) cliLinkStep(op *cliPin, l *cliLink) (cmd tea.Cmd, waits bool) {
 	}
 	var cmds []tea.Cmd
 	if !isPinned {
-		l.pin, cmd = a.cliRun(gui.ActionPinThread, k, &gui.PinThread{})
+		l.pin, cmd = a.cliRun(gui.ActionPinThreadInPlace, k, &struct{}{})
 		cmds = append(cmds, cmd)
 		if o, _ := a.threadPage.outcomeOf(l.pin); o.State == gui.Refused {
 			toGroup = false

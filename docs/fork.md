@@ -2435,9 +2435,10 @@ Four more commands are those of Folded messages (the next section):
   rule's words are conditions slk matches messages by; they are kept in
   slk's cache and sent nowhere. The App runs a pin with two of the
   page's actions and no others (`cliRuns`,
-  `internal/ui/threadpage_cli_fork.go`): the picker's `pin-thread` and
-  the sidebar's `new-thread-group`. Neither sends to
-  Slack. The one read from Slack is `conversations.replies` for a thread
+  `internal/ui/threadpage_cli_fork.go`): the pin that moves nothing,
+  `pin-thread-in-place`, and the sidebar's `new-thread-group`. Neither
+  sends to Slack, and neither moves slk's place. The one read from
+  Slack is `conversations.replies` for a thread
   slk has not shown, as the picker's preview reads it, which marks
   nothing read.
 - **A pin goes through the page's own code.** Each link's thread is
@@ -14057,8 +14058,8 @@ a thread; `pinnedThread`; `pinnedOptions`; `pinnedOffline`;
   Pending the same action again is refused, as for every Pending
   action ("The same change once"). On the page the keys wait while a
   request that may move them is Pending, and of the actions that write
-  here two are such: the picker's pin (`pin-thread`) and the command
-  line (`command`, for `:agent`). The wait is for the store's answer;
+  here two are such: the picker's pin and open (`pin-thread`) and the
+  command line (`command`, for `:agent`). The wait is for the store's answer;
   a write waits at most the cache's 5 s `busy_timeout` on another
   slk's write lock. A key pressed meanwhile does nothing and the key line says "Opening…",
   with Esc to stop waiting, as for every such request; Failed gives
@@ -14987,13 +14988,36 @@ shows the Inbox as before. The Slack row's grey count is
   part of its own (`#col-side`), never slk's panel or a look column,
   and the only thing a cursor move sends is the preview's ask
   (`picker.mjs`, `TestPickerPreview_ReadsAndMarksNothing`).
-- **`pin-thread`**, JSON the `Target` plus `{"open": bool}`, takes
-  `workspaceTargets`; `do` (`pagePinThread`) refuses a channel the user
-  has not joined (`Member`, decision 6) and a root slk neither shows
-  (the focused pane, the thread panel, an Inbox row) nor holds from the
-  preview's read (`refusePin`), then pins through `pinnedMove`, which
-  refuses another workspace a second time; with `open` it opens through
-  P1.4's `open-pinned-thread` path. The page never sends a time or an
+- **`pin-thread`** and **`pin-thread-in-place`**, JSON the `Target`
+  alone, take `workspaceTargets`. Both refuse a channel the user has not
+  joined (`Member`, decision 6) and a root slk neither shows (the
+  focused pane, the thread panel, an Inbox row) nor holds from the
+  preview's read (`refusePin`), then pin through `pinnedMove`, which
+  refuses another workspace a second time. `pin-thread` (`pagePinThread`)
+  then opens the thread through P1.4's `open-pinned-thread` path: it
+  moves slk's place, so the page's keys wait for its answer.
+  `pin-thread-in-place` (`pagePinThreadInPlace`) moves nothing and holds
+  no key: `f` in the picker, in a thread's head and on a "Not pinned"
+  row, the row's Pin, and a shell's `t3slack` pin. With no key waiting,
+  the press shows on the page itself: a sidebar row that moves at once,
+  drawn as waiting (`moveEarly`), or, where the thread has no row to
+  move (the picker, plain Slack, a thread open with no row), the page's
+  sign on what `f` was pressed on, which the sender names (`slk.post`'s
+  `on`: the message, the view's row, the header's Pin). A click on a
+  message's own Pin button signs that button, the control he clicked.
+  While that sign shows, `f` or the click again sends nothing more
+  (`slk.awaits`): slk would answer a second one "pinned already". A
+  refusal, and no answer, is said under the message, and the next pin
+  pressed on that message takes those words away as it is pressed.
+  They were one action
+  with an `open` field; as one action the pin that stays was a request
+  that may move slk's place, so `i` after `f` waited for slk and a
+  shell's pin could hold his keys. A tab loaded before the split still
+  sends `pin-thread` with `"open": false` for `f`, and slk takes that as
+  the pin that stays (`TestPinThread_AnOldPagesFPinsAndStays`). A limit
+  that stands until he reloads that tab: its sidebar script reads the
+  Pin of a "Not pinned" row by the old name, so a press on it runs
+  Close thread, with Undo. The page never sends a time or an
   order.
 - **The keyboard after slk answers.** Enter's pin, and Undo of it, move
   the keyboard only when slk has answered and the reader did nothing
@@ -15107,7 +15131,7 @@ Owns a new `internal/gui/threadstate.go`,
 `threadstate.js`, `threadstate.css` and `tools/pagetest/threadstate.mjs`.
 Reads the open thread through `pinnedThread` and words it with
 `pinned.SentenceOf(t, now, a.pinnedOptions())`; Wake, Un-settle and
-Unpin send P1.4's actions, and Pin sends P1.5's `pin-thread`.
+Unpin send P1.4's actions, and Pin sends `pin-thread-in-place`.
 Also owns `internal/ui/thread/newline_fork.go` (`NewLineTS`), the
 fixtures in `tools/pagetest/fixture/threadstate/`, which
 `TestThreadStateFixtures` writes from slk's own renderers
@@ -15234,7 +15258,7 @@ in upstream's comment that only tests call it.
 ### The picker and the open thread together
 
 P1.5 and P1.6 were built on one base and joined in one branch. The
-header's "Pin f" sends P1.5's `pin-thread` with `{open: false}`, which
+header's "Pin f" sends `pin-thread-in-place`, which
 now pins the open thread, and the part then offers Unpin; Enter in the
 picker lands in P1.6's thread view, with the header and sentence of the
 thread just pinned and the keyboard in its column

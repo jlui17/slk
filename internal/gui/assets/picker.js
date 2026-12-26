@@ -7,8 +7,9 @@
 // preview beside it once the cursor rests for 150 ms, and Enter pins it
 // and opens it, f pins it and stays, Esc pins nothing and goes back.
 // slk reads the preview from its cache (preview-thread), which marks
-// nothing read, and decides every pin (pin-thread): this script sends
-// what the reader picked and draws what slk sent.
+// nothing read, and decides every pin (pin-thread, and
+// pin-thread-in-place for the pin that stays): this script sends what
+// the reader picked and draws what slk sent.
 //
 // Which columns show is the frame's data-room (picker.css): the column
 // the keyboard is in, 'list', 'mid' or 'right', which narrow windows
@@ -207,13 +208,18 @@
 
   let lastOpened = null; // { key, from } of the last Pin and open, for Undo
 
-  // pin has slk pin the thread c, by default the cursor's (pin-thread),
-  // and with open open it: on a thread pinned already, open opens it and f
+  // pin has slk pin the thread c, by default the cursor's, and with open
+  // open it (pin-thread; without, pin-thread-in-place, which moves
+  // nothing): on a thread pinned already, open opens it and f
   // unpins it.
   async function pin(open, c = cursor()) {
     if (!c?.thread) return;
     if (!open && pinnedNow(c)) return send('unpin-thread', c, {});
-    send('pin-thread', c, { open }, (state, id) => {
+    // A pin in place moves nothing, so no key waits for it: what he
+    // pressed f on, the message or the view's row, carries the page's
+    // sign until slk answers, and f again sends nothing more (send). A
+    // click on the message's own Pin button signs that button.
+    send(open ? 'pin-thread' : 'pin-thread-in-place', c, {}, (state, id) => {
       if (state !== 'done' || !open) return;
       const since = pinAnswered.of(id);
       if (!slk.may(since)) return;
@@ -224,22 +230,40 @@
         slk.focusColumn(thread, since);
       }
       after();
-    });
+    }, open ? undefined : c.el || c.row);
   }
 
   // send posts an action on the thread c; a refusal or a failure says
-  // why in a toast, by the key line.
-  async function send(type, c, fields, track = null) {
+  // why in a toast, by the key line. on names what he pressed, for the
+  // page's sign (pending.js): while a request like this one carries it,
+  // slk not having answered, the same press sends nothing more, and a
+  // refusal or no answer says why under the message he pressed it on.
+  // What the last press on that message said goes as this one is made,
+  // as for every act on a message (slk.act). A click that is held back
+  // drew the message's bar again (select.js), so the sign is drawn again
+  // on the button it now has.
+  async function send(type, c, fields, track = null, on = undefined) {
+    const action = { type, team: c.team, channel: c.channel, thread: c.thread, message: '', ...fields };
+    if (on && slk.awaits(action)) return slk.sign.redraw();
+    const msg = on?.matches('article.msg') ? on : null;
+    if (msg) {
+      notes.delete(msg.id);
+      redraw();
+    }
+    const say = (state, reason) => (msg ? note(msg.id, state, reason) : slk.toast(reason, state));
     const id = newID();
-    const res = await slk.post({ type, id, team: c.team, channel: c.channel, thread: c.thread, message: '', ...fields });
+    // A key lands on no control, so the sender names what carries the
+    // sign; a click's sign is on the control he clicked, which the page
+    // finds itself (pending.js).
+    const res = await slk.post({ ...action, id }, { on: slk.inAct() && act.kind === 'key' ? on : undefined });
     if (res?.status === 202) {
       slk.track(id, (state, reason) => {
-        if (state === 'refused' || state === 'failed') slk.toast(reason, state);
+        if (state === 'refused' || state === 'failed') say(state, reason);
         track?.(state, id);
       });
       return;
     }
-    slk.toast(res?.text || 'slk did not answer. Look at slk, then try again.', 'failed');
+    say('failed', res?.text || (on ? `slk did not answer. Press ${keys.pin} again.` : 'slk did not answer. Look at slk, then try again.'));
   }
 
   // Undo of the pin that opened a thread: slk unpins it, and the picker

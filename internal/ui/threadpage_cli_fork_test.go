@@ -362,7 +362,7 @@ func TestCLI_ARequestThatIsNotCompleteChangesNothing(t *testing.T) {
 // asks.
 func TestCLI_RunsNoPageActionButThePinAndTheGroup(t *testing.T) {
 	got := slices.Sorted(maps.Keys(cliRuns))
-	if want := []string{gui.ActionNewThreadGroup, gui.ActionPinThread}; !slices.Equal(got, want) {
+	if want := []string{gui.ActionNewThreadGroup, gui.ActionPinThreadInPlace}; !slices.Equal(got, want) {
 		t.Errorf("a command may run %v; want %v and no more", got, want)
 	}
 	svc := newCLIService()

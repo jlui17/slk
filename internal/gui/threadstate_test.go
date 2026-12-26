@@ -60,7 +60,7 @@ func TestRenderThreadStateControls(t *testing.T) {
 		v    ThreadState
 		want string
 	}{
-		{ThreadState{}, "pin-thread"},
+		{ThreadState{}, "pin-thread-in-place"},
 		{ThreadState{Pinned: true}, "snooze settle-thread unpin-thread"},
 		{ThreadState{Pinned: true, Snoozed: true}, "wake-thread settle-thread unpin-thread"},
 		{ThreadState{Pinned: true, Settled: true}, "snooze unsettle-thread unpin-thread"},

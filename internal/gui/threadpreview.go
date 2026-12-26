@@ -15,13 +15,18 @@ const (
 	// ActionPreviewThread asks slk for the thread under the picker's
 	// cursor, for its preview. It marks nothing read.
 	ActionPreviewThread = "preview-thread"
-	// ActionPinThread pins the thread, and opens it with Open.
+	// ActionPinThread pins the thread and opens it: it moves slk's place.
 	ActionPinThread = "pin-thread"
+	// ActionPinThreadInPlace pins the thread and moves nothing: slk's
+	// place and the reader's keys stay where they are.
+	ActionPinThreadInPlace = "pin-thread-in-place"
 )
 
-// PinThread is pin-thread's own field.
+// PinThread is pin-thread's own field. The page sends none. A tab loaded
+// before pin-thread-in-place came sends Open, false for its pin that
+// stays, and slk takes that one as pin-thread-in-place (pagePinThread).
 type PinThread struct {
-	Open bool `json:"open"`
+	Open *bool `json:"open"`
 }
 
 // ThreadPreview is the thread-preview part: the thread under the

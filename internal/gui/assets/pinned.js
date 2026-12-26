@@ -446,7 +446,7 @@
   // pinKey pins the thread of an unpinned row where it is: its row moves
   // under "Pinned" at once (moveEarly), and the keyboard's row goes with
   // it (kb, by its key).
-  const pinKey = (row) => send('pin-thread', row.dataset.channel, row.dataset.thread, { open: false }, moveEarly(row.dataset.key, 'pinned'));
+  const pinKey = (row) => send('pin-thread-in-place', row.dataset.channel, row.dataset.thread, {}, moveEarly(row.dataset.key, 'pinned'));
 
   // closeUnpinned takes the thread key out of the sidebar, when it is
   // listed without a pin: its row hides at once, the keyboard on it going
@@ -907,7 +907,7 @@
   // The key a row menu's item shows: the sidebar's key for the same move.
   // A group's menu has r for Rename… and i for Icon…, as a thread's has r
   // for its Rename… (pinnedtitle.js).
-  const itemKeys = { snooze: keys.snooze, 'wake-thread': keys.snooze, 'settle-thread': keys.settle, 'unsettle-thread': keys.settle, group: keys.group, 'unpin-thread': keys.pin, rename: 'r', icon: 'i', 'pin-thread': keys.pin, 'close-unpinned-thread': 'q' };
+  const itemKeys = { snooze: keys.snooze, 'wake-thread': keys.snooze, 'settle-thread': keys.settle, 'unsettle-thread': keys.settle, group: keys.group, 'unpin-thread': keys.pin, rename: 'r', icon: 'i', 'pin-thread-in-place': keys.pin, 'close-unpinned-thread': 'q' };
   slk.pinnedItemKeys = itemKeys; // pinnedtitle.js adds its items' keys
 
   // menuRow is what a menu was opened for: a thread's row, or for the
@@ -1321,7 +1321,7 @@
   function pressAct(b) {
     const row = b.closest('.pn-row');
     // An unpinned row's two: Pin (f) and Close thread (q).
-    if (unpinned(row)) return b.dataset.act === 'pin-thread' ? pinKey(row) : closeKey(row);
+    if (unpinned(row)) return b.dataset.act === 'pin-thread-in-place' ? pinKey(row) : closeKey(row);
     if (b.getAttribute('aria-expanded') === 'true') closeMenu('snooze');
     else if (b.dataset.act === 'snooze' || b.dataset.act === 'wake-thread') snoozeKey(row, 'act');
     else settleKey(row);

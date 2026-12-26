@@ -65,7 +65,7 @@ func unpinnedHTML(rows []UnpinnedRow, open string) string {
 			`" data-thread="` + esc(r.Key.Thread) + `"` + attrs + ` title="` + esc(r.Title+" · "+r.Where) + `">`)
 		b.WriteString(`<span class="top">` + pinnedIcon(r.Glyph, "g") + `<span class="ttl">` + esc(r.Title) + `</span>` +
 			`</span><span class="pn-acts">` +
-			`<button type="button" class="pn-act" tabindex="-1" data-act="` + ActionPinThread + `" aria-label="Pin">` + pinnedIcon(string(pinned.ShapePin), "") + `</button>` +
+			`<button type="button" class="pn-act" tabindex="-1" data-act="` + ActionPinThreadInPlace + `" aria-label="Pin">` + pinnedIcon(string(pinned.ShapePin), "") + `</button>` +
 			`<button type="button" class="pn-act" tabindex="-1" data-act="` + ActionCloseUnpinnedThread + `" aria-label="` + esc(pinned.UnpinnedClose) + `">` + pinnedIcon("close", "") + `</button>` +
 			`</span></div>`)
 	}

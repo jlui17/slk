@@ -4,7 +4,7 @@
 // (Snooze, Settle and Unpin, or Pin), the sentence under it, the New
 // line, and "No thread is open". The sentence says what the open row
 // says; the controls act on the thread they were drawn for, through
-// P1.4's moves and P1.5's pin-thread, and move no keyboard, even when
+// P1.4's moves and P1.5's pin-thread-in-place, and move no keyboard, even when
 // slk answers late; a key does nothing while a box has the cursor; Esc
 // steps out one level at a time, the thread to the sidebar; a part that
 // comes while the reader types takes nothing from the box. The agent's
@@ -87,7 +87,7 @@ const show = async (name, over = {}) => {
   return ok;
 };
 const posted = (from, type) => s.posts.slice(from).filter((p) => !type || p.type === type);
-const moves = ['settle-thread', 'unsettle-thread', 'snooze-thread', 'wake-thread', 'unpin-thread', 'pin-thread'];
+const moves = ['settle-thread', 'unsettle-thread', 'snooze-thread', 'wake-thread', 'unpin-thread', 'pin-thread', 'pin-thread-in-place'];
 const keyboardAt = () => js(`(() => { const a = document.activeElement; return { col: slk.col.id, sel: slk.selected()?.id || '', cursor: a === document.body ? 'body' : a.tagName + '#' + a.id + '.' + a.className, list: slk.list.active(), pinned: slk.pinnedList.active() ? slk.rows.lists.find((l) => l.name === 'pinned').key() : '', top: slk.top()?.name || '' }; })()`);
 // drawn is what the page draws of the part now.
 const drawn = () => js(`(() => {
@@ -143,7 +143,7 @@ if (look !== 't3') {
 const states = fs.readdirSync(fixture('threadstate')).sort();
 const wantControls = (st) => {
   if (st === 'none') return [];
-  if (st === 'not-pinned') return ['pin-thread'];
+  if (st === 'not-pinned') return ['pin-thread-in-place'];
   return [st.startsWith('snoozed') ? 'wake-thread' : 'snooze', st === 'settled' ? 'unsettle-thread' : 'settle-thread', 'unpin-thread'];
 };
 const sentenceOf = (st) => {
@@ -327,7 +327,7 @@ const clicks = [
   ['settled', '#head .ts-controls [data-action="unsettle-thread"]', 'unsettle-thread', {}],
   ['snoozed', '.ts-row .ts-act', 'wake-thread', {}],
   ['snoozed', '#head .ts-controls [data-action="wake-thread"]', 'wake-thread', {}],
-  ['not-pinned', '#head .ts-controls [data-action="pin-thread"]', 'pin-thread', { open: false }],
+  ['not-pinned', '#head .ts-controls [data-action="pin-thread-in-place"]', 'pin-thread-in-place', {}],
   ['another', '#head .ts-controls [data-action="settle-thread"]', 'settle-thread', {}],
 ];
 for (const [st, sel, type, fields] of clicks) {
@@ -346,7 +346,7 @@ for (const [st, sel, type, fields] of clicks) {
 }
 
 // The keys, with the keyboard in the thread: the move the header shows.
-for (const [st, k, type] of [['agent-waits', 'e', 'settle-thread'], ['settled', 'e', 'unsettle-thread'], ['snoozed', 'w', 'wake-thread'], ['agent-waits', 'f', 'unpin-thread'], ['not-pinned', 'f', 'pin-thread']]) {
+for (const [st, k, type] of [['agent-waits', 'e', 'settle-thread'], ['settled', 'e', 'unsettle-thread'], ['snoozed', 'w', 'wake-thread'], ['agent-waits', 'f', 'unpin-thread'], ['not-pinned', 'f', 'pin-thread-in-place']]) {
   await show(st);
   await inThread();
   const was = await keyboardAt();

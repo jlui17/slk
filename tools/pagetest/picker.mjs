@@ -80,10 +80,14 @@ const s = await stub({
       return;
     }
     const [st, why] = state.answer[b.type] || ['done', ''];
-    if (b.type === 'pin-thread' && st === 'done') {
+    // A pin in place given a delay is slk being slow: its notice comes
+    // with its answer, not before.
+    const late = b.type === 'pin-thread-in-place' && !!state.delay[b.type];
+    const noticed = () => {
       state.pinned = day.replace('<div class="pn-snooze"', `${noticeOf(`${b.channel}/${b.thread}`, ++notices)}<div class="pn-snooze"`);
       s.push('pinned');
-    }
+    };
+    if ((b.type === 'pin-thread' || b.type === 'pin-thread-in-place') && st === 'done' && !late) noticed();
     if (b.type === 'undo-thread-move' && st === 'done') {
       state.pinned = day;
       s.push('pinned');
@@ -100,6 +104,7 @@ const s = await stub({
       return;
     }
     setTimeout(() => {
+      if (late && st === 'done') noticed();
       state.outcomes.push([b.id, st, why]);
       s.push('outcomes');
     }, state.delay[b.type] ?? 0);
@@ -132,6 +137,9 @@ const until = async (fn, ms = 3000) => {
   return false;
 };
 const posted = (from, type) => s.posts.slice(from).filter((p) => !type || p.type === type);
+// A pin as the page sends it: pin-thread pins and opens, pin-thread-in-place
+// pins and moves nothing. open says which.
+const pinsOf = (from) => s.posts.slice(from).filter((p) => p.type === 'pin-thread' || p.type === 'pin-thread-in-place').map((p) => ({ ...p, open: p.type === 'pin-thread' }));
 const where = () => js(`(() => { const a = document.activeElement; return {
   view: frameEl.dataset.view ?? null, room: frameEl.dataset.room ?? null, col: slk.col.id, list: slk.list.active(), pinned: slk.pinnedList.active(), preview: slk.picker.active(),
   sel: document.querySelector('#channel article.msg.sel')?.id.slice(2) || '', row: document.querySelector('#col-chan .vrow.at')?.dataset.key || '',
@@ -364,13 +372,46 @@ state.channel = fx('channel.html');
 s.push('channel');
 await sleep(300);
 
+// ---------- f while slk is slow ----------
+// A pin in place moves nothing of slk's, so no key waits for it: what he
+// pressed f on carries the page's sign from the press (pending.js), f
+// again sends nothing more, and the sign goes with slk's answer.
+const signedNow = () => js(`[...document.querySelectorAll('[aria-busy="true"].taken')].filter((e) => e.getClientRects().length).map((e) => e.id || e.className)`);
+const slowPin = async (i, previewed) => {
+  state.delay['pin-thread-in-place'] = 1500;
+  await selectMsg(i);
+  if (previewed) await until(async () => (await where()).pv === key(i));
+  await sleep(200);
+  const n = s.posts.length;
+  const r = { before: await signedNow() };
+  await page.key('f');
+  r.pressed = await signedNow();
+  await sleep(300);
+  r.at300 = await signedNow();
+  await page.key('f');
+  await sleep(200);
+  r.second = await signedNow();
+  r.sent = pinsOf(n).map((p) => p.type);
+  await until(async () => (await signedNow()).length === 0, 3000);
+  r.answered = await signedNow();
+  r.view = (await where()).view;
+  delete state.delay['pin-thread-in-place'];
+  state.pinned = day;
+  s.push('pinned');
+  await sleep(250);
+  return r;
+};
+const slowPinHolds = (r, i, view) => r.before.length === 0 && r.pressed.join() === `c-${tss[i]}` && r.at300.join() === `c-${tss[i]}` && r.second.join() === `c-${tss[i]}` && r.sent.join() === 'pin-thread-in-place' && r.answered.length === 0 && r.view === view;
+let slow = await slowPin(3, true);
+check('f in the picker while slk is slow: the message under the cursor carries the page\'s sign from the press, a second f sends nothing more, and the sign goes when slk answers', slowPinHolds(slow, 3, 'pick'), slow);
+
 // ---------- f, Enter, Undo, Esc ----------
 await selectMsg(2);
 await until(async () => (await where()).pv === key(2));
 from = s.posts.length;
 await page.key('f');
 await sleep(300);
-let pins = posted(from, 'pin-thread');
+let pins = pinsOf(from);
 w = await where();
 check('f pins the thread under the cursor and stays in the picker', pins.length === 1 && pins[0].thread === tss[2] && pins[0].open === false && w.view === 'pick' && w.col === 'channel' && w.sel === tss[2], { pins, w });
 await shotAll('pick-pinned-stay');
@@ -378,17 +419,17 @@ await selectMsg(4);
 from = s.posts.length;
 await page.key('f');
 await sleep(200);
-check('f on a pinned thread unpins it', posted(from, 'unpin-thread').length === 1 && posted(from, 'pin-thread').length === 0, posted(from));
+check('f on a pinned thread unpins it', posted(from, 'unpin-thread').length === 1 && pinsOf(from).length === 0, posted(from));
 
 await selectMsg(2);
 await until(async () => (await where()).pv === key(2));
 from = s.posts.length;
 await page.key('Enter');
 await until(async () => (await where()).view === 'thread');
-pins = posted(from, 'pin-thread');
+pins = pinsOf(from);
 w = await where();
 check('Enter pins the thread and opens it: the thread view, the keyboard in the thread', pins.length === 1 && pins[0].open === true && pins[0].thread === tss[2] && w.view === 'thread' && w.col === 'thread', { pins, w });
-check('nothing sent names a time or an order', s.posts.filter((p) => ['pin-thread', 'preview-thread'].includes(p.type)).every((p) => Object.keys(p).every((k) => ['type', 'id', 'team', 'channel', 'thread', 'message', 'open', 'place'].includes(k))), s.posts.filter((p) => ['pin-thread', 'preview-thread'].includes(p.type)));
+check('nothing sent names a time or an order, or says open: the two pins are two actions', s.posts.filter((p) => ['pin-thread', 'pin-thread-in-place', 'preview-thread'].includes(p.type)).every((p) => Object.keys(p).every((k) => ['type', 'id', 'team', 'channel', 'thread', 'message', 'place'].includes(k))), s.posts.filter((p) => ['pin-thread', 'pin-thread-in-place', 'preview-thread'].includes(p.type)));
 await until(() => js("!!document.querySelector('#pn-toast .pn-undo')?.getClientRects().length"));
 from = s.posts.length;
 // Each that tracks the Undo (its sender, the page's sign, the picker)
@@ -405,7 +446,7 @@ from = s.posts.length;
 await page.key('Escape');
 await sleep(200);
 w = await where();
-check('Esc pins nothing and goes back to the view the picker opened from', w.view === 'slack' && posted(from, 'pin-thread').length === 0, w);
+check('Esc pins nothing and goes back to the view the picker opened from', w.view === 'slack' && pinsOf(from).length === 0, w);
 check('... and with the picker closed the New thread row shows its "n" again', await js(`document.querySelector('#pinned .pn-nav[data-nav="new"] kbd').getClientRects().length > 0`));
 
 // Pinned and opened, for the shots: the notice's toast shows for 5 s.
@@ -466,7 +507,7 @@ await page.key('k');
 await sleep(150);
 const waiting = { ...(await where()), waits: await js('!!slk.chosen()?.waiting') };
 check('a pin slk has not answered yet (pending): a key moves nothing, and the key line says "Opening…"',
-  posted(from, 'pin-thread').length === 1 && waiting.waits && waiting.view === 'pick' && waiting.sel === tss[3] && waiting.hints[0] === 'Opening…', waiting);
+  pinsOf(from).length === 1 && waiting.waits && waiting.view === 'pick' && waiting.sel === tss[3] && waiting.hints[0] === 'Opening…', waiting);
 const failureSaid = () => js(`(() => { const t = document.querySelector('#keyline-right > .toast'); return !!t && !t.hidden && t.dataset.kind === 'failed' && t.title === ${JSON.stringify(unsaved)}; })()`);
 state.settleHeld();
 state.settleHeld = null;
@@ -487,7 +528,7 @@ await until(async () => (await where()).pv === key(2));
 from = s.posts.length;
 await page.click('#col-side .pv-go');
 await until(async () => (await where()).view === 'thread');
-check('the preview\'s main button pins and opens', posted(from, 'pin-thread')[0]?.open === true, posted(from));
+check('the preview\'s main button pins and opens', pinsOf(from)[0]?.open === true, posted(from));
 await reset();
 const textAt = () => js(`(() => { const r = document.getElementById('c-${tss[3]}').querySelector('.body').getBoundingClientRect(); return [r.left + 20, r.top + 8]; })()`);
 const pinShown = () => js(`!!document.getElementById('c-${tss[3]}').querySelector('.acts button[data-action="pin-here"]')?.getClientRects().length`);
@@ -508,7 +549,7 @@ check('in plain Slack the message under the pointer has a Pin button', await pin
 from = s.posts.length;
 await page.click(`[id="c-${tss[3]}"] .acts button[data-action="pin-here"]`);
 await sleep(300);
-check('its Pin button pins and stays', posted(from, 'pin-thread')[0]?.open === false && (await where()).view === 'slack', posted(from));
+check('its Pin button pins and stays', pinsOf(from)[0]?.open === false && (await where()).view === 'slack', posted(from));
 await page.key('n');
 await sleep(100);
 from = s.posts.length;
@@ -522,7 +563,7 @@ await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y:
 await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[1], button: 'left', clickCount: 2 });
 await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 2 });
 await until(async () => (await where()).view === 'thread');
-check('a double click pins and opens', posted(from, 'pin-thread').some((p) => p.open === true && p.thread === tss[3]), posted(from));
+check('a double click pins and opens', pinsOf(from).some((p) => p.open === true && p.thread === tss[3]), posted(from));
 await reset();
 // A double click pins what it was on, never the cursor's thread: with
 // the cursor on another message (A), a double click on B's text, its
@@ -542,7 +583,7 @@ for (const gap of [80, 650]) {
   await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: at[0], y: at[1], button: 'left', clickCount: 2 });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: at[0], y: at[1], button: 'left', clickCount: 2 });
   await sleep(400);
-  const pins = posted(from, 'pin-thread');
+  const pins = pinsOf(from);
   check(`a double click on B with the cursor on A, ${gap} ms between its clicks: it pins B or nothing, never A`, pins.every((p) => p.thread === tss[3]), { pins, where: await where() });
   await reset();
 }
@@ -577,7 +618,7 @@ from = s.posts.length;
 w = await where();
 await page.key('Enter');
 await sleep(300);
-const inboxPin = posted(from, 'pin-thread')[0];
+const inboxPin = pinsOf(from)[0];
 check('Enter on an Inbox row pins its thread', !!inboxPin && `${inboxPin.channel}/${inboxPin.thread}` === w.row && inboxPin.open === true, { inboxPin, w });
 await reset();
 await page.asReader('(slk.cover(null), true)');
@@ -681,11 +722,73 @@ await shotAll('slack-thread-open');
 await reset();
 
 // ---------- Plain Slack's keys ----------
+slow = await slowPin(3, false);
+check('f in plain Slack\'s conversation while slk is slow: the selected message carries the page\'s sign from the press, a second f sends nothing more, and the sign goes when slk answers', slowPinHolds(slow, 3, 'slack'), slow);
+// slk refuses the pin and says why under the message. Those words are
+// about that press: the next f takes them away as it is pressed.
+state.answer['pin-thread-in-place'] = ['refused', 'slk could not store the pin. Try again in a moment.'];
+await selectMsg(3);
+await sleep(200);
+const noteUnder = () => js(`document.getElementById('c-${tss[3]}').querySelector(':scope > .main > .note')?.textContent || ''`);
+await page.key('f');
+await until(async () => (await noteUnder()) !== '');
+const again = { refused: await noteUnder() };
+delete state.answer['pin-thread-in-place'];
+state.delay['pin-thread-in-place'] = 1500;
+await page.key('f');
+again.pressed = await noteUnder();
+await until(async () => (await signedNow()).length === 0, 3000);
+again.answered = await noteUnder();
+delete state.delay['pin-thread-in-place'];
+state.pinned = day;
+s.push('pinned');
+await sleep(250);
+check('a pin slk refuses says why under the message, and the next f takes those words away as it is pressed: they do not stay through its wait and its answer', again.refused.includes('could not store the pin') && again.pressed === '' && again.answered === '', again);
+// A click on the message's own Pin button: the button he clicked
+// carries the sign, where a key's press, which lands on no control,
+// signs the message. A second click sends nothing more and leaves the
+// sign on the button (the click draws the message's bar again,
+// select.js), and a refusal is still said under the message.
+const signedWhat = () => js(`[...document.querySelectorAll('[aria-busy="true"].taken')].filter((e) => e.getClientRects().length).map((e) => e.dataset.action || e.id || e.className)`);
+const ownPin = `[id="c-${tss[3]}"] .acts button[data-action="pin-here"]`;
+const answeredFrom = (n) => until(async () => pinsOf(n).length > 0 && pinsOf(n).every((p) => state.outcomes.some(([id]) => id === p.id)), 3000);
+state.delay['pin-thread-in-place'] = 1500;
+await selectMsg(3);
+at = await textAt();
+await page.mouse(at[0], at[1], false);
+await sleep(150);
+from = s.posts.length;
+await page.click(ownPin);
+const clicked = { pressed: await signedWhat() };
+await sleep(300);
+clicked.at300 = await signedWhat();
+await page.click(ownPin);
+await sleep(200);
+clicked.second = await signedWhat();
+clicked.sent = pinsOf(from).map((p) => p.type);
+await answeredFrom(from);
+await sleep(150);
+clicked.answered = await signedWhat();
+delete state.delay['pin-thread-in-place'];
+state.pinned = day;
+s.push('pinned');
+await sleep(250);
+state.answer['pin-thread-in-place'] = ['refused', 'slk could not store the pin. Try again in a moment.'];
+at = await textAt();
+await page.mouse(at[0], at[1], false);
+await sleep(150);
+from = s.posts.length;
+await page.click(ownPin);
+await until(async () => (await noteUnder()) !== '');
+clicked.refused = await noteUnder();
+delete state.answer['pin-thread-in-place'];
+check('a click on a message\'s own Pin button while slk is slow: the button he clicked carries the page\'s sign, not the message, a second click sends nothing more and the button keeps the sign, the sign goes when slk answers, and a refusal is said under the message',
+  [clicked.pressed, clicked.at300, clicked.second].every((x) => x.join() === 'pin-here') && clicked.sent.join() === 'pin-thread-in-place' && clicked.answered.length === 0 && clicked.refused.includes('could not store the pin'), clicked);
 await selectMsg(2);
 from = s.posts.length;
 await page.key('f');
 await sleep(200);
-check('f in plain Slack\'s conversation pins and stays', posted(from, 'pin-thread')[0]?.open === false && (await where()).view === 'slack', posted(from));
+check('f in plain Slack\'s conversation pins and stays', pinsOf(from)[0]?.open === false && (await where()).view === 'slack', posted(from));
 await page.key('Escape');
 await sleep(100);
 w = await where();
@@ -754,7 +857,7 @@ if (look === 't3') {
   const unpinnedFrom = async (name, k) => {
     for (let i = 0; i < 8 && !(await sel()); i++) await press(name, k, 'jk Move');
   };
-  const pinned = (since) => posted(since, 'pin-thread').filter((p) => p.open === true);
+  const pinned = (since) => pinsOf(since).filter((p) => p.open === true);
 
   // A thread in the conversation he is in.
   await reset();

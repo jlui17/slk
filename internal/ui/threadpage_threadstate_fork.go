@@ -12,7 +12,7 @@ import (
 // it and the New line. It reads the open thread through pinnedThread and
 // words it with pinned.SentenceOf, so the sentence and the sidebar row's
 // word come from one state. The controls send P1.4's moves and P1.5's
-// pin-thread; this file adds no action.
+// pin-thread-in-place; this file adds no action.
 
 // threadStateFed is what the part was last fed from: the pinned threads'
 // generation, the minute (the sentence's times), the open thread, what

@@ -53,7 +53,7 @@ behavior('way-in/t3slack-pin-keeps-a-pinned-threads-state', 'a thread that is pi
   const { site } = threads(w);
   await ready(w, site.link);
   const act = await byHand(w, app);
-  await act('pin-thread', { channel: site.channel, thread: site.thread, open: false });
+  await act('pin-thread-in-place', { channel: site.channel, thread: site.thread });
   await until(async () => (await pins(w)).length === 1, 'the thread pinned from the page');
   await act('settle-thread', { channel: site.channel, thread: site.thread });
   const [before] = await until(async () => {

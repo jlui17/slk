@@ -14,14 +14,14 @@ import (
 // part follows P1.5's pins. Invented content only.
 
 // The header's "Pin f" on the open thread that is not pinned sends
-// P1.5's pin-thread with open false: slk pins it, keeps it open and
+// P1.5's pin-thread-in-place: slk pins it, keeps it open and
 // slk's focus where it was, and the part then offers Unpin.
 func TestPinFlow_TheHeadersPinPinsTheOpenThread(t *testing.T) {
 	svc := newPickerService()
 	a, pageURL := pickerApp(t, svc)
 	open := pinned.Key{Team: "T1", Channel: "C1", Thread: "1.0"} // the thread panel's thread
 	html, _ := threadStateHTML(a)
-	if got := firstGroup(tsThreadRe, html); got != "C1/1.0" || strings.Contains(html, "data-pinned") || !strings.Contains(html, `data-action="pin-thread"`) {
+	if got := firstGroup(tsThreadRe, html); got != "C1/1.0" || strings.Contains(html, "data-pinned") || !strings.Contains(html, `data-action="pin-thread-in-place"`) {
 		t.Fatalf("before the pin: thread %q, part:\n%s", got, html)
 	}
 	focus := a.focusedPanel
@@ -39,7 +39,7 @@ func TestPinFlow_TheHeadersPinPinsTheOpenThread(t *testing.T) {
 	}
 	a.Update(threadPageNoopMsg{})
 	html, _ = threadStateHTML(a)
-	if got := firstGroup(tsThreadRe, html); got != "C1/1.0" || !strings.Contains(html, "data-pinned") || !strings.Contains(html, `data-action="unpin-thread"`) || strings.Contains(html, `data-action="pin-thread"`) {
+	if got := firstGroup(tsThreadRe, html); got != "C1/1.0" || !strings.Contains(html, "data-pinned") || !strings.Contains(html, `data-action="unpin-thread"`) || strings.Contains(html, `data-action="pin-thread-in-place"`) {
 		t.Errorf("after the pin the part names %q and is:\n%s", got, html)
 	}
 	if strings.Contains(html, "Not pinned.") {
@@ -79,7 +79,7 @@ func TestPinFlow_EnterOpensTheThreadsStateAndUndoUnpinsIt(t *testing.T) {
 	}
 	a.Update(threadPageNoopMsg{})
 	html, _ = threadStateHTML(a)
-	if strings.Contains(html, "data-pinned") || !strings.Contains(html, "Not pinned.") || !strings.Contains(html, `data-action="pin-thread"`) {
+	if strings.Contains(html, "data-pinned") || !strings.Contains(html, "Not pinned.") || !strings.Contains(html, `data-action="pin-thread-in-place"`) {
 		t.Errorf("after Undo the part is:\n%s", html)
 	}
 }

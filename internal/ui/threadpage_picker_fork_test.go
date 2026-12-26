@@ -237,10 +237,15 @@ func TestPickerPreview_OneSlackReadInFlight(t *testing.T) {
 	}
 }
 
-// pinThread posts the picker's pin of k with open, as the page does.
+// pinThread posts the picker's pin of k as the page does: pin and open
+// (pin-thread), or the pin that moves nothing (pin-thread-in-place).
 func pinThread(t *testing.T, a *App, pageURL, id, team string, k pinned.Key, open bool) (state, reason string) {
 	t.Helper()
-	return postPinned(t, a, pageURL, id, gui.ActionPinThread, team, k, fmt.Sprintf(`,"open":%v`, open))
+	typ := gui.ActionPinThreadInPlace
+	if open {
+		typ = gui.ActionPinThread
+	}
+	return postPinned(t, a, pageURL, id, typ, team, k, "")
 }
 
 func panelThread(a *App) string { return a.threadPanel.ChannelID() + "/" + a.threadPanel.ThreadTS() }
@@ -351,6 +356,37 @@ func TestPinThread_FPinsAndStays(t *testing.T) {
 	}
 	if w := svc.saved(); len(w) != writes {
 		t.Errorf("the thread pinned already was stored again: %v", w[writes:])
+	}
+}
+
+// A tab loaded before pin-thread-in-place came sends its f as pin-thread
+// with "open": false. slk takes that as the pin that stays: it pins the
+// thread and moves nothing, and refuses it on a thread pinned already, as
+// that page's f was answered. With "open": true, that page's Enter, it
+// pins and opens.
+func TestPinThread_AnOldPagesFPinsAndStays(t *testing.T) {
+	svc := newPickerService()
+	k := pinKey(pinnedAgo(120))
+	root := messages.MessageItem{TS: k.Thread, UserID: "UHUMAN", Text: "the dock lights stay on all night"}
+	svc.threads[k] = CachedThread{Root: root, LastRead: k.Thread}
+	a, pageURL := pickerApp(t, svc, root)
+	if state, reason := postPinned(t, a, pageURL, "o1", gui.ActionPinThread, "T1", k, `,"open":false`); state != "done" {
+		t.Fatalf("pin-thread with open false: %s %q", state, reason)
+	}
+	if svc.stored(k).PinnedAt.IsZero() {
+		t.Error("the thread is not stored as pinned")
+	}
+	if got := panelThread(a); got != "C1/1.0" {
+		t.Errorf("pin-thread with open false opened %s; want C1/1.0, as before", got)
+	}
+	if state, reason := postPinned(t, a, pageURL, "o2", gui.ActionPinThread, "T1", k, `,"open":false`); state != "refused" || reason != "That thread is pinned already, so nothing was done." {
+		t.Errorf("pin-thread with open false on a pinned thread: %s %q", state, reason)
+	}
+	if state, reason := postPinned(t, a, pageURL, "o3", gui.ActionPinThread, "T1", k, `,"open":true`); state != "done" {
+		t.Errorf("pin-thread with open true: %s %q", state, reason)
+	}
+	if got := panelThread(a); got != "C1/"+k.Thread {
+		t.Errorf("pin-thread with open true opened %s", got)
 	}
 }
 

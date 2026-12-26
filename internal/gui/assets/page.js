@@ -2960,7 +2960,7 @@ const landings = {
   // (unpinned.js, pinned.js): slk's place stays; the page's own t moves
   // the view, and the close-thread that follows the second closes the
   // thread (columns.js).
-  'show-thread-full': 'stays', 'close-unpinned-thread': 'stays',
+  'show-thread-full': 'stays', 'close-unpinned-thread': 'stays', 'pin-thread-in-place': 'stays',
 };
 
 // groundMoves gives, for each type whose landing is a ground part (landings),

@@ -83,7 +83,7 @@ type threadStateControl struct {
 
 func threadStateControls(v ThreadState) []threadStateControl {
 	if !v.Pinned {
-		return []threadStateControl{{action: ActionPinThread, key: "pin", label: "Pin", tip: "Pin: keep it in your sidebar", icon: string(pinned.ShapePin), labelled: true}}
+		return []threadStateControl{{action: ActionPinThreadInPlace, key: "pin", label: "Pin", tip: "Pin: keep it in your sidebar", icon: string(pinned.ShapePin), labelled: true}}
 	}
 	snooze := threadStateControl{action: threadStateSnooze, key: "snooze", label: "Snooze", tip: "Snooze: hide it until a time you pick", icon: "wake"}
 	if v.Snoozed {
