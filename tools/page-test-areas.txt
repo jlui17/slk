@@ -198,6 +198,7 @@ pending-stamp
 settings
 settings-states
 themes
+first-paint
 theme-css
 look-t3
 look-t3-inbox

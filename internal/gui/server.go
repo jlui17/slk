@@ -219,6 +219,7 @@ func (s *Server) routes(base string) *http.ServeMux {
 	for _, name := range slices.Concat(styles, scripts, icons) {
 		mux.HandleFunc("GET "+base+name, s.asset)
 	}
+	mux.HandleFunc("GET "+base+"first-paint.css", s.firstPaint) // firstpaint.go
 	mux.HandleFunc("GET "+base+"part/{name}", s.part)
 	mux.HandleFunc("GET "+base+"events", s.events)
 	mux.HandleFunc("GET "+base+"commits", s.commits) // commits.go

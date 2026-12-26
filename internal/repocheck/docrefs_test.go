@@ -33,6 +33,7 @@ var notInTheRepo = map[string]string{
 	"models.json":          "the claude host's record of the models Claude Code named, in its folder on the Mac",
 	"efforts.json":         "the claude host's record of the level each model runs at with none named, in its folder on the Mac",
 	"default-runs-on.json": "the claude host's record of the model a session with none named runs, in its folder on the Mac",
+	"first-paint.css":      "a stylesheet slk writes as the page asks for it (internal/gui/firstpaint.go)",
 
 	// Upstream's files and tests that the fork deleted: docs/fork.md,
 	// "Upstream files the fork deletes or leaves uncalled", names each so a

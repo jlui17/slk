@@ -10,7 +10,8 @@
 <title>slk</title>
 <link rel="icon" type="image/svg+xml" href="t3slack.svg">
 {{range .Styles}}<link rel="stylesheet" href="{{.}}">
-{{end}}{{range .Scripts}}<script src="{{.}}" defer></script>
+{{end}}<link rel="stylesheet" href="first-paint.css">
+{{range .Scripts}}<script src="{{.}}" defer></script>
 {{end}}
 </head>
 <body>

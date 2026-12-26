@@ -20,7 +20,12 @@
 // page.mode, internal/settings): slk writes them on the root
 // (data-theme-id, data-theme-mode) as it serves the page, and Settings
 // tells this file each change (slk.themes.choose, slk.themes.show). An
-// id no theme has (its file is not read yet, or is gone) shows Default.
+// id no theme has (its file is gone) shows Default. Until slk's themes
+// are read, a page with a theme chosen stands as slk served it: the
+// last stylesheet the page links (first-paint.css, firstpaint.go) gives
+// a root with no data-theme the chosen theme's colours, the ones this
+// file sets once it has read them, so the first frame has them and no
+// frame shows Default in between.
 //
 // Its names stay inside it: every script shares one global scope.
 (() => {
@@ -37,6 +42,7 @@
   let folder = ''; // the other folder slk reads theme files from, '' when there is none
   let maxFileKB = 0; // the size a theme file may have, as slk says it
   let chosenID = root.dataset.themeId || sheet.id;
+  let read = false; // slk's themes were read: until then only Default is known here
 
   const systemTheme = () => (system.matches ? 'dark' : 'light');
   const builtins = () => [sheet, ...palettes];
@@ -451,6 +457,7 @@
   }
 
   function apply() {
+    if (!read && chosenID !== sheet.id) return; // as slk served it (first-paint.css)
     const theme = shown();
     const appearance = appearanceOf(theme);
     applyCSS(theme);
@@ -473,6 +480,7 @@
     maxFileKB = got.maxFileKB || 0;
     files = got.themes.map((t) => (same(was.get(t.id), t) ? was.get(t.id) : t));
     palettes = got.builtin.map((p) => ({ ...p, both: true }));
+    read = true;
     apply();
     return true;
   }

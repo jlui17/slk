@@ -38,6 +38,9 @@ const pinnedDay = fs.readFileSync(fixture('pinned', 'day.html'), 'utf8');
 // TestSettingsFixture): the themes with no theme files, and the settings.
 const themesAnswer = { ...JSON.parse(fs.readFileSync(fixture('themes', 'answer.json'), 'utf8')), themes: [], skipped: [] };
 const settingsAnswer = JSON.parse(fs.readFileSync(fixture('settings', 'answer.json'), 'utf8')).settings;
+// slk's first-paint.css for each choice the checks make, "look theme
+// mode" -> its text (internal/gui, TestFirstPaintFixture).
+const firstPaint = JSON.parse(fs.readFileSync(fixture('first-paint', 'answer.json'), 'utf8'));
 
 const TOKEN = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const APP_COOKIE = '__Host-t3slack';
@@ -462,6 +465,14 @@ export async function stub({ part: served, action, other, parts = [], versions =
       const file = fs.readFileSync(path.join(assets, name));
       if (s.slowFile?.[0] === name) setTimeout(() => res.end(file), s.slowFile[1]);
       else res.end(file);
+    } else if (req.method === 'GET' && name === 'first-paint.css') {
+      // The chosen theme's colours for the first paint, as slk writes
+      // them (firstpaint.go): Default's for a theme the stub does not
+      // have, and an empty sheet for a choice the fixture leaves out.
+      const id = s.setting('page.theme');
+      const has = [...s.themes.builtin, ...s.themes.themes].some((t) => t.id === id);
+      res.setHeader('Content-Type', 'text/css; charset=utf-8');
+      res.end(firstPaint[`${s.setting('page.look')} ${has ? id : 'default'} ${s.setting('page.mode')}`] || '');
     } else if (req.method === 'GET' && name.startsWith('commits')) {
       const answer = () => {
         const asked = new URL(name, 'http://x/').searchParams;

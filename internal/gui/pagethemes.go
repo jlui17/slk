@@ -27,8 +27,10 @@ import (
 // the page asks. Every string in a file is untrusted, from either folder
 // and through Add alike: a colour reaches the page only when it matches
 // colourPattern, and the page sets it with the CSSOM, never as style
-// text. A file that breaks a rule is skipped, and the picker names it
-// and why. A file's css goes to the page as text, and the page keeps
+// text; the stylesheet slk serves for the first paint (firstpaint.go)
+// holds the same checked colours and nothing else of a file. A file
+// that breaks a rule is skipped, and the picker names it and why. A
+// file's css goes to the page as text, and the page keeps
 // only its decorations (themes.js, applyCSS). docs/fork.md, "Theme
 // files", has the format and the limits.
 
