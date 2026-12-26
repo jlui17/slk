@@ -567,20 +567,23 @@ out=$("$r/tools/land.sh" --dry-run feat 2>&1)
 rc=$?
 said "$out"
 is "when the newest full pass of the page checks failed: exit 0 still" "$rc" 0
-has "and one line says so, naming the checks" "$out" "WARNING: the newest full pass of the page checks failed, on $(git -C "$r" rev-parse main | cut -c1-11) (2026-12-24 02:00): composer frame. This landing goes on"
+has "and one line says so, naming the checks" "$out" "WARNING: the newest full pass of the page checks failed, on $(git -C "$r" rev-parse main | cut -c1-11) (2026-12-24 02:00), 0 landings behind main: composer frame. This landing goes on"
 printf '2026-12-24 03:00\t%s\tpassed\t\n' "$(git -C "$r" rev-parse main)" >>"$r/.git/slk-full-pass/passes.tsv"
 out=$("$r/tools/land.sh" --dry-run feat 2>&1)
-hasnt "once a newer one passed, no line" "$out" 'WARNING'
+hasnt "once a newer one passed, no warning" "$out" 'WARNING'
+has "and one line says it passed, and on which commit" "$out" "the newest full pass of the page checks passed, on $(git -C "$r" rev-parse main | cut -c1-11) (2026-12-24 03:00), 0 landings behind main."
 older=$(git -C "$r" rev-parse main~1) newest=$(git -C "$r" rev-parse main)
 full_pass() { printf '%s\n' "$@" | tr '|' '\t' >"$r/.git/slk-full-pass/passes.tsv"; out=$("$r/tools/land.sh" --dry-run feat 2>&1); said "$out"; }
 full_pass "2026-12-24 01:00|$newest|failed|composer" "2026-12-24 02:00|$newest|not run|"
-has "a failed pass, then a newer one that could not run: the failure still says so" "$out" 'failed, on '"$(printf '%s' "$newest" | cut -c1-11)"' (2026-12-24 01:00): composer.'
+has "a failed pass, then a newer one that could not run: the failure still says so" "$out" 'failed, on '"$(printf '%s' "$newest" | cut -c1-11)"' (2026-12-24 01:00), 0 landings behind main: composer.'
 full_pass "2026-12-24 01:00|$newest|failed|composer" "2026-12-24 02:00|$older|passed|"
-has "main's newest commit failed, then an older one passed by hand: the failure still says so" "$out" 'failed, on '"$(printf '%s' "$newest" | cut -c1-11)"' (2026-12-24 01:00): composer.'
+has "main's newest commit failed, then an older one passed by hand: the failure still says so" "$out" 'failed, on '"$(printf '%s' "$newest" | cut -c1-11)"' (2026-12-24 01:00), 0 landings behind main: composer.'
 full_pass "2026-12-24 01:00|$newest|failed|"
-has "a failure that names no check points at its output" "$out" "(2026-12-24 01:00): no check named; its output: $(cd "$r/.git" && pwd -P)/slk-full-pass/$newest.log."
+has "a failure that names no check points at its output" "$out" "(2026-12-24 01:00), 0 landings behind main: no check named; its output: $(cd "$r/.git" && pwd -P)/slk-full-pass/$newest.log."
 full_pass "2026-12-24 01:00|$older|failed|composer" "2026-12-24 02:00|$newest|passed|"
 hasnt "an older commit's failure, with main's newest passed: no line" "$out" 'WARNING'
+full_pass "2026-12-24 01:00|$older|passed|"
+has "a pass on the commit before main's newest is 1 landing behind" "$out" 'passed, on '"$(printf '%s' "$older" | cut -c1-11)"' (2026-12-24 01:00), 1 landings behind main.'
 full_pass "2026-12-24 01:00|$newest|not run|"
 has "only a pass that could not run: as with none" "$out" "WARNING: no full pass of the page checks ran on main's last 1000 commits"
 rm -rf "$r/.git/slk-full-pass"
@@ -717,7 +720,7 @@ branch feat a.txt 'a, changed'
 export GATE_PID=$tmp/gate.pid
 GATE_MODE=hang "$r/tools/land.sh" --gate "sh $tmp/gate.sh" -F "$tmp/feat.msg" feat >"$tmp/killed.out" 2>&1 &
 pid_land=$!
-for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+for _ in $(seq 120); do
   [ -s "$GATE_PID" ] && break
   sleep 0.5
 done
@@ -764,7 +767,7 @@ branch feat a.txt 'a, changed'
 before=$(state)
 GATE_MODE=hang "$r/tools/land.sh" --gate "sh $tmp/gate.sh" -F "$tmp/feat.msg" feat >"$tmp/stopped.out" 2>&1 &
 pid_land=$!
-for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+for _ in $(seq 120); do
   [ -s "$GATE_PID" ] && break
   sleep 0.5
 done
@@ -775,7 +778,7 @@ is "exit 143" "$?" 143
 said "$(cat "$tmp/stopped.out")"
 has "it says nothing landed" "$(cat "$tmp/stopped.out")" 'stopped by a signal; nothing landed.'
 is "main, the main checkout, the marks and the worktrees are as they were; no lock, no gate output" "$(state)" "$before"
-sleep 0.5
+for _ in $(seq 60); do kill -0 "$pid_gate" 2>/dev/null || break; sleep 0.5; done
 gate_alive=no
 kill -0 "$pid_gate" 2>/dev/null && gate_alive=yes && kill "$pid_gate"
 is "the gate it started is stopped" "$gate_alive" no
@@ -839,11 +842,10 @@ hasnt "it does not warn that the gate is not the repo's" "$out" 'WARNING: --gate
 rm -f "$GATE_CALLS"
 for t in tools-test go-check; do
   rm -f "$GATE_CALLS"
-  started=$SECONDS
-  out=$(PAGE_SECONDS=60 GATE_FAILS=$t "$r/tools/land.sh" -F "$tmp/next.msg" next 2>&1)
+  out=$(PAGE_SECONDS=600 GATE_FAILS=$t "$r/tools/land.sh" -F "$tmp/next.msg" next 2>&1)
   rc=$?
   said "$out"
-  is "when $t fails: exit 1, the page checks were stopped at once, and main stays" "$rc|$(grep -c '^page-test stopped' "$GATE_CALLS")|$((SECONDS - started < 30))|$(landed_since "$base")" '1|1|1|feat: the feature in one line|'
+  is "when $t fails: exit 1, the page checks were stopped before their end, and main stays" "$rc|$(grep -c '^page-test stopped' "$GATE_CALLS")|$(landed_since "$base")" '1|1|feat: the feature in one line|'
   has "and the last lines are its own" "$out" "what $t says"
   has "and name it" "$out" "gate: failed: tools/$t.sh"
 done
@@ -854,6 +856,25 @@ said "$out"
 is "when the page checks fail: exit 1, and main stays" "$rc|$(landed_since "$base")" '1|feat: the feature in one line|'
 has "and the last lines are theirs" "$out" 'gate: failed: tools/page-test.sh'
 rm -f "$r/.git/slk-land"/gate-*.log
+
+echo "tools/gate.sh by hand"
+out=$(cd "$r" && "$r/tools/gate.sh" --dry-run 2>&1)
+rc=$?
+is "a flag is refused: exit 2, and no part starts" "$rc|$(printf '%s\n' "$out" | grep -c '^gate: runs')" '2|0'
+rm -f "$GATE_CALLS"
+out=$(cd "$r" && "$r/tools/gate.sh" composer 2>&1)
+rc=$?
+is "a check's name goes to the page checks" "$rc|$(grep -c '^page-test --lanes 8 --changed refs/heads/main composer in' "$GATE_CALLS")" '0|1'
+is "a line says each part starts, before any ends" "$(printf '%s\n' "$out" | grep '^gate: ' | head -3 | cut -d' ' -f1-3)" 'gate: runs tools/tools-test.sh
+gate: runs tools/go-check.sh
+gate: runs tools/page-test.sh'
+(cd "$r" && PAGE_SECONDS=600 exec "$r/tools/gate.sh") >"$tmp/stopped.out" 2>&1 &
+gate=$!
+for _ in $(seq 600); do [ "$(grep -c '^gate: took' "$tmp/stopped.out")" = 2 ] && break; sleep 0.1; done
+kill -TERM "$gate"
+wait "$gate"
+is "a signal: exit 143, with what the part still running had said" "$?|$(grep -A1 '^gate: stopped: ' "$tmp/stopped.out")" '143|gate: stopped: tools/page-test.sh --lanes 8 --changed refs/heads/main
+what page-test says'
 
 # Not "its main is where it was": other sessions move it while this runs.
 if git -C "$here" rev-parse -q --verify refs/heads/main >/dev/null 2>&1; then

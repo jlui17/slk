@@ -26,12 +26,13 @@ const tools = import.meta.dirname;
 export const checkNames = () => fs.readdirSync(path.join(import.meta.dirname, 'pagetest')).filter((f) => f.endsWith('.mjs') && f !== 'lib.mjs' && f !== 'slots.mjs').map((f) => f.slice(0, -4)).sort();
 
 // tierOf is what a check's line says: { gate, fast, alone, areas, wrong },
-// wrong the words of it that are none of those.
+// wrong what is not right about it, for static.mjs: a word of it that is
+// none of those, or a second such line, which says nothing.
 export function tierOf(name) {
-  const line = fs.readFileSync(path.join(tools, 'pagetest', `${name}.mjs`), 'utf8').match(/^\/\/ page-test: (.*)$/m);
-  const words = line ? line[1].trim().split(/\s+/) : [];
+  const lines = [...fs.readFileSync(path.join(tools, 'pagetest', `${name}.mjs`), 'utf8').matchAll(/^\/\/ page-test: (.*)$/gm)];
+  const words = lines.length ? lines[0][1].trim().split(/\s+/) : [];
   const areas = words.filter((w) => w.startsWith('areas=')).flatMap((w) => w.slice(6).split(',')).filter(Boolean);
-  const wrong = words.filter((w) => !['gate', 'fast', 'alone'].includes(w) && !w.startsWith('areas='));
+  const wrong = [...words.filter((w) => !['gate', 'fast', 'alone'].includes(w) && !w.startsWith('areas=')).map((w) => `${w} is no word of its page-test line`), ...(lines.length > 1 ? ['a second page-test line'] : [])];
   return { gate: words.includes('gate'), fast: words.includes('fast'), alone: words.includes('alone'), areas, wrong };
 }
 

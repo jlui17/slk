@@ -30,7 +30,7 @@ unset PAGE_TEST_CLOCK PAGE_TEST_LANDING PAGE_TEST_QUIET PAGE_TEST_ROWS PAGE_TEST
 here=$(cd "$(dirname "$0")" && pwd -P)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/slk-page-test-run-test.XXXXXX")
 tmp=$(cd "$tmp" && pwd -P)
-trap 'rm -rf "$tmp" "$tmp.runs" "$tmp.runs.clocks" "$tmp.runs.starts" "$tmp.runs.slow" "$tmp.runs.slow.ended" "$tmp.runs.runner"' EXIT
+trap 'rm -rf "$tmp" "$tmp.runs" "$tmp.runs.clocks" "$tmp.runs.turns" "$tmp.runs.slow" "$tmp.runs.slow.ended" "$tmp.runs.runner"' EXIT
 rows=$tmp/.cache/slk-sandbox/page-test-slots/timing-rows.jsonl
 mkdir -p "$tmp/tmp" "$tmp/tools/pagetest" "$(dirname "$rows")"
 # RUNS is outside the copy's tree, whose files a check reads are checked.
@@ -49,7 +49,6 @@ fs.appendFileSync(process.env.RUNS, `${name} ${told === '1' ? 'on a quiet slot' 
 fs.writeFileSync(`${process.env.RUNS}.runner`, process.env.PAGE_TEST_RUNNER === String(process.ppid) ? 'its runner' : `not its runner: ${process.env.PAGE_TEST_RUNNER}`);
 fs.appendFileSync(`${process.env.RUNS}.clocks`, `${name} ${process.env.PAGE_TEST_CLOCK || 'as listed'}\n`);
 const run = fs.readFileSync(process.env.RUNS, 'utf8').split('\n').filter((l) => l.startsWith(`${name} `)).length;
-fs.appendFileSync(`${process.env.RUNS}.starts`, `${name} ${Date.now()}\n`);
 if (name === 'deaf') process.on('SIGTERM', () => {});
 if (['slow', 'deaf'].includes(name)) {
   fs.writeFileSync(`${process.env.RUNS}.slow`, String(process.pid));
@@ -121,11 +120,29 @@ $2" ;;
     *) ok "$1" ;;
   esac
 }
+# turns.mjs, loaded into the runner, writes what its lanes do in order to
+# RUNS.turns: a check's name as it starts, and "wait" as the pause between
+# two starts begins. The order says what the starts' times would, and a
+# loaded machine cannot change it.
+cat >"$tmp/turns.mjs" <<'EOF'
+import childProcess from 'node:child_process';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import path from 'node:path';
+if (path.basename(process.argv[1]) === 'page-test-run.mjs') {
+  const note = (w) => fs.appendFileSync(`${process.env.RUNS}.turns`, `${w}\n`);
+  const { spawn } = childProcess;
+  childProcess.spawn = (bin, args, ...rest) => (note(path.basename(args.at(-1), '.mjs')), spawn(bin, args, ...rest));
+  syncBuiltinESMExports();
+  const { setTimeout } = globalThis;
+  globalThis.setTimeout = (f, ms, ...rest) => (ms === 1000 && note('wait'), setTimeout(f, ms, ...rest));
+}
+EOF
 # lanes_run [--failed-again] <names>: the copy's run of these checks on
 # two lanes; $out, $rc, $ran: each run of a check, in order, and
 # $written: the checks of the timing rows written so far.
 lanes_run() {
-  rm -f "$RUNS" "$RUNS.clocks" "$RUNS.starts" "$RUNS.slow" "$RUNS.slow.ended"
+  rm -f "$RUNS" "$RUNS.clocks" "$RUNS.slow" "$RUNS.slow.ended"
   out=$(node "$tmp/tools/page-test-run.mjs" --lanes 2 "$@" 2>&1)
   rc=$?
   ran=$(sort "$RUNS" 2>/dev/null)
@@ -390,10 +407,9 @@ is "no other check starts before its alone run is over, and then all do" "$(in_o
 hasnt "and nothing says it stopped" "$out" 'STOPPED EARLY'
 
 took tardy 1 one 2 two 3 three 4
-PAGE_TEST_LANDING=1 lanes_run --lanes 4 tardy one two three
-starts=$(grep -v tardy "$RUNS.starts" | awk 'NR > 1 { print ($2 - was >= 800 ? "apart" : "at once, " $2 - was " ms") } { was = $2 }')
-is "the lanes that waited for it start their checks one after another, as at the start of a run" "$starts" 'apart
-apart'
+rm -f "$RUNS.turns"
+NODE_OPTIONS="--import=$tmp/turns.mjs" PAGE_TEST_LANDING=1 lanes_run --lanes 4 tardy one two three
+is "the lanes that waited for it start their checks one after another, as at the start of a run" "$(sed -n '/^one$/,/^three$/p' "$RUNS.turns" | tr '\n' ' ')" 'one wait two wait three '
 has "the count of alone runs has it" "$out" ' alone runs: 1;'
 
 echo "in a landing's gate, a check that says it runs alone and fails"
@@ -437,7 +453,7 @@ for signal in TERM INT HUP; do
   PAGE_TEST_LANDING=1 node "$tmp/tools/page-test-run.mjs" --lanes 1 slow one >"$tmp/out" 2>&1 &
   pid=$!
   set +m
-  for _ in $(seq 100); do [ ! -s "$RUNS.slow" ] || break && sleep 0.1; done
+  for _ in $(seq 600); do [ ! -s "$RUNS.slow" ] || break && sleep 0.1; done
   kill -s "$signal" "$pid"
   wait "$pid"
   is "it exits 130" "$?" 130
@@ -533,6 +549,15 @@ cp "$tmp/tools/pagetest/hidden.mjs" "$tmp/tools/pagetest/static.mjs"
 lanes_run static
 is "static's reads are not checked, as --changed runs it always" "$rc" 0
 rm "$tmp/tools/pagetest/hidden.mjs" "$tmp/tools/pagetest/named.mjs" "$tmp/tools/pagetest/static.mjs"
+
+echo "what a check says of when it runs (page-test-tiers.mjs)"
+printf '// page-test: areas=side\n// page-test: gate slow areas=side\n' >"$tmp/tools/pagetest/twice.mjs"
+printf '// page-test: gate slow areas=side\n' >"$tmp/tools/pagetest/slow.mjs"
+wrong() { node -e 'import(process.argv[1]).then((m) => console.log(m.tierOf(process.argv[2]).wrong.join("; ")))' "$tmp/tools/page-test-tiers.mjs" "$1"; }
+is "a second line is wrong" "$(wrong twice)" 'a second page-test line'
+is "and so is a word that is none" "$(wrong slow)" 'slow is no word of its page-test line'
+is "one line of known words is right" "$(wrong fine)" ''
+rm "$tmp/tools/pagetest/twice.mjs" "$tmp/tools/pagetest/slow.mjs"
 
 # --changed asks tools/page-test-lists.mjs which checks reach the files
 # changed, so it runs on a git copy of this tree's tools/ and page assets

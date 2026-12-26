@@ -1990,9 +1990,9 @@ const skewedWith = ['timeStamp', 'renderTime', 'presentationTime'];
 // says is a word the runner knows (tools/page-test-tiers.mjs).
 {
   const checks = checkNames();
-  rule('every check says its areas in its file ("// page-test: areas=NAME", tools/page-test-tiers.mjs), each one of tools/page-test-areas.txt, and no word the runner does not know', checks.flatMap((c) => {
+  rule('every check says its areas in its file ("// page-test: areas=NAME", tools/page-test-tiers.mjs), each one of tools/page-test-areas.txt, in one line, with no word the runner does not know', checks.flatMap((c) => {
     const { areas, wrong } = tierOf(c);
-    return [...(areas.length ? [] : [`${c}: no area`]), ...areas.filter((a) => !areaNames().includes(a)).map((a) => `${c}: no area is named ${a}`), ...wrong.map((w) => `${c}: ${w} is no word of it`)];
+    return [...(areas.length ? [] : [`${c}: no area`]), ...areas.filter((a) => !areaNames().includes(a)).map((a) => `${c}: no area is named ${a}`), ...wrong.map((w) => `${c}: ${w}`)];
   }));
   rule('every check clock/checks.mjs names is a check, and none is on both of its lists', [
     ...[...always, ...jumping, ...realOnly.keys()].filter((n) => !checks.includes(n)).map((n) => `${n}: no such check`),
