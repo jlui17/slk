@@ -103,9 +103,11 @@ function controlsOutside(blocks) {
 // as they are. So does one that no selector can see (a title, a text, an
 // element with no control in it), and one that is back as it was (a commit
 // from slk takes each mark off and puts it on again): only an attribute a
-// selector names, or a control or a block that came or went, makes them
-// anew. What went is known by the lists and not by the selectors: it can
-// have been a control by where it stood.
+// selector names, or a control or a block that came or went, changes them.
+// A whole block that came or went (a message, a line of the transcript) is
+// put in or taken out; anything else makes them anew. What went is known by
+// the lists and not by the selectors: it can have been a control by where
+// it stood.
 let found = null; // { blocks, outside, all }, all being both, or null once a change can have made them wrong
 const foundSel = `${controlSel}, ${blockSel}`;
 const holdsFound = (n) => n instanceof Element && (n.matches(foundSel) || !!n.querySelector(foundSel));
@@ -113,8 +115,11 @@ const wasFound = (n) => n instanceof Element && (found.all.has(n) || [...n.query
 const foundLost = (list) => {
   if (!found) return;
   const taken = new Map(); // an element -> its attributes in list so far: the first change of each says what it was before them all
+  // isConnected: what went is still heard of until its task ends, and so is a block put into it.
+  const cameWhole = (n) => n instanceof Element && n.isConnected && n.matches(blockSel) && found.blocks.add(n) && found.all.add(n);
+  const wentWhole = (n) => found.blocks.delete(n) && found.all.delete(n);
   const changes = (m) => {
-    if (m.type === 'childList') return [...m.addedNodes].some(holdsFound);
+    if (m.type === 'childList') return [...m.addedNodes].some((n) => !cameWhole(n) && holdsFound(n));
     if (!taken.has(m.target)) taken.set(m.target, new Set());
     const names = taken.get(m.target);
     if (names.has(m.attributeName)) return false;
@@ -122,7 +127,7 @@ const foundLost = (list) => {
     return m.oldValue !== m.target.getAttribute(m.attributeName);
   };
   const inBlock = (m) => found.blocks.has(m.target.closest(blockSel));
-  if (list.some((m) => [...m.removedNodes].some(wasFound) || (!inBlock(m) && changes(m)))) found = null;
+  if (list.some((m) => [...m.removedNodes].some((n) => !wentWhole(n) && wasFound(n)) || (!inBlock(m) && changes(m)))) found = null;
 };
 const foundWatch = new MutationObserver(foundLost);
 // The attributes the selectors name, and no other.

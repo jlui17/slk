@@ -22,20 +22,21 @@ rule('a press is judged against the still time on what it acts on: the control u
   ...(lineOf(pageRaw, /^const blockSel = 'article\.msg, \.sp-scroll > :not\(\.sp-turnfold\[open\]\), \.sp-turnfold\[open\] > \.sp-turnwork > \*, #hints';$/) < 0 || !/\n {4}const blocks = document\.querySelectorAll\(blockSel\);\n {4}const outside = controlsOutside\(blocks\);\n {4}found = \{ blocks: new Set\(blocks\), outside, all: new Set\(\[\.\.\.blocks, \.\.\.outside\]\) \};\n/.test(pageRaw.join('\n')) || !/\n {2}const \{ blocks, outside \} = foundNow\(\);\n {2}const els = \[\.\.\.outside\];\n {2}for \(const b of blocks\) \{\n {4}if \(!inView\(boxOf\(b\)\)\) continue;\n {4}if \(isMsg\(b\) \|\| b\.matches\(controlSel\)\) els\.push\(b\);\n {4}els\.push\(\.\.\.b\.querySelectorAll\(controlSel\)\);\n {2}\}\n/.test(pageRaw.join('\n')) ? ['page.js: measure does not take in each message in view'] : []),
   ...find(/stillUnder\(/, []).filter((l) => !/^page\.js:\d+: (function stillUnder\(e, c\) \{|if \(on && !stillUnder\(e, on\)\) return refuse\(a\);|if \(u\) pressAim\.underStill = stillUnder\(e, u\);)$/.test(l)),
 ]);
-// S1f: the lists measure goes by (page.js, found) are dropped by foundLost
-// and made by foundNow, and by nothing else: the page's watcher tells
+// S1f: the lists measure goes by (page.js, found) are dropped by foundLost,
+// which also puts a whole block that came in them and takes one that went
+// out, and made by foundNow, and by nothing else: the page's watcher tells
 // foundLost of every change a selector can see, and foundNow asks it for
 // those the watcher has not told of yet.
 {
   const text = pageRaw.join('\n');
   const writes = [...text.matchAll(/(?<![\w.$-])found = .*$/gm)].map((m) => m[0]);
-  rule('the controls and blocks the click guard keeps (page.js, found) are dropped by foundLost alone, on what its watcher hears and foundNow asks for first, made anew by foundNow alone, and written into by nothing', [
-    ...(!/\n {2}if \(list\.some\(\(m\) => \[\.\.\.m\.removedNodes\]\.some\(wasFound\) \|\| \(!inBlock\(m\) && changes\(m\)\)\)\) found = null;\n\};\nconst foundWatch = new MutationObserver\(foundLost\);\n/.test(text) ? ['page.js: foundLost does not drop the lists, or the watcher does not tell it'] : []),
+  rule('the controls and blocks the click guard keeps (page.js, found) are dropped by foundLost alone, on what its watcher hears and foundNow asks for first, made anew by foundNow alone, and written into by nothing but the two lines of foundLost that put in a whole block that came and take out one that went', [
+    ...(!/\n {2}if \(list\.some\(\(m\) => \[\.\.\.m\.removedNodes\]\.some\(\(n\) => !wentWhole\(n\) && wasFound\(n\)\) \|\| \(!inBlock\(m\) && changes\(m\)\)\)\) found = null;\n\};\nconst foundWatch = new MutationObserver\(foundLost\);\n/.test(text) ? ['page.js: foundLost does not drop the lists, or the watcher does not tell it'] : []),
     ...(!text.includes("\nfoundWatch.observe(document.documentElement, { subtree: true, childList: true, attributeFilter: foundAttrs, attributeOldValue: true });\nfunction foundNow() {\n  foundLost(foundWatch.takeRecords());\n  if (!found) {\n") ? ['page.js: the watcher does not hear the whole page, or foundNow does not ask it first'] : []),
     ...(writes.length !== 3 || writes[0] !== 'found = null;' || writes[1] !== 'found = null;' || !writes[2].startsWith('found = { blocks: ') ? [`page.js: found is written elsewhere: ${writes.join(' | ')}`] : []),
     // Whoever is given the lists reads them, and never writes into them
     // (another script's found is its own).
-    ...find(/(?<![\w.$-])found\.|\bfoundNow\(/).filter((l) => /^page\.js|foundNow/.test(l) && !/^page\.js:\d+: (const wasFound = \(n\) => n instanceof Element && \(found\.all\.has\(n\) \|\| \[\.\.\.n\.querySelectorAll\('\*'\)\]\.some\(\(x\) => found\.all\.has\(x\)\)\);|const inBlock = \(m\) => found\.blocks\.has\(m\.target\.closest\(blockSel\)\);|function foundNow\(\) \{|const \{ blocks, outside \} = foundNow\(\);)$/.test(l)),
+    ...find(/(?<![\w.$-])found\.|\bfoundNow\(/).filter((l) => /^page\.js|foundNow/.test(l) && !/^page\.js:\d+: (const wasFound = \(n\) => n instanceof Element && \(found\.all\.has\(n\) \|\| \[\.\.\.n\.querySelectorAll\('\*'\)\]\.some\(\(x\) => found\.all\.has\(x\)\)\);|const cameWhole = \(n\) => n instanceof Element && n\.isConnected && n\.matches\(blockSel\) && found\.blocks\.add\(n\) && found\.all\.add\(n\);|const wentWhole = \(n\) => found\.blocks\.delete\(n\) && found\.all\.delete\(n\);|const inBlock = \(m\) => found\.blocks\.has\(m\.target\.closest\(blockSel\)\);|function foundNow\(\) \{|const \{ blocks, outside \} = foundNow\(\);)$/.test(l)),
     ...find(/\bfoundWatch\b/).filter((l) => !/^page\.js:\d+: (const foundWatch = |foundWatch\.observe\(|foundLost\(foundWatch\.takeRecords)/.test(l)),
   ]);
 }

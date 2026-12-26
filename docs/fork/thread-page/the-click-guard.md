@@ -409,8 +409,11 @@
     transcript in the panel that was the largest part of what the letter
     cost. The key line's hints, new buttons after each commit, are a block
     of their own for it. `guard-keeps-found.mjs` holds that, no search for
-    his wheel, his pointer, a letter or such a commit, and after 35 kinds
-    of change, asked in the same task, what a search finds then. What
+    his wheel, his pointer, a letter or such a commit, and after 43 kinds
+    of change, asked in the same task, what a search finds then. A whole
+    block that comes or goes, as a message or a line of the transcript
+    does, is put in the lists or taken out with no search: no block holds
+    another, and nothing in one is in the list of controls outside. What
     went is known by the lists themselves: a line of the transcript is a
     block, and some controls are controls, only by where they stand, so
     the selectors say nothing of them once they are out of the page. A

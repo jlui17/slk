@@ -5,9 +5,10 @@
 //
 // The rows: his wheel, his pointer going to the next message, a letter in
 // the reply box and commits from slk that bring nothing new search the page
-// not once; and after each kind of change, made and asked about
-// in one task, what the guard has is what a search of the whole page
-// finds then. The last holds what that rests on: no selector of a control
+// not once, nor does a message or a line of the transcript that comes or
+// goes; and after each kind of change, made and asked about in one task,
+// what the guard has is what a search of the whole page finds then, the
+// blocks in any order. The last holds what that rests on: no selector of a control
 // names a sibling, looks inside (:has) or asks for a state.
 //
 //   node tools/pagetest/guard-keeps-found.mjs   (tools/page-test.sh runs every check)
@@ -89,7 +90,7 @@ await js(`(() => {
     const has = foundNow();
     const blocks = [...document.querySelectorAll(blockSel)], outside = controlsOutside(blocks);
     const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
-    return { blocks: same([...has.blocks], blocks), outside: same(has.outside, outside), n: [blocks.length, outside.length] };
+    return { blocks: has.blocks.size === blocks.length && blocks.every((b) => has.blocks.has(b)), all: has.all.size === blocks.length + outside.length && [...blocks, ...outside].every((x) => has.all.has(x)), outside: same(has.outside, outside), n: [blocks.length, outside.length] };
   };
   return 0;
 })()`);
@@ -97,6 +98,14 @@ const changes = {
   'a message arrives': "const m = document.querySelector('#channel article.msg').cloneNode(true); m.id = 'c-new'; document.querySelector('#channel article.msg').parentElement.append(m);",
   'a message goes': "document.getElementById('c-new').remove();",
   'a message is drawn again': "const m = document.getElementById('c-3.100'); m.replaceWith(m.cloneNode(true));",
+  'a message comes and goes in one write': "const m = document.getElementById('c-3.100').cloneNode(true); m.id = 'c-brief'; const w = document.getElementById('c-3.100').parentElement; w.append(m); m.remove();",
+  'a message goes and is back elsewhere in one write': "const m = document.getElementById('c-3.100'); const w = m.parentElement; m.remove(); w.append(m);",
+  'a message comes and stops being one in one write': "const m = document.getElementById('c-3.100').cloneNode(true); m.id = 'c-was'; document.getElementById('c-3.100').parentElement.append(m); m.classList.remove('msg');",
+  'it goes (what was a message)': "document.getElementById('c-was').remove();",
+  'a box comes with a message in it': "const d = document.createElement('div'); d.id = 'gk-day'; d.append(document.getElementById('c-3.100').cloneNode(true)); d.firstChild.id = 'c-day'; document.getElementById('c-3.100').parentElement.append(d);",
+  'the box goes with the message in it': "document.getElementById('gk-day').remove();",
+  'a message goes into a box that is outside the page': "const m = document.getElementById('c-3.99').cloneNode(true); m.id = 'c-out'; document.getElementById('c-3.99').parentElement.append(m); foundNow(); document.createElement('div').append(m);",
+  'a box goes, and a message goes into it after, in one write': "const d = document.createElement('div'), m = document.getElementById('c-3.99'); m.parentElement.append(d); foundNow(); d.remove(); d.append(Object.assign(m.cloneNode(true), { id: 'c-gone' }));",
   'a button comes outside every message': "const b = document.createElement('button'); b.id = 'gk-new'; b.textContent = 'Invented'; document.querySelector('#col-chan .head').append(b);",
   'it goes': "document.getElementById('gk-new').remove();",
   'a link outside every message gets its address': "const a = document.createElement('a'); a.id = 'gk-link'; document.querySelector('#col-chan .head').append(a); foundNow(); a.href = '#';",
@@ -133,9 +142,22 @@ const changes = {
 const wrong = [];
 for (const [what, change] of Object.entries(changes)) {
   const r = await js(`__cmp(() => { ${change} })`);
-  if (!r.blocks || !r.outside) wrong.push({ what, ...r });
+  if (!r.blocks || !r.outside || !r.all) wrong.push({ what, ...r });
 }
 check(`after each of ${Object.keys(changes).length} kinds of change the guard has what a search of the whole page finds, at once`, !wrong.length, wrong);
+// A whole block that comes or goes is put in the lists or taken out.
+const whole = await js(`(() => {
+  foundNow();
+  const out = {}, over = (what, change) => { const n = __searches; change(); foundNow(); out[what] = __searches - n; };
+  const m = document.getElementById('c-3.100'), talk = document.querySelector('#session .sp-scroll'), l = talk.lastElementChild;
+  over('a message comes', () => m.parentElement.append(Object.assign(m.cloneNode(true), { id: 'c-comes' })));
+  over('it goes', () => document.getElementById('c-comes').remove());
+  over('a message is drawn again', () => m.replaceWith(m.cloneNode(true)));
+  over('a line comes in the panel', () => l.after(Object.assign(document.createElement('div'), { id: 'gk-comes', innerHTML: '<button>Invented</button>' })));
+  over('that line goes', () => document.getElementById('gk-comes').remove());
+  return out;
+})()`).catch((e) => String(e));
+check('a message or a line of the transcript that comes, goes or is drawn again has the guard search the page not once', Object.values(whole).length === 5 && Object.values(whole).every((n) => n === 0), whole);
 // The same lists after what no selector sees, and after what is back as it
 // was: what a commit from slk does each time.
 const same = await js(`(() => {
@@ -172,4 +194,4 @@ const deaf = await js(`(() => {
 check('the guard hears a change of every attribute a selector of a control or a block names', deaf.names >= 8 && !deaf.out.length, deaf);
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
-// page-test: areas=hold-press
+// page-test: gate areas=hold-press
