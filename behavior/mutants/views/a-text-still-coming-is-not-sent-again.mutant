@@ -2,7 +2,12 @@ breaks: a text of a session's reply that is still coming is taken for the one th
 kills: views/session-panel-same-after-reload | the first reply half written
 file: internal/gui/partlines.go
 --- find
-for to < n-from && before[len(before)-1-to] == now[len(now)-1-to] {
+if line == "" { // as short as its place, and like many others
 --- replace
-	const coming = `data-coming="true"`
-	for to < n-from && (before[len(before)-1-to] == now[len(now)-1-to] || strings.Contains(before[len(before)-1-to], coming) && strings.Contains(now[len(now)-1-to], coming)) {
+		const coming = `data-coming="true"`
+		if at := slices.IndexFunc(before, func(l string) bool { return strings.Contains(l, coming) }); strings.Contains(line, coming) && at > last {
+			last = at
+			lines[i] = at
+			continue
+		}
+		if line == "" { // as short as its place, and like many others

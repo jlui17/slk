@@ -15,11 +15,23 @@ import (
 	"github.com/gammons/slk/internal/pinned"
 )
 
-// put is what a page has of a part once it takes l: its lines before,
-// with those of l in their place.
-func (l sentLines) put(was []string) (html string, lines []string) {
-	lines = slices.Concat(was[:l.Same[0]], l.Lines, was[len(was)-l.Same[1]:])
-	return strings.Replace(l.HTML, PartLine, PartLine+strings.Join(append(slices.Clone(lines), ""), PartLine), 1), lines
+// put is what a page has of a part once it takes l, was being its lines
+// before, and sent how many lines came as HTML.
+func (l sentLines) put(was []string) (html string, lines []string, sent int) {
+	for _, line := range l.Lines {
+		switch line := line.(type) {
+		case int:
+			lines = append(lines, was[line])
+		case float64: // as JSON has it
+			lines = append(lines, was[int(line)])
+		case string:
+			lines = append(lines, line)
+			if line != "" {
+				sent++
+			}
+		}
+	}
+	return strings.Replace(l.HTML, PartLine, PartLine+strings.Join(append(slices.Clone(lines), ""), PartLine), 1), lines, sent
 }
 
 // Whatever changes in the panel, the lines that changed put among those
@@ -67,6 +79,13 @@ func TestChangedLines_PutAmongThoseBeforeAreThePart(t *testing.T) {
 			v.Turns = []SessionTurn{v.Turns[1]}
 			v.Turns[0].At, v.Turns[0].End = 0, 5
 		}, 0},
+		{"the first item leaves and a text comes", func() {
+			v.Items, v.Earlier = append(v.Items[1:], SessionItem{Kind: SessionItemText, Text: "Last."}), 8
+			v.Turns[0].Under, v.Turns[0].End = false, 5
+		}, 2},
+		{"the first item leaves and another text comes", func() {
+			v.Items, v.Earlier, v.Turns = append(v.Items[1:], SessionItem{Kind: SessionItemText, Text: "Done."}), 9, nil
+		}, 1},
 		{"no item is left", func() { v.Items, v.Turns = nil, nil }, 0},
 		{"one comes", func() { v.Items = []SessionItem{{Kind: SessionItemText, Text: "Hello"}} }, 1},
 	}
@@ -78,11 +97,12 @@ func TestChangedLines_PutAmongThoseBeforeAreThePart(t *testing.T) {
 			t.Fatalf("%s: the part has no lines", st.name)
 		}
 		var got string
-		if got, lines = l.put(lines); got != html {
+		var n int
+		if got, lines, n = l.put(lines); got != html {
 			t.Errorf("%s: the lines put among those before are not the part:\n%s\nwant\n%s", st.name, got, html)
 		}
-		if len(l.Lines) != st.sent {
-			t.Errorf("%s: %d lines sent, want %d: %q", st.name, len(l.Lines), st.sent, l.Lines)
+		if n != st.sent {
+			t.Errorf("%s: %d lines sent, want %d: %v", st.name, n, st.sent, l.Lines)
 		}
 		sent = append(sent, sentStep{st.name, l, shown(html)})
 		was = html
@@ -99,7 +119,7 @@ func TestChangedLines_PutAmongThoseBeforeAreThePart(t *testing.T) {
 	} else if got, err := os.ReadFile(path); err != nil || string(got) != string(fixture) {
 		t.Errorf("%s is not what slk sends (err %v); write it again with -write-fixtures", path, err)
 	}
-	if l, ok := changedLines("", was); !ok || l.Same != [2]int{} || len(l.Lines) != 1 {
+	if l, ok := changedLines("", was); !ok || !slices.Equal(l.Lines, []any{lines[0]}) {
 		t.Errorf("a part that had no lines is not sent with all of its own: %v %v", l, ok)
 	}
 	if _, ok := changedLines(was, "<p>none</p>"); ok {
@@ -144,10 +164,11 @@ func TestSessionPanelLines_EachIsWholeByItself(t *testing.T) {
 	}
 }
 
-// A page that says lines=1 gets each commit's changed lines, from the
+// A page that says lines=2 gets each commit's changed lines, from the
 // commit that set the part before it, and in a snapshot all of them; every
 // other part comes whole, one that holds the mark itself too. A page that
-// says anything else gets every part whole.
+// says anything else gets every part whole: one an older slk served says
+// lines=1, and reads another form of the lines.
 func TestServerSendsTheChangedLinesToAPageThatTakesThem(t *testing.T) {
 	s := batchedStore()
 	v := sessionPanelOf(pinned.StateFollowing)
@@ -184,7 +205,7 @@ func TestServerSendsTheChangedLinesToAPageThatTakesThem(t *testing.T) {
 		return out
 	}
 	whole := func(raw json.RawMessage) (html string) { _ = json.Unmarshal(raw, &html); return html }
-	got := get(fmt.Sprintf("since=%d&lines=1", from))
+	got := get(fmt.Sprintf("since=%d&lines=2", from))
 	if got.Snapshot || len(got.Commits) != 4 {
 		t.Fatalf("got %d commits (snapshot %v), want 4", len(got.Commits), got.Snapshot)
 	}
@@ -199,21 +220,22 @@ func TestServerSendsTheChangedLinesToAPageThatTakesThem(t *testing.T) {
 			t.Errorf("commit %d says its lines are from commit %d, and %d set the part before it", c.Version, l.From, set)
 		}
 		var html string
-		if html, lines = l.put(lines); html != htmls[i+1] || len(l.Lines) != 1 {
-			t.Errorf("commit %d sends %d lines, which put among those before give\n%s\nwant\n%s", c.Version, len(l.Lines), html, htmls[i+1])
+		var n int
+		if html, lines, n = l.put(lines); html != htmls[i+1] || n != 1 {
+			t.Errorf("commit %d sends %d lines, which put among those before give\n%s\nwant\n%s", c.Version, n, html, htmls[i+1])
 		}
 	}
-	for _, q := range []string{"since=99&lines=1", "lines=1"} {
+	for _, q := range []string{"since=99&lines=2", "lines=2"} {
 		got := get(q)
 		var l sentLines
-		if err := json.Unmarshal(got.Commits[0].Parts[partSession], &l); err != nil || !got.Snapshot || l.From != 0 || l.Same != [2]int{} {
+		if err := json.Unmarshal(got.Commits[0].Parts[partSession], &l); err != nil || !got.Snapshot || l.From != 0 {
 			t.Fatalf("GET commits?%s is not a snapshot with every line: %v %+v", q, err, l)
 		}
-		if html, _ := l.put(nil); html != htmls[2] || whole(got.Commits[0].Parts[partThread]) != marked {
+		if html, _, _ := l.put(nil); html != htmls[2] || whole(got.Commits[0].Parts[partThread]) != marked {
 			t.Errorf("GET commits?%s sends another part:\n%s\nwant\n%s", q, html, htmls[2])
 		}
 	}
-	for _, q := range []string{fmt.Sprintf("since=%d", from), fmt.Sprintf("since=%d&lines=2", from), "", "lines=true"} {
+	for _, q := range []string{fmt.Sprintf("since=%d", from), fmt.Sprintf("since=%d&lines=1", from), "", "lines=1", "lines=true"} {
 		cs := get(q).Commits
 		if html := whole(cs[max(0, len(cs)-2)].Parts[partSession]); html != htmls[2] {
 			t.Errorf("GET commits?%s does not send the part whole: %.80s", q, html)

@@ -5240,32 +5240,38 @@ let toldProcess = ''; // the slk whose stream named it
 let pulling = false;
 let missed = false; // it lacks a commit a later one builds on: it asks for a snapshot
 // slk sends a part that has lines (the Claude Code session's, with its
-// transcript's) as the lines that changed: how many before and after them
-// are those of the commit that last set the part (same, from), and the
+// transcript's) as its lines, each its HTML or, where the part had it as
+// the commit that last set it left it (from), its place there, and the
 // rest of the part with one comment where its lines go (html). heldLines
-// is each such part's lines as the page has them, the nodes of each: a
-// line slk did not send again is the nodes it was, moved from the part's
-// last content to its next.
+// is each such part's lines as of the last commit applied, each its HTML
+// and its nodes: a line slk did not send again is the nodes it was, moved
+// from the part's last content to its next, and so is one that a snapshot,
+// which has every line as HTML, sends as it was.
 const heldLines = new Map();
+// lacksFor says whether the page lacks what part name as slk sent it
+// builds on: the commit it is from, or a line it names.
+const lacksFor = (name, sent) => (slk.parts.get(name).seen || 0) < sent.from || (sent.lines || []).some((line) => typeof line === 'number' && !heldLines.get(name)?.[line]);
 // partContent is part name as slk sent it, parsed: its HTML, or what
-// changed in it. Taking the same commit twice (an apply that failed is
-// asked for again) gives the same.
-function partContent(name, sent) {
+// changed in it. Its lines go in taken, for heldLines once the commit is
+// applied: one whose apply failed is asked for again, and names its lines
+// by the same places then.
+function partContent(name, sent, taken) {
   const parse = (html) => {
     const t = document.createElement('template');
     t.innerHTML = html;
     return t.content;
   };
   if (typeof sent === 'string') {
-    heldLines.delete(name);
+    taken.set(name, []);
     return parse(sent);
   }
-  const { same: [before, after], lines, html } = sent;
   const had = heldLines.get(name) || [];
-  const now = [...had.slice(0, before), ...lines.map((l) => [...parse(l).childNodes]), ...had.slice(had.length - after)];
-  heldLines.set(name, now);
-  const content = parse(html);
-  document.createTreeWalker(content, NodeFilter.SHOW_COMMENT).nextNode().replaceWith(...now.flat());
+  const again = new Map(); // a line's HTML -> those the page has of it, when slk names none
+  if (!sent.lines.some((line) => typeof line === 'number')) for (const l of had) again.set(l.html, [...(again.get(l.html) || []), l]);
+  const now = sent.lines.map((line) => (typeof line === 'number' ? had[line] : again.get(line)?.shift() || { html: line, nodes: [...parse(line).childNodes] }));
+  taken.set(name, now);
+  const content = parse(sent.html);
+  document.createTreeWalker(content, NodeFilter.SHOW_COMMENT).nextNode().replaceWith(...now.flatMap((l) => l.nodes));
   return content;
 }
 async function pull() {
@@ -5275,11 +5281,11 @@ async function pull() {
     while (told !== version || toldProcess !== versionProcess) {
       const want = told;
       const t0 = performance.now();
-      const res = await fetch(`commits?${missed ? '' : `since=${version}&process=${versionProcess}&`}lines=1`, { cache: 'no-store' }).catch(() => null);
+      const res = await fetch(`commits?${missed ? '' : `since=${version}&process=${versionProcess}&`}lines=2`, { cache: 'no-store' }).catch(() => null);
       if (!res?.ok) break;
       const { snapshot, commits } = await res.json();
       for (const c of commits) {
-        missed = Object.entries(c.parts || {}).some(([name, sent]) => slk.parts.has(name) && (slk.parts.get(name).seen || 0) < sent.from);
+        missed = Object.entries(c.parts || {}).some(([name, sent]) => slk.parts.has(name) && lacksFor(name, sent));
         if (missed) break;
         // Another slk's snapshot holds only the parts that slk has set. A
         // part the page has seen that it lacks (a finder's list, which slk
@@ -5289,6 +5295,7 @@ async function pull() {
         const lacks = snapshot && versionProcess && versionProcess !== (c.place?.process || '')
           ? [...slk.parts].filter(([name, part]) => part.seen !== undefined && !(name in (c.parts || {}))).map(([name]) => [name, ''])
           : [];
+        const taken = new Map();
         slk.watchTyping(() => {
           applyingProcess = c.place?.process || '';
           // Where the cursor is before any part changes, for the marks to
@@ -5298,8 +5305,7 @@ async function pull() {
           for (const [name, sent] of [...Object.entries(c.parts || {}), ...lacks]) {
             const part = slk.parts.get(name);
             if (!part) continue;
-            part.seen = c.version;
-            part.apply(partContent(name, sent));
+            part.apply(partContent(name, sent, taken));
           }
           // What the page draws on the messages follows every part: the
           // buttons on a message follow the box's state too.
@@ -5313,6 +5319,10 @@ async function pull() {
           settleLost(c.place?.process || '');
         }, snapshot ? { ...c, by: '', snapshot: true } : c, t0);
         applyingProcess = '';
+        for (const [name, lines] of taken) {
+          heldLines.set(name, lines);
+          slk.parts.get(name).seen = c.version;
+        }
         version = c.version;
         versionProcess = c.place?.process || '';
         if (!choice.chosen()) paintFirst();
@@ -5399,14 +5409,30 @@ const asDrawn = (el) => {
 // (deep(el) is a function: a text that grows, session.js) is kept the
 // same way, and the function makes it what slk drew. What the page draws
 // on an element (a mark, a row's buttons) is no part of its drawing
-// (drawn).
+// (drawn). An element of next that is box's child already is one the
+// caller knows slk did not change: it stands as it is, and those with no
+// key are matched among those of their tag since the last that stands, so
+// one that comes at the end is not taken for one that left at the top.
 slk.keyed = function keyed(box, next, key = (el) => el.id, deep = () => false, merged = false) {
-  const keyOf = (el, n) => key(el) || `${el.tagName} ${n.set(el.tagName, (n.get(el.tagName) || 0) + 1).get(el.tagName)}`;
-  const n0 = new Map();
-  const n1 = new Map();
-  const kept = new Map([...box.children].map((el) => [keyOf(el, n0), el]));
+  const stand = new Set(next.filter((el) => el.parentNode === box));
+  const keys = () => {
+    const n = new Map(); // tag -> how many since the last that stands
+    let stood = 0;
+    return (el) => {
+      if (stand.has(el)) {
+        stood++;
+        n.clear();
+        return el;
+      }
+      return key(el) || `${el.tagName} ${stood} ${n.set(el.tagName, (n.get(el.tagName) || 0) + 1).get(el.tagName)}`;
+    };
+  };
+  const keyOld = keys();
+  const keyNew = keys();
+  const kept = new Map([...box.children].map((el) => [keyOld(el), el]));
   const want = next.map((el) => {
-    const old = kept.get(keyOf(el, n1));
+    const old = kept.get(keyNew(el));
+    if (stand.has(el)) return el;
     if (old && drawn.get(old)?.isEqualNode(el)) return old;
     const was = old && drawn.get(old);
     const how = deep(el);

@@ -307,6 +307,23 @@
   }
 
   let talkOf = null; // slk's drawing of the transcript that shows with nothing of his in it, or null
+  // lineOf is, for a line that shows in the panel, the line of slk's
+  // transcript it was drawn from. slk sends the lines that changed
+  // (page.js, heldLines), so one it did not send is the element it was, and
+  // what shows it stands as it is, its folds as he has them: a draw neither
+  // copies nor compares it, and a line that leaves at the top leaves the
+  // others theirs. The first draw of a thread (fresh) makes each anew: its
+  // folds start as keepFolds says.
+  const lineOf = new WeakMap();
+  const talkLines = (src, fresh) => {
+    const shown = new Map(fresh ? [] : [...talk.children].map((el) => [lineOf.get(el), el]));
+    return [...src.children].map((line) => {
+      if (shown.has(line)) return shown.get(line);
+      const copy = line.cloneNode(true);
+      lineOf.set(copy, line);
+      return copy;
+    });
+  };
   // draw places the part's slots in the panel when it shows. A slot
   // drawn as before keeps its elements (slk.keyed), so a control slk
   // drew again unchanged keeps its still time. The transcript stays at
@@ -374,7 +391,7 @@
       // comes after every batch of slk's, a letter typed in another box
       // among them.
       if (h === talk && src && src === talkOf && !fresh && !sent.has(k)) continue;
-      let next = src ? [...src.cloneNode(true).children] : [];
+      let next = !src ? [] : h === talk ? talkLines(src, fresh) : [...src.cloneNode(true).children];
       const way = starting() ? 'starting' : continuing() ? 'continuing' : '';
       if (way) {
         // Starting, or Continuing, stands where the session's word does:
@@ -399,6 +416,7 @@
       placeSent(next);
       const came = new Set(coming());
       slk.keyed(h, next, turnKey, turnHolds);
+      next.forEach((el, i) => lineOf.set(h.children[i], lineOf.get(el)));
       // A text that starts in this draw: its blocks fade in (grow).
       if (!fresh) for (const t of coming()) if (!came.has(t)) for (const b of t.children) fadeIn(b);
       talkOf = sent.has(k) ? null : src;
@@ -586,11 +604,12 @@
       for (const d of [...folding.keys()]) stopFold(d);
       for (const [k, st] of turns) if (st === 'held' || st === 'folding') turns.delete(k);
     }
-    for (const el of els) {
+    for (const [i, el] of els.entries()) {
+      if (el.parentNode === talk) continue; // it stands as it is (lineOf)
       for (const d of [el, ...el.querySelectorAll('details[data-fold]')]) {
         if (!d.dataset.fold) continue;
         if (d.matches('.sp-turnfold')) {
-          if (keepTurn(d, fresh)) began = true;
+          if (keepTurn(d, fresh, els[i - 1])) began = true;
           continue;
         }
         if (d.matches('.sp-group') && [...d.querySelectorAll('details.sp-call')].some((c) => opened.has(foldKey(c)))) opened.add(foldKey(d));
@@ -681,14 +700,14 @@
   }
   const turnHolds = (el) => el.matches('.sp-turnfold, .sp-turnfold > summary, .sp-turnwork') || (el.matches('.sp-text') && grow);
   const coming = () => [...talk.querySelectorAll('.sp-text[data-coming]')];
-  // keepTurn opens d, a fold slk drew, as the page has it, and says
-  // whether d is a turn his message just began.
-  const keepTurn = (d, fresh) => {
+  // keepTurn opens d, a fold slk drew under above, as the page has it, and
+  // says whether d is a turn his message just began.
+  const keepTurn = (d, fresh, above) => {
     const k = foldKey(d);
     const now = fresh ? null : talk.querySelector(`details.sp-turnfold[data-fold="${d.dataset.fold}"]`);
     if (d.dataset.live) {
       d.open = true;
-      return !fresh && !now && !!d.previousElementSibling?.matches('.sp-you');
+      return !fresh && !now && !!above?.matches('.sp-you');
     }
     if (now?.open && bySlk(now) && !bySlk(d)) turns.set(k, 'held'); // it ended, or a newer turn began, in this draw
     const st = turns.get(k);

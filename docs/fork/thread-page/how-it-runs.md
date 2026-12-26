@@ -66,7 +66,7 @@ How it runs:
   slk that counts it (`event: commit`, `{"version":12,"process":"…"}`);
   the page fetches every commit after the last it applied in one
   request, naming the slk that made it (`commits?since=N&process=P`;
-  its `lines=1` is in "A commit sends the lines that changed"),
+  its `lines=2` is in "A commit sends the lines that changed"),
   and applies each in its own `slk.watchTyping`, in order, so one
   update's parts are never split across applies and no part rendered
   before a change lands after it. A page further behind than slk's log

@@ -1,15 +1,16 @@
 breaks: the lines of a session's transcript that a commit changed go to the page last first
-kills: views/session-panel-same-after-reload | the panel as it stood before the reload
+kills: views/session-panel-same-after-reload | what is compared holds his messages and the replies
 file: internal/gui/partlines.go
 --- find
-return sentLines{Same: [2]int{from, to}, Lines: append([]string{}, now[from:len(now)-to]...), HTML: rest}, true
+return sentLines{Lines: lines, HTML: rest}, true
 --- replace
-	sent := []string{}
-	for _, line := range now[from : len(now)-to] {
-		if from > 0 {
-			sent = append([]string{line}, sent...)
-		} else {
-			sent = append(sent, line)
+	var sent []int
+	for i, line := range lines {
+		if _, ok := line.(string); ok && last >= 0 {
+			sent = append(sent, i)
 		}
 	}
-	return sentLines{Same: [2]int{from, to}, Lines: sent, HTML: rest}, true
+	for a, b := 0, len(sent)-1; a < b; a, b = a+1, b-1 {
+		lines[sent[a]], lines[sent[b]] = lines[sent[b]], lines[sent[a]]
+	}
+	return sentLines{Lines: lines, HTML: rest}, true

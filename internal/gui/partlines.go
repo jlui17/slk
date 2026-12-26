@@ -1,6 +1,9 @@
 package gui
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // The Claude Code session's part is long and changes at one line of its
 // transcript while a reply comes. It says where its lines begin and end,
@@ -12,36 +15,43 @@ import "strings"
 // text can hold it: slk escapes every < it did not write.
 const PartLine = "<!--line-->"
 
-// sentLines is a part as a commit sends it: the lines that are not those
-// of the part as commit From set it, with how many before and after them
-// are (Same), and the rest of the part's HTML with one PartLine where its
-// lines go. A page that has not taken From cannot take these (pull,
-// page.js). A snapshot has no commit before it: its From is 0 and its
-// lines are all of the part's.
+// sentLines is a part as a commit sends it: its lines, each its HTML or,
+// where the part as commit From set it had it, its place there, and the
+// rest of the part's HTML with one PartLine where its lines go. A page
+// that has not taken From cannot take these (pull, page.js). A snapshot
+// has no commit before it: its From is 0 and its lines are all HTML.
 type sentLines struct {
-	From  uint64   `json:"from"`
-	Same  [2]int   `json:"same"`
-	Lines []string `json:"lines"`
-	HTML  string   `json:"html"`
+	From  uint64 `json:"from"`
+	Lines []any  `json:"lines"`
+	HTML  string `json:"html"`
 }
 
 // changedLines is the part html as what changed since was, every line of
-// it when was has none, and false when html has none. The caller says
-// From.
+// it as HTML when was has none, and false when html has none. The lines
+// that stay are in the order they had, so none is named twice. The caller
+// says From.
 func changedLines(was, html string) (sentLines, bool) {
 	_, before, _ := cutLines(was)
 	rest, now, ok := cutLines(html)
 	if !ok {
 		return sentLines{}, false
 	}
-	n, from, to := min(len(before), len(now)), 0, 0
-	for from < n && before[from] == now[from] {
-		from++
+	places := map[string][]int{}
+	for i, line := range before {
+		places[line] = append(places[line], i)
 	}
-	for to < n-from && before[len(before)-1-to] == now[len(now)-1-to] {
-		to++
+	lines, last := make([]any, len(now)), -1
+	for i, line := range now {
+		lines[i] = line
+		if line == "" { // as short as its place, and like many others
+			continue
+		}
+		if k := slices.IndexFunc(places[line], func(at int) bool { return at > last }); k >= 0 {
+			last = places[line][k]
+			lines[i] = last
+		}
 	}
-	return sentLines{Same: [2]int{from, to}, Lines: append([]string{}, now[from:len(now)-to]...), HTML: rest}, true
+	return sentLines{Lines: lines, HTML: rest}, true
 }
 
 // cutLines is html's lines, and the rest of it with one PartLine where

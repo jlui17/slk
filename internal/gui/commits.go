@@ -212,8 +212,9 @@ func (s *Store) Commits(since uint64, has bool) (cs []Commit, snapshot bool) {
 // is written, on the same clock as its key time: the page reads it
 // against the time it sent this request, so an age kept from an earlier
 // answer, or served from a cache, would make the key look later than it
-// was. A page that says lines=1 gets the session's part in lines
-// (partlines.go); one an older slk served does not say so.
+// was. A page that says lines=2 gets the session's part in lines
+// (partlines.go). One an older slk served says lines=1, for a form of
+// the lines slk no longer sends, or nothing: it gets every part whole.
 func (s *Server) commits(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("since")
 	since, err := strconv.ParseUint(q, 10, 64)
@@ -231,7 +232,7 @@ func (s *Server) commits(w http.ResponseWriter, r *http.Request) {
 	// answer about a fifth larger for nothing.
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
-	if r.URL.Query().Get("lines") == "1" {
+	if r.URL.Query().Get("lines") == "2" {
 		sent := make([]sentCommit, len(cs))
 		for i, c := range cs {
 			sent[i] = c.inLines()

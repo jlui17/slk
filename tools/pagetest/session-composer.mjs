@@ -41,7 +41,7 @@ const parts = {
   box: () => quiet('box'),
   pinned: () => fx(state.name, 'pinned'),
   'thread-state': () => fx(state.name, 'thread-state'),
-  session: () => fx(state.name, 'session'),
+  session: () => fx(state.name, 'session').replace('data-fold="t0"', (t) => (state.live ? `${t} data-live="true" open` : t)), // state.live: its turn still runs
   outcomes: () => `<div>${state.outcomes.map(([id, why, st = 'refused']) => `<i data-id="${id}" data-state="${st}">${why}</i>`).join('')}</div>`,
 };
 const s = await stub({
@@ -314,6 +314,16 @@ await show('following');
 await show('working');
 bx = await boxHolds();
 check('slk draws the panel again (a turn ends, another begins): the box still holds what he typed', bx.shown && bx.value === WORDS, bx);
+const turnIsOpen = () => js("document.querySelector('#session details.sp-turnfold').open");
+state.live = true;
+await show('following');
+await js("(document.querySelector('#session .sp-turnwork details[data-fold]').open = true, true)");
+state.live = false;
+await show('following');
+const waits = await turnIsOpen();
+went = await hideAndShow();
+const waitsStill = await turnIsOpen();
+check('a turn that ended stays open while a line of its work is open, and is shut once the panel hides and shows', went && waits && !waitsStill, { went, waits, waitsStill });
 await show('working', true);
 bx = await boxHolds();
 check("another thread's panel shows: its box is its own, empty, with none of the first thread's words", bx.shown && bx.thread === OTHER && bx.value === '', bx);

@@ -6,12 +6,11 @@ parsed 800 KB in a long session. slk draws the part with a comment
 (`PartLine`) before, between and after the transcript's lines, each
 whole HTML by itself: a message with its turn's line and the work folded
 under it, a text, a run of calls. A commit of the session's part goes
-out as the lines that are not those of the part before it, with how many
-before and after them are, and the part's HTML around them
-(`changedLines` in `gui/partlines.go`). The page keeps each line's parsed
-nodes and puts the new ones among them (`partContent` in
-`assets/page.js`), so the panel's code gets what a parse of the whole
-part gives, as before.
+out as its lines, each its HTML or, where the part before it had it, its
+place there, and the part's HTML around them (`changedLines` in
+`gui/partlines.go`). The page keeps each line's parsed nodes and puts the
+new ones among them (`partContent` in `assets/page.js`), so the panel's
+code gets what a parse of the whole part gives, as before.
 
 What keeps it right:
 
@@ -19,17 +18,23 @@ What keeps it right:
   (`from`). A page that has not taken that commit cannot tell from the
   lines themselves that one is missing, and each later change would build
   on the wrong ones until slk sent the part whole. So it applies nothing
-  of it and asks for a snapshot (`missed` in `pull`). No way for a page to
+  of it and asks for a snapshot (`missed` in `pull`), as it does for a
+  commit that names a line it does not have (`lacksFor`). No way for a page to
   lack one is known: it applies every commit in order, and one too far
   behind, or of another slk, gets a snapshot. The count of the lines was
   not enough to name: a line that changed leaves it as it was.
-- **A snapshot** sends every line, by the same form.
-- **A commit taken twice** gives the same: a line before or after those
-  that changed is the same line in the part before and after it. The page
-  asks again for a commit whose apply failed.
-- **A page loaded from an older slk** stays open when slk is updated and
-  knows no lines. So a page asks for them (`lines=1`), and one that does
-  not gets every part whole.
+- **A snapshot** sends every line, by the same form. One that is as the
+  page has it stays the nodes it was, so a fold he opened and words he
+  selected stay through it too.
+- **A commit taken twice** gives the same: the page asks again for a
+  commit whose apply failed, so it takes a commit's lines for those the
+  next one names only once the commit is applied (`taken`).
+- **A page loaded from an older slk** stays open when slk is updated, and
+  knows no lines or another form of them. So a page says which form it
+  reads (`lines=2`), and one that says another (`lines=1` was the first,
+  which said how many lines stay at the start and the end) or none gets
+  every part whole, from this slk and from an older one. A change of the
+  form takes a new number.
 - **Only the session's part is cut**, by slk, and the page looks for the
   comment in no part. A text of his or claude's that says the comment is
   escaped as every `<` in it is.
@@ -46,17 +51,17 @@ What it does and does not save, for a part of 580 KB in 200 lines:
   288 KB as JSON for a part of 250. The text that comes at the turn's end
   is a line of its own, 2.5 KB there, and only the first piece of it in
   each new second has the turn's line with it.
-- **At the most items the panel shows (200)**, the first leaves as one
-  comes, and no line is where it was: each new item sends them all, once.
 - Over five turns of the real slk with short replies, 1.84 MB went out as
   lines where the parts whole were 3.10: 41% less, not 99.
 - A whole part of 800 KB (a snapshot, a thread opened) costs the page 8.1
   to 8.6 ms to parse line by line, where one parse of it takes 7.6 to 7.7.
 
-Rejected, both by argument and neither measured: a change by characters,
-which leaves the page the whole text to parse; and the page finding what
-changed by itself in the whole text, which needs the same comments and
-still has slk send it all.
+Rejected: sending how many lines at the start and the end stay. At the
+most items the panel shows (200) the first leaves as each new one comes,
+so all between were sent, parsed and drawn again. Rejected by argument and
+not measured: a change by characters, which leaves the page the whole text
+to parse; and the page finding what changed by itself in the whole text,
+which needs the same comments and still has slk send it all.
 
 The fixtures (`fixture/session`) leave the comments out, and the page
 tests' stub cuts a transcript at its elements and sends it as slk does.
