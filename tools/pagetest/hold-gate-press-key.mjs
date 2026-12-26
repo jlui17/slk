@@ -62,15 +62,17 @@ const downs = {
   "the other column's header": (o) => (o === 'thread' ? ['#head h2', '#head'] : ['#chan-head h2', '#chan-head']),
 };
 const keys = { j: 'j', i: 'i', 'a letter': 'x', 'Enter (text in his box)': 'Enter' };
-// The key t zooms the thread over the channel, and the reset keeps the
-// zoom: he takes it off first.
+// The key t makes the thread fill the page (full: the thread view in the
+// t3 look, unpinned.js; the zoom in the slk look, zoom.js), and the reset
+// keeps that: he takes it off first.
+const full = () => js("(() => { const f = document.getElementById('frame'); return f.classList.contains('thread-zoom') || f.dataset.view === 'thread'; })()");
 // pick, when given, is a message of the other column he selects first, so
 // that column's selection is on another message than the one he presses;
 // 'none thread' or 'none channel' leaves that column with no selection,
 // as when its selected message left it (select.js lets it go).
 async function begin(sn, typed, pick = '') {
   await reset({ thread: true });
-  if (await js("document.getElementById('frame').classList.contains('thread-zoom')")) {
+  if (await full()) {
     await page.click('#head button.zoom');
     await sleep(150);
   }
@@ -276,10 +278,10 @@ for (const [sn, st, pick] of Object.entries(starts).flatMap(([sn, st]) => [[sn, 
   }
 }
 check(`every key that acts on a message, while his button is down on a message of the other column, acts on what a click there and the key act on, with that column's selection where the start leaves it, on another message, or on none (${msgKeyCells} keys and starts; ${broughtIntoView} times its message was out of view after the start and was brought into view first)`, !msgKeyBad.length && msgKeyCells >= 30, msgKeyBad);
-// What inView above works around, as a cell of its own: the thread zoom
-// and back keeps his place in the channel. He reads the channel away
-// from its newest message, zooms the thread (t) and leaves the zoom (t):
-// the message he read is where it was. (Known to fail until K3: the
+// What inView above works around, as a cell of its own: the thread made
+// full screen and back keeps his place in the channel. He reads the
+// channel away from its newest message, makes the thread full screen (t)
+// and goes back (t): the message he read is where it was. (Known to fail until K3: the
 // channel comes back at its newest.)
 {
   await reset({ thread: true });
@@ -292,12 +294,12 @@ check(`every key that acts on a message, while his button is down on a message o
   await caughtUp();
   await page.key('t');
   await sleep(300);
-  const zoomed = await js("document.getElementById('frame').classList.contains('thread-zoom')");
+  const filled = await full();
   await page.key('t');
   await sleep(300);
   await caughtUp();
   const after = await place();
-  check('the thread zoom and back keeps his place in the channel: the message he read away from the newest is where it was (K3)', zoomed && !before.newest && after.top === before.top && !after.newest, { first, before, zoomed, after });
+  check('the thread made full screen (t) and back (t) keeps his place in the channel: the message he read away from the newest is where it was (K3)', filled && !(await full()) && !before.newest && after.top === before.top && !after.newest, { first, before, filled, after });
 }
 
 // A modifier alone, and a key held since before the press, against a

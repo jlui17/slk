@@ -63,9 +63,12 @@ const scenes = [
   { name: 'search (Ctrl+F)', show: async () => { await h.press('Ctrl+F'); await h.until(() => js("document.getElementById('frame').classList.contains('covered')")); await h.blur(); } },
 ];
 // shown puts the scene over the channel column with T selected there
-// and the keyboard in the column.
-async function shown(sc) {
-  await h.reset({ width: 1440, thread: true });
+// and the keyboard in the column. A t before it left the frame in the
+// thread view (unpinned.js), which the reset keeps: the Slack view first,
+// as his own t does.
+async function shown(sc, width = 1440) {
+  if (await js("frameEl.dataset.view === 'thread'")) await page.asReader('(slk.threadFull.toSlack(), 0)');
+  await h.reset({ width, thread: true });
   await h.sel(T);
   if (sc.view) {
     Object.assign(state, { view: sc.view, under: true });
@@ -76,9 +79,9 @@ async function shown(sc) {
   await h.blur();
   return js(`!document.getElementById('${T}').getClientRects().length && !!slk.selected() && slk.selected().id === '${T}'`);
 }
-// scene is what a key may have moved: the frame's classes, the cursor,
-// the selection, the view shown and its row on the keyboard.
-const scene = () => js(`[document.getElementById('frame').className, document.activeElement?.tagName, slk.selected()?.id, slk.col.id, document.querySelector('.vin .vw')?.dataset.view, document.querySelector('.vin .vrow.at')?.dataset.key, document.querySelector('.vhead')?.textContent].join('|')`);
+// scene is what a key may have moved: the frame's classes and its view,
+// the cursor, the selection, the view shown and its row on the keyboard.
+const scene = () => js(`[document.getElementById('frame').className, frameEl.dataset.view, document.activeElement?.tagName, slk.selected()?.id, slk.col.id, document.querySelector('.vin .vw')?.dataset.view, document.querySelector('.vin .vrow.at')?.dataset.key, document.querySelector('.vhead')?.textContent].join('|')`);
 for (const sc of process.env.TARGETS_LAYERS ? [] : scenes) {
   let hidden = await shown(sc);
   const start = await scene();
@@ -101,6 +104,53 @@ for (const sc of process.env.TARGETS_LAYERS ? [] : scenes) {
     if ((await h.openLayers()).length || (await scene()) !== start) hidden = (await shown(sc)) && hidden;
   }
   check(`under ${sc.name}, no key acts on the hidden message`, hidden && !leaks.length, { hidden, leaks });
+}
+
+// t is the thread's key (zoom.js), and the thread is no part of what a
+// scene hides. At 1440 the thread stays in sight beside each of slk's
+// views and beside a cover of the page's own, and t shows it in the
+// thread view (unpinned.js), the scene and the channel's column out of
+// sight; t again brings the scene back. Under 1280 a cover of the page's
+// own takes the thread's place too (columns.js), and t does nothing.
+// Under search the key is search's own, as every key is with the
+// keyboard in its column (search.js): the cursor goes back to its field.
+// The hidden message stays hidden throughout and nothing names it.
+const sight = () => js(`({
+  view: frameEl.dataset.view || '',
+  thread: !!document.querySelector('#thread article.msg')?.getClientRects().length,
+  column: !!document.getElementById('col-chan').getClientRects().length,
+  T: !!document.getElementById('${T}').getClientRects().length,
+  named: sent.filter((p) => p.message).map((p) => p.type + ' ' + p.message),
+})`);
+const tPressed = async (sc, width) => {
+  const hidden = await shown(sc, width);
+  await js('sent.length = 0');
+  const before = await sight();
+  await h.press('t');
+  await sleep(60);
+  return { hidden, before, after: await sight() };
+};
+const [ownCover, searching] = scenes.filter((sc) => !sc.view);
+for (const sc of process.env.TARGETS_LAYERS ? [] : scenes.filter((x) => x !== searching)) {
+  const { hidden, before, after: full } = await tPressed(sc, 1440);
+  await h.press('t');
+  await sleep(60);
+  const back = await sight();
+  check(`under ${sc.name} at 1440, where the thread is in sight beside it, t shows that thread in the thread view and t again brings the scene back: the hidden message stays hidden and nothing names it`,
+    hidden && before.view === 'slack' && before.thread && before.column
+    && full.view === 'thread' && full.thread && !full.column && !full.T
+    && back.view === 'slack' && back.thread && back.column && !back.T && !back.named.length, { hidden, before, full, back });
+}
+if (!process.env.TARGETS_LAYERS) {
+  const { hidden, before, after } = await tPressed(ownCover, 1100);
+  check(`under ${ownCover.name} at 1100, where it takes the thread's place too, t does nothing: the Slack view stays, no thread comes into sight, and nothing is sent`,
+    hidden && before.view === 'slack' && !before.thread && after.view === 'slack' && !after.thread && after.column && !after.T && (await js('sent.length')) === 0, { hidden, before, after, sent: await js('sent.map((p) => p.type)') });
+  for (const width of [1440, 1100]) {
+    const { hidden, before, after } = await tPressed(searching, width);
+    const field = await js("document.activeElement?.tagName === 'INPUT' && !!document.activeElement.getClientRects().length");
+    check(`under ${searching.name} at ${width}, t is search's own key: the cursor goes back to its field, the Slack view stays, and the thread is ${width === 1440 ? 'in sight as it was' : 'out of sight as it was'}`,
+      hidden && before.view === 'slack' && before.thread === (width === 1440) && field && after.view === 'slack' && after.thread === before.thread && after.column && !after.T && !after.named.length, { hidden, before, after, field });
+  }
 }
 
 // The review's own steps under an app's Home: F, Enter, y; ., Enter; U;
