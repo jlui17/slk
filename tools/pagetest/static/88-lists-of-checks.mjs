@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { areaNames, checkNames, tierOf } from '../../page-test-tiers.mjs';
-import { always, jumping, realOnly } from '../clock/checks.mjs';
+import { always, realOnly } from '../clock/checks.mjs';
 import { check, here } from '../lib.mjs';
 import { lineOf, named, raw, rule } from './helpers.mjs';
 import { shown } from './40-names-he-reads.mjs';
@@ -32,9 +32,9 @@ import { shown } from './40-names-he-reads.mjs';
     const { areas, wrong } = tierOf(c);
     return [...(areas.length ? [] : [`${c}: no area`]), ...areas.filter((a) => !areaNames().includes(a)).map((a) => `${c}: no area is named ${a}`), ...wrong.map((w) => `${c}: ${w}`)];
   }));
-  rule('every check clock/checks.mjs names is a check, and none is on both of its lists', [
-    ...[...always, ...jumping, ...realOnly.keys()].filter((n) => !checks.includes(n)).map((n) => `${n}: no such check`),
-    ...[...jumping].filter((n) => realOnly.has(n)).map((n) => `${n}: on both`),
+  rule('every check clock/checks.mjs names is a check, and none it keeps on the real clock says it skips', [
+    ...[...always, ...realOnly.keys()].filter((n) => !checks.includes(n)).map((n) => `${n}: no such check`),
+    ...[...realOnly.keys()].filter((n) => checks.includes(n) && tierOf(n).skips).map((n) => `${n}: says skips`),
   ]);
 }
 // The lists tool (tools/page-test-lists.mjs --reaches) names the checks

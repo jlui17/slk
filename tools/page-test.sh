@@ -81,8 +81,8 @@
 #   PAGE_TEST_ROWS=1 tools/page-test.sh NAME  also prints each row that
 #     passed (tools/prove.py reads them)
 #   PAGE_TEST_CLOCK=real tools/page-test.sh NAME  on the real clock, a
-#     check that skips the time it sleeps (pagetest/clock/checks.mjs
-#     lists them); jump tries it on a check that is not listed
+#     check that skips the time it sleeps (its
+#     page-test line says skips); jump tries it on one that does not
 #   PAGE_TEST_LATE=500 tools/page-test.sh NAME  sends every press a
 #     check times itself 500 ms late, as a loaded machine does: a row
 #     that fails then counts on the press arriving in time

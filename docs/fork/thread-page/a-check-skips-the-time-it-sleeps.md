@@ -39,7 +39,9 @@ slow however fast the machine.
   loaded machine Chrome now and then shows two frames at one time: 1 or
   2 of 320 with its everyday settings, 8 to 26 with these, and none of
   200 changes had its paint left unreported with either.
-- **Which checks.** `checks.mjs` names them. A check comes in when it
+- **Which checks.** Each says it in its own file: `skips` in its
+  `// page-test:` line (`tools/page-test-tiers.mjs`), so two branches
+  that put a check on it do not meet. A check comes in when it
   passes whole once on the real clock, and here each timer of the page's
   that it depends on, cut to 0, fails at least one of its rows; or the
   change names the check that holds that timer. The table of those cuts
@@ -48,10 +50,10 @@ slow however fast the machine.
   the still time cut to 150, fails there when the machine takes 60 ms
   over the step, which says how busy it was and nothing of the row. A
   check that measures Chrome's own time, or whose page this Chrome cannot
-  draw, is under `realOnly`, with why.
+  draw, is under `realOnly` in `clock/checks.mjs`, with why.
   `PAGE_TEST_CLOCK=real` runs any of them on the real clock but
-  `clock-skips`, which has only its own, and `=jump` tries one not
-  listed.
+  `clock-skips`, which has only its own, and `=jump` tries one that
+  does not say it.
 - **A check that fails is run again on the real clock**, in a landing
   and with `--failed-again`. One that passes there is said to have
   failed only while skipping its sleep, so a fault of the clock is not

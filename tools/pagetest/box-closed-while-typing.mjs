@@ -552,4 +552,4 @@ for (const [name, sends, what] of [['ended', 'send-to-session', 'slk can continu
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
-// page-test: gate areas=session
+// page-test: gate skips areas=session

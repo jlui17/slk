@@ -1018,4 +1018,4 @@ await closeAll();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
-// page-test: gate areas=thread,server
+// page-test: gate skips areas=thread,server

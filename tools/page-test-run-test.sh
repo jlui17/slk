@@ -17,7 +17,7 @@
 # the temp folder, so the rows go to a
 # timing-rows.jsonl of its own. Needs node: no Chrome, and the stand-ins
 # take no slot. sleepy is a check that skips the time it sleeps
-# (pagetest/clock/checks.mjs names it) and fails, but told
+# (its page-test line says so) and fails, but told
 # PAGE_TEST_CLOCK=real it passes; it says nothing of its clock, as a check
 # that dies before its tally does not. broken fails every run; slow runs for 30 s and writes its pid
 # to RUNS.slow; tardy fails its first run and passes its second, which
@@ -39,7 +39,7 @@ cp "$here/page-test-run.mjs" "$here/page-test-reads.mjs" "$here/page-test-lists.
 cp "$here/pagetest/slots.mjs" "$tmp/tools/pagetest/slots.mjs"
 cp -R "$here/pagetest/passes" "$tmp/tools/pagetest/passes"
 mkdir "$tmp/tools/pagetest/clock"
-echo "export const always = new Set(); export const jumping = new Set(['sleepy']);" >"$tmp/tools/pagetest/clock/checks.mjs"
+cp "$here/pagetest/clock/checks.mjs" "$tmp/tools/pagetest/clock/"
 cat >"$tmp/tools/pagetest/fine.mjs" <<'EOF'
 import fs from 'node:fs';
 import path from 'node:path';
@@ -83,7 +83,8 @@ if (fails) console.log(`FAIL  ${name}: the row that failed on the lanes  {"after
 console.log(`1 passed, ${fails ? 1 : 0} failed`);
 process.exit(fails ? 1 : 0);
 EOF
-for n in flaky fixed joined stuck sleepy; do cp "$tmp/tools/pagetest/fine.mjs" "$tmp/tools/pagetest/$n.mjs"; done
+for n in flaky fixed joined stuck; do cp "$tmp/tools/pagetest/fine.mjs" "$tmp/tools/pagetest/$n.mjs"; done
+{ echo '// page-test: skips' && cat "$tmp/tools/pagetest/fine.mjs"; } >"$tmp/tools/pagetest/sleepy.mjs"
 for n in apart crowded noisy loud long; do { echo '// page-test: alone' && cat "$tmp/tools/pagetest/fine.mjs"; } >"$tmp/tools/pagetest/$n.mjs"; done
 { echo '// page-test: alone fast gate areas=side,still' && sed 1d "$tmp/tools/pagetest/apart.mjs"; } >"$tmp/apart.mjs" && mv "$tmp/apart.mjs" "$tmp/tools/pagetest/apart.mjs"
 { echo '// page-test: fast gate areas=side' && cat "$tmp/tools/pagetest/flaky.mjs"; } >"$tmp/tools/pagetest/fine.mjs"

@@ -32,7 +32,7 @@ for (const [n, files] of Object.entries(reads)) for (const f of files.filter((f)
 EOS
 cp -R "$here/pagetest/slots.mjs" "$here/pagetest/passes" "$top/tools/pagetest/"
 mkdir "$top/tools/pagetest/clock"
-echo 'export const always = new Set(); export const jumping = new Set();' >"$top/tools/pagetest/clock/checks.mjs"
+echo 'export const always = new Set();' >"$top/tools/pagetest/clock/checks.mjs"
 cd "$top/tools/pagetest" || exit 1
 for f in imported later; do echo "export const $f = 1;" >$f.mjs; done
 for f in sync named promised streamed opened asked; do echo "$f" >fixture/$f.txt; done

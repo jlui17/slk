@@ -1,17 +1,19 @@
-// Which clock each check runs on (clock.mjs). A check named nowhere here
-// runs on the real clock.
+// Which clock each check runs on (clock.mjs): the real one, but for those
+// that say they skip.
 
 // The clock's own check, which has no other clock to run on: also when
 // it runs again after a failure, or is told PAGE_TEST_CLOCK=real.
 export const always = new Set(['clock-skips']);
 
-// The checks that skip the time they sleep. One comes in once it passes
-// whole on the real clock, and each page timer it depends on, cut to 0,
-// fails a row of it on this one
+// saysSkips says whether a check skips the time it sleeps: it says so in its
+// own file ("// page-test: skips areas=NAME", tools/page-test-tiers.mjs).
+// One says it once it passes whole on the real clock, and each page timer
+// it depends on, cut to 0, fails a row of it on this one
 // (docs/fork/thread-page/a-check-skips-the-time-it-sleeps.md).
-export const jumping = new Set([
-  'pointer', 'box-closed-while-typing', 'feedback', 'button-answer', 'late',
-]);
+// text is the check's file. It reads the line itself, as every check runs
+// this: with page-test-tiers.mjs, which names the folder of the checks,
+// each would be chosen for a change to any other (tools/page-test-lists.mjs).
+export const saysSkips = (text) => /^\/\/ page-test: (.* )?skips( |$)/m.test(text);
 
 // The checks that stay on the real clock, each with why. Most measure
 // Chrome's own time: on a clock of the check's making they would measure

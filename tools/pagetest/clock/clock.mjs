@@ -6,18 +6,19 @@
 // fires. Nothing is skipped but the waiting: every timer due on the way
 // fires, in its order, at its own time.
 //
-// checks.mjs lists the checks that run on it. Any other runs as it did:
-// nothing below is put in place. PAGE_TEST_CLOCK=real runs a listed check
-// on the real clock, PAGE_TEST_CLOCK=jump runs one not listed on this
-// one, to try it.
+// A check that runs on it says so in its file (checks.mjs, saysSkips). Any other runs as it did:
+// nothing below is put in place. PAGE_TEST_CLOCK=real runs such a
+// check on the real clock, PAGE_TEST_CLOCK=jump runs another on this one,
+// to try it.
 //
 // What the page reads as the time is moved with it, by a script put in
 // each document before the page's own (inPage): performance.now, Date,
 // the timers, an event's timeStamp, a frame's time, an 'element' entry's
 // times and each animation that ends. The page itself has no seam for it.
+import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { always, jumping, realOnly } from './checks.mjs';
+import { always, realOnly, saysSkips } from './checks.mjs';
 import { inPage } from './inpage.mjs';
 
 const name = path.basename(process.argv[1] || '', '.mjs');
@@ -25,7 +26,7 @@ const asked = process.env.PAGE_TEST_CLOCK || '';
 if (!['', 'real', 'jump'].includes(asked)) throw new Error(`PAGE_TEST_CLOCK is real or jump, not ${asked}`);
 if (asked === 'jump' && realOnly.has(name)) throw new Error(`${name} runs on the real clock only: ${realOnly.get(name)}`);
 // on says whether this check skips the time it sleeps.
-export const on = always.has(name) || (asked ? asked === 'jump' : jumping.has(name));
+export const on = always.has(name) || (asked ? asked === 'jump' : name && saysSkips(fs.readFileSync(process.argv[1], 'utf8')));
 
 // Headless Chrome draws a frame every 20 to 150 ms. With these it draws
 // one as soon as the page asks, 0.5 to 7 ms later, each frame whole and in

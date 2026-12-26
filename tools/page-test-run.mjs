@@ -90,7 +90,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { commitNow, keep, reusable } from './pagetest/passes/passes.mjs';
-import { always, jumping } from './pagetest/clock/checks.mjs';
+import { always } from './pagetest/clock/checks.mjs';
 import { areaNames, checkNames, tierOf } from './page-test-tiers.mjs';
 import { status as slots, QUIET_OTHERS, QUIET_WAIT_MS, TIMING_ROWS } from './pagetest/slots.mjs';
 
@@ -325,7 +325,7 @@ function run(name, part, { wait = false, again = false } = {}) {
       r.ok = r.code === 0 && !r.fail;
       // One this runner stopped has no result.
       r.stopped = !r.ok && (stopping || !!failedForGood);
-      r.skips = !always.has(name) && (clock ? clock === 'jump' : jumping.has(name));
+      r.skips = !always.has(name) && (clock ? clock === 'jump' : tierOf(name).skips);
       try {
         r.reads = JSON.parse(fs.readFileSync(`${folder}.reads.json`, 'utf8'));
       } catch {

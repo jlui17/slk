@@ -881,4 +881,4 @@ await unprobe();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
-// page-test: gate fast areas=hold-press
+// page-test: gate fast skips areas=hold-press
