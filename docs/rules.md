@@ -78,7 +78,8 @@ lose its sentence in `CLAUDE.md`; its row stays.
 | Upstream files carry only what can't move; the footprint does not grow where a fork-only file would do | check: `tools/fork-boundary.py` "and not listed" on a change to an upstream file that `tools/fork-boundary.tsv` does not list, and "has no why" on a new in-place change, removal, changed or deleted file until its row gives the reason. Whether a listed change could have moved is a judgement | Go suite, not CI |
 | A hook the fork put in an upstream file is still there after an upstream merge | check: `tools/fork-boundary.py` "is listed and is no longer in the file" | Go suite, not CI |
 | Prefer a one-line hook into a fork-file helper over an inline block | prose: a preference; `tools/fork-boundary.py` lists an inline block as `inplace` and asks its why | |
-| A fork design that shapes how slk works gets its own section in `docs/fork.md` in the same change | prose: which design shapes how slk works is a judgement | |
+| A fork design that shapes how slk works gets its own file in `docs/fork/` in the same change | prose: which design shapes how slk works is a judgement | |
+| `docs/fork.md` takes no design | check: `TestForkDocTakesNoDesign` | Go suite |
 
 ## Branch workflow
 

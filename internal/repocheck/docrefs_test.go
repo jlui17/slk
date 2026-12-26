@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -12,6 +14,7 @@ import (
 // The fork's own docs: what an agent reads as standing instruction or as
 // the record of a design. Each name in backticks that reads as a path of
 // the repo, a Go test or a page check must be one.
+// Every file under docs/fork is one too (designDocs).
 var forkDocs = []string{
 	"CLAUDE.md",
 	"docs/fork.md",
@@ -24,7 +27,7 @@ var forkDocs = []string{
 // notInTheRepo are names that read as a path of the repo and are not one,
 // on purpose: a file of the reader's machine or of the container, a build
 // output, a file of another repository, and an upstream file the fork
-// deleted (which docs/fork.md names to say so).
+// deleted (which docs/fork names to say so).
 var notInTheRepo = map[string]string{
 	"config.toml":          "slk's config on the reader's machine",
 	"session.json":         "herdr's own file",
@@ -35,7 +38,7 @@ var notInTheRepo = map[string]string{
 	"default-runs-on.json": "the claude host's record of the model a session with none named runs, in its folder on the Mac",
 	"first-paint.css":      "a stylesheet slk writes as the page asks for it (internal/gui/firstpaint.go)",
 
-	// Upstream's files and tests that the fork deleted: docs/fork.md,
+	// Upstream's files and tests that the fork deleted: docs/fork,
 	// "Upstream files the fork deletes or leaves uncalled", names each so a
 	// merge that brings one back is resolved the same way.
 	"internal/ui/app_home.go":                                 upstreamDeleted,
@@ -76,7 +79,7 @@ func TestForkDocsNameWhatExists(t *testing.T) {
 	root := filepath.Join("..", "..")
 	files, tests := repoIndex(t, root)
 	used := map[string]bool{}
-	for _, doc := range forkDocs {
+	for _, doc := range append(designDocs(files), forkDocs...) {
 		for _, miss := range docMisses(t, root, doc, files, tests, used) {
 			t.Error(miss)
 		}
@@ -85,6 +88,36 @@ func TestForkDocsNameWhatExists(t *testing.T) {
 		if !used[name] {
 			t.Errorf("notInTheRepo lists %q, which no fork doc names any more: take it off the list (internal/repocheck/docrefs_test.go)", name)
 		}
+	}
+}
+
+// designDocs is every file under docs/fork, one per design.
+func designDocs(files map[string]bool) []string {
+	var docs []string
+	for f := range files {
+		if strings.HasPrefix(f, "docs/fork/") && strings.HasSuffix(f, ".md") {
+			docs = append(docs, f)
+		}
+	}
+	sort.Strings(docs)
+	return docs
+}
+
+// docs/fork.md was one file that nearly every branch edited, so branches
+// waited for each other and clashed there. It keeps the layout rule and
+// the merge runbook; a design is a file under docs/fork.
+func TestForkDocTakesNoDesign(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join("..", "..", "docs", "fork.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, m := range heading.FindAllStringSubmatch(string(src), -1) {
+		got = append(got, m[1])
+	}
+	want := []string{"Layout rule: fork code lives in fork-only files", "Merging upstream"}
+	if !slices.Equal(got, want) {
+		t.Errorf("docs/fork.md has the sections %q, want %q: a design goes in a file of its own under docs/fork", got, want)
 	}
 }
 

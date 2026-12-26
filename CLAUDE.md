@@ -53,9 +53,10 @@ and on any change to one that `tools/fork-boundary.tsv` does not list, and
 says what to do. Merge runbook: `docs/fork.md`.
 
 A fork design that shapes how slk works (how it runs, how data flows, a
-cache and the rule that keeps it correct) gets its own section in
-`docs/fork.md` in the same change that lands it: what it does, why, and
-the alternatives that were measured and rejected.
+cache and the rule that keeps it correct) gets its own file in
+`docs/fork/` in the same change that lands it: what it does, why, and
+the alternatives that were measured and rejected. A change to a design
+edits that design's file; `docs/fork.md` takes no design.
 
 ## Branch workflow
 
