@@ -1,8 +1,9 @@
 // The page's side of a check's clock (clock.mjs), run in each document
 // before the page's scripts, as its text: it uses nothing of this file.
-// before is how far the clock went ahead before this document, and probe
-// the path clock.mjs answers itself.
-export function inPage(before, probe) {
+// rate is how fast the clock runs between jumps, before what its date is
+// ahead of the real one's times rate, and probe the path clock.mjs answers
+// itself.
+export function inPage(rate, before, probe) {
   if (window.__clock) return;
   const realNow = Performance.prototype.now;
   const realTimeout = window.setTimeout;
@@ -13,7 +14,7 @@ export function inPage(before, probe) {
   const dateNow = Date.now;
   const real = () => realNow.call(performance);
   let skipped = 0;
-  const now = () => real() + skipped;
+  const now = () => real() * rate + skipped;
 
   // A time Chrome gave (an event's, a frame's) is a real one: at reads it
   // on this clock, by how far the clock had gone at that moment.
@@ -21,8 +22,8 @@ export function inPage(before, probe) {
   const names = []; // [the real time of an input, the time it stands for]
   const at = (t) => {
     for (let i = names.length - 1; i >= 0; i--) if (Math.abs(t - names[i][0]) < 1.5) return names[i][1];
-    for (let i = went.length - 1; i >= 0; i--) if (t >= went[i][0]) return t + went[i][1];
-    return t;
+    for (let i = went.length - 1; i >= 0; i--) if (t >= went[i][0]) return t * rate + went[i][1];
+    return t * rate;
   };
   const reads = (proto, prop, when = () => true) => {
     const own = Object.getOwnPropertyDescriptor(proto, prop);
@@ -51,7 +52,7 @@ export function inPage(before, probe) {
   } });
 
   Performance.prototype.now = now;
-  const date = () => Math.round(dateNow() + before + skipped);
+  const date = () => Math.round(dateNow() * rate + before + skipped);
   window.Date = new Proxy(RealDate, {
     construct: (D, args, as) => Reflect.construct(D, args.length ? args : [date()], as === window.Date ? D : as),
     apply: () => new RealDate(date()).toString(),
@@ -76,7 +77,7 @@ export function inPage(before, probe) {
   const timers = new Map(); // the id the page has -> { fn, args, due, every, real }
   const arm = (id, t) => {
     realClear(t.real);
-    t.real = realTimeout(() => fire(id), Math.max(0, t.due - now()));
+    t.real = realTimeout(() => fire(id), Math.max(0, t.due - now()) / rate);
     return t.real;
   };
   const fire = (id) => {
@@ -92,7 +93,7 @@ export function inPage(before, probe) {
   };
   const add = (t) => {
     // Its id is its first real timer's, so it is no other timer's.
-    const id = realTimeout(() => fire(id), Math.max(0, t.due - now()));
+    const id = realTimeout(() => fire(id), Math.max(0, t.due - now()) / rate);
     t.real = id;
     timers.set(id, t);
     return id;
@@ -153,10 +154,21 @@ export function inPage(before, probe) {
   });
 
   // ending is each animation that runs and ends, with its end on its own
-  // time (one that repeats for good is left on the real clock).
-  const ending = () => document.getAnimations().map((a) => [a, a.effect?.getComputedTiming().endTime]).filter(([a, end]) => a.playState === 'running' && a.playbackRate > 0 && a.currentTime !== null && Number.isFinite(end));
+  // time (one that repeats for good is left on the real clock). Chrome
+  // runs it by the real clock, so its rate is this one's from when it is
+  // first seen: as it starts, or here.
+  const slowed = new WeakSet();
+  const ending = () => {
+    const all = document.getAnimations().map((a) => [a, a.effect?.getComputedTiming().endTime]).filter(([a, end]) => a.playState === 'running' && a.playbackRate > 0 && a.currentTime !== null && Number.isFinite(end));
+    for (const [a] of all) {
+      if (!slowed.has(a)) a.playbackRate *= rate;
+      slowed.add(a);
+    }
+    return all;
+  };
+  for (const type of ['transitionrun', 'animationstart']) document.addEventListener(type, ending, true);
   // nextDue is when the page's next timer fires or animation ends.
-  const nextDue = () => Math.min(...[...timers.values()].map((t) => t.due), ...ending().map(([a, end]) => now() + (end - a.currentTime) / a.playbackRate));
+  const nextDue = () => Math.min(...[...timers.values()].map((t) => t.due), ...ending().map(([a, end]) => now() + ((end - a.currentTime) / a.playbackRate) * rate));
 
   window.__clock = {
     // quiet waits for what is real and under way before a jump of ms: with
@@ -179,13 +191,16 @@ export function inPage(before, probe) {
     },
     // jump goes ahead by ms, or to the first timer due or animation to end
     // before that, fires what is due then, and answers how far it went.
-    async jump(ms) {
+    // last keeps that by the jump's number n, for an answer that got lost.
+    last: null,
+    async jump(ms, n) {
       const by = Math.max(0, Math.min(ms, nextDue() - now()));
       if (by) {
         skipped += by;
         went.push([real(), skipped]);
-        for (const [a, end] of ending()) a.currentTime = Math.min(a.currentTime + by * a.playbackRate, end);
+        for (const [a, end] of ending()) a.currentTime = Math.min(a.currentTime + (by * a.playbackRate) / rate, end);
       }
+      this.last = { n, by };
       const then = now();
       for (const [id, t] of [...timers].sort((x, y) => x[1].due - y[1].due)) {
         if (t.due <= then + 0.5) fire(id);

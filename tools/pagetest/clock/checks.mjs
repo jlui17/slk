@@ -5,12 +5,12 @@
 // it runs again after a failure, or is told PAGE_TEST_CLOCK=real.
 export const always = new Set(['clock-skips']);
 
-// The checks that skip the time they sleep. One comes in once every row
-// of it passes on both clocks, and every row a fault in a timer fails on
-// the real clock it fails on this one: docs/fork.md, "A check skips the
-// time it sleeps", says which faults.
+// The checks that skip the time they sleep. One comes in once it passes
+// whole on the real clock, and each page timer it depends on, cut to 0,
+// fails a row of it on this one
+// (docs/fork/thread-page/a-check-skips-the-time-it-sleeps.md).
 export const jumping = new Set([
-  'late',
+  'pointer', 'box-closed-while-typing', 'feedback', 'button-answer', 'late',
 ]);
 
 // The checks that stay on the real clock, each with why. Most measure

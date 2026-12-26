@@ -5,7 +5,14 @@ quarters of a check's time was sleep, its own or the page's (the 400 ms
 still time, a toast's life, a held write), so the page's checks were
 slow however fast the machine.
 
-- **What it does.** Time runs as always, in the check and in its page.
+- **What it does.** Time runs at a tenth of the real clock's speed, in
+  the check and in its page, so a step that a loaded machine takes 500 ms
+  over is 50 ms to both: no pause in his typing, no still time gone by.
+  At the real clock's speed a check failed here on a busy machine as it
+  does without this clock (`box-closed-while-typing`, 1 row of 26 at a
+  load of 30). With every tenth message from Chrome held for up to
+  200 ms, `pointer`, `box-closed-while-typing`, `feedback` and
+  `button-answer` pass every row.
   When both only wait for a timer and nothing real is under way, both
   clocks go ahead to the next timer due, and it fires. Every timer on
   the way fires in its order at its own time, so a rule of 400 ms is
@@ -16,6 +23,10 @@ slow however fast the machine.
   most), and for Chrome's word that it showed what the page asked to be
   told of. Without the last, a press waited for a paint whose report the
   clock had run past.
+  The page goes ahead a moment before the check does, so what comes from
+  the page or to a server in between is held until the check's clock is
+  there too: a stub that waits 300 ms before it answers did not wait at
+  all in 12 of 20, when a timer of the page's had asked it.
 - **The page has no seam for it.** `inpage.mjs` goes into each document
   before the page's scripts, as the clipboard's stand-in does, and maps
   the clocks they read: `performance.now`, `Date`, timers, an event's
@@ -28,17 +39,16 @@ slow however fast the machine.
   loaded machine Chrome now and then shows two frames at one time: 1 or
   2 of 320 with its everyday settings, 8 to 26 with these, and none of
   200 changes had its paint left unreported with either.
-- **Which checks.** `checks.mjs` names them: so far only `clock-skips`,
-  the clock's own. A check comes in when every row of it passes on both
-  clocks and, for each timer its rows depend on, that timer cut to a
-  middle value (100 to 150 ms) and to one just under the rule (350 for
-  the 400 ms still time) fails on this clock every row it fails on the
-  real one. Each cut is run three times on each clock, and a row that
-  fails in any real run counts: `pointer`'s failed in one real run of
-  two. The table of those runs goes with the change that adds the
-  check. A timer cut to 0 shows little: it fails however long the steps
-  take. A check that measures Chrome's own time, or whose page this
-  Chrome cannot draw, is under `realOnly`, with why.
+- **Which checks.** `checks.mjs` names them. A check comes in when it
+  passes whole once on the real clock, and here each timer of the page's
+  that it depends on, cut to 0, fails at least one of its rows; or the
+  change names the check that holds that timer. The table of those cuts
+  goes with the change. Rejected: that every row a cut fails on the real
+  clock fails here too. A row that presses 100 ms after a change, with
+  the still time cut to 150, fails there when the machine takes 60 ms
+  over the step, which says how busy it was and nothing of the row. A
+  check that measures Chrome's own time, or whose page this Chrome cannot
+  draw, is under `realOnly`, with why.
   `PAGE_TEST_CLOCK=real` runs any of them on the real clock but
   `clock-skips`, which has only its own, and `=jump` tries one not
   listed.
@@ -51,10 +61,11 @@ slow however fast the machine.
   after a timer comes before it. With the page's 10 s wait for an answer
   cut to 100 ms, `feedback` failed 3 to 6 of its 40 rows on the real
   clock and none on this one; with the 400 ms still time cut to 150,
-  `pointer` failed 2 of 40 in one real run of two and none here. A row
-  that holds a timed rule therefore states its moment (a press at the
-  paint and 350 ms, a sleep before slk's answer), which holds on both
-  clocks. The other way round, a row that passed only because something
+  `pointer` failed 2 of 40 in one real run of two and none here. That
+  was before their rows stated their moment (a press at the paint and
+  380 ms, a sleep before slk's answer), which holds on both clocks and
+  which a row that holds a timed rule must do: with the still time cut to
+  150, `pointer` fails 12 of its 41 rows here now. The other way round, a row that passed only because something
   was slow fails here: rows of pinned, session-chips and feedback were
   found so, and wait for what they mean.
 - **Chrome's own timers stay real.** After the page's event stream

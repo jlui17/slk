@@ -663,9 +663,9 @@ changed_run
 is "the run passes, with static alone" "$rc|$out" '0|static'
 
 echo "--changed: a change that a check outside the list reaches"
-echo '// changed' >>"$repo/tools/pagetest/pointer/measures.mjs"
+echo '// changed' >>"$repo/tools/pagetest/placement/walk.mjs"
 changed_run
-has "the line names it, not run" "$said" 'not in the list reach them too, not run: pointer pointer-cost'
+has "the line names it, not run" "$said" 'not in the list reach them too, not run: placement'
 
 echo "--changed: a change to how a check says when it runs runs the whole list"
 echo '// changed' >>"$repo/tools/page-test-tiers.mjs"

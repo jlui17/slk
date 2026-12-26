@@ -230,7 +230,7 @@ for (const by of ['click', 'key']) {
   await click(`${sel(P)} .body p`);
   await key('b');
   await key('Enter');
-  await sleep(50);
+  await sleep(300); // slk's first word on the press is no quick one
   outcome(last().id, 'pending');
   await sleep(100);
   parts.thread = answers.ticked();
@@ -247,7 +247,7 @@ for (const by of ['click', 'key']) {
   // card having been drawn again since the press.
   await fresh();
   await click(btn(P, 0));
-  await sleep(50);
+  await sleep(300); // slk's first word on the press is no quick one
   outcome(last().id, 'pending');
   await sleep(100);
   parts.thread = answers.ticked();

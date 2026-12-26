@@ -34,6 +34,10 @@ parts.outcomes = () => `<div>${state.outcomes.map(([id, st, why]) => `<i data-id
 // answers every query with.
 parts.jump = () => '<i data-team="T1" data-gen="1" data-wait="300"></i>';
 const jumpRows = [{ id: 'C10', group: 'rest', unread: false, html: '<span class="g" aria-hidden="true"><svg class="i" viewBox="0 0 16 16"><path d="M6.2 2.5 4.8 13.5M11.2 2.5 9.8 13.5M2.8 6h10.9M2.3 10h10.9"/></svg></span><span class="nm">rentals</span>' }];
+// TAKES is how long slk takes to say it has a request: far inside the
+// page's 10 s (pending.js, answerWithin), which end at that word, and
+// long enough that a page that gave up too soon has.
+const TAKES = 300; // ms
 // slk takes each request into its queue (202), or with fails its server
 // answers an error with no words, as when slk is not there to take it (a
 // connection cut under a POST is one Chrome sends again, so that is not
@@ -44,7 +48,7 @@ const s = await stub({
   action: (b, res) => {
     if (state.hangs) return;
     res.statusCode = state.fails ? 502 : 202;
-    res.end();
+    setTimeout(() => res.end(), TAKES);
   },
   other(name, req, res) {
     if (!name.startsWith('jump?')) return false;
@@ -104,6 +108,9 @@ const said = (words) => js(`(() => {
   return '';
 })()`);
 const refusal = 'Slack said no to the check.';
+// How long slk then takes to say what came of it, where the check asks
+// more of a press than its first frames.
+const ANSWERS_AFTER = 1000; // ms
 const lostWords = 'slk did not say how this ended. It may have gone through: check before you do it again.';
 
 // fresh loads the page for one pass of row and watches its posts: one
@@ -292,6 +299,7 @@ for (const row of presses.filter((r) => !only.length || only.includes(r.type))) 
   await fresh(row);
   p = await pressed(row);
   if (p) {
+    await sleep(ANSWERS_AFTER);
     const pressedAt = row.on ? await signBox(row.on) : null;
     outcome(p.id, 'refused', refusal);
     got.refused = await gone(refusal);
@@ -312,6 +320,7 @@ for (const row of presses.filter((r) => !only.length || only.includes(r.type))) 
   await fresh(row);
   p = await pressed(row);
   if (p) {
+    await sleep(ANSWERS_AFTER);
     outcome(p.id, 'pending');
     await until(`outcomes.some((o) => o.id === ${JSON.stringify(p.id)})`);
     state.outcomes = [];
@@ -388,7 +397,7 @@ if (!only.length) {
     // the keys on it, wherever the last pass left them.
     await fresh({ ...row, setup: [{ click: '#col-main article.msg:has(button.press) .body p' }] });
     const p = await pressed(row);
-    await until(`!!document.querySelector('article.msg[aria-busy="true"].taken')`, 1500);
+    await sleep(ANSWERS_AFTER); // slk has not answered yet
     const faint = await js(`(() => {
       const parts = (c) => { const n = (c.match(/-?[\\d.]+(?:e-?\\d+)?/g) || []).map(Number); const srgb = c.startsWith('color('); return [...n.slice(0, 3).map((x) => (srgb ? x : x / 255)), n.length > 3 ? n[3] : 1]; };
       const lum = (c) => c.slice(0, 3).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)).reduce((t, x, i) => t + x * [0.2126, 0.7152, 0.0722][i], 0);
@@ -481,6 +490,7 @@ if (!only.length) {
   const reads = await sendReads();
   await press({ click: send });
   const both = await eventually(() => sent('send').length === 2, 1500);
+  await sleep(ANSWERS_AFTER); // slk has it: the next load of the page finds no message cut off on its way
   check('a second message by a click on Send while Slack has not answered the first: slk gets both, and Send reads "Send ↵" over the second', both && reads === 'Send ↵', { texts: sent('send').map((q) => q.text), reads });
 
   // An app's button that waits for the app keeps its own sign when
@@ -512,6 +522,8 @@ if (!only.length) {
   p = await pressed(app);
   outcome(p.id, 'done');
   await until(`outcomes.some((o) => o.id === ${JSON.stringify(p.id)} && o.state === 'done')`);
+  await sleep(ANSWERS_AFTER);
+  const says = await js(`document.querySelector(${JSON.stringify(app.press.click)}).textContent`);
   await press(app.press); // Slack took the first: the button takes a press again, while it says Sending
   await eventually(() => sent('press').length === 2);
   outcome(sent('press').map((q) => q.id), 'done');
@@ -519,7 +531,7 @@ if (!only.length) {
   await elapse();
   await eventually(() => inView('has not answered yet'), 1500);
   const quiet = await said('has not answered yet');
-  check("an app's button pressed again while it says Sending: the line names it by its label, \"Slack took Approve.\"", sent('press').length === 2 && quiet === 'Slack took Approve. Refund Desk has not answered yet.', { presses: sent('press').length, quiet });
+  check("an app's button pressed again while it says Sending: the line names it by its label, \"Slack took Approve.\"", says.endsWith('Sending') && sent('press').length === 2 && quiet === 'Slack took Approve. Refund Desk has not answered yet.', { says, presses: sent('press').length, quiet });
 
   // Every wait has an end: a request slk never answers (its POST does
   // not return) and that does not move the keys (those have Esc) ends
@@ -532,7 +544,7 @@ if (!only.length) {
   const signed = await until(`!!document.querySelector('article.msg[aria-busy="true"].taken')`, 1000);
   await key('U');
   await sleep(200);
-  const once = sent('mark-unread').length === 1;
+  const once = sent('mark-unread').length === 1 && !(await js(noSign));
   await elapse();
   const ended = await gone('did not answer');
   const words = await said('did not answer');

@@ -46,16 +46,23 @@ const parts = {
   form: () => state.form,
   outcomes: () => '<div>' + state.outcomes.map(([id, st]) => `<i data-id="${id}" data-state="${st}"></i>`).join('') + '</div>',
 };
-// slk takes every request and says it is done.
+// slk takes every request and says TAKES later that it is done: far inside
+// what the page waits for that word (session.js, sendWaitMs), and long
+// enough that a page that gave up too soon has.
+const TAKES = 300; // ms
 const s = await stub({
   part: (n) => parts[n]?.(),
   parts: Object.keys(parts),
+  answersSends: true, // not after the stand-in's own short time
   action(b, res) {
     res.statusCode = 202;
     res.end();
-    state.outcomes.push([b.id, 'done']);
     if (b.type === 'form-close') state.form = '';
-    s.push('outcomes', 'form');
+    s.push('form');
+    setTimeout(() => {
+      state.outcomes.push([b.id, 'done']);
+      s.push('outcomes');
+    }, TAKES);
   },
 });
 
@@ -73,6 +80,8 @@ if (look !== 't3') {
 }
 await page.asReader("slk.pinned.view('thread')");
 await sleep(150);
+
+await page.timedPresses();
 
 const WORDS = 'The box closed while you were typing. Those keys did nothing.';
 // following shows the thread followed, the panel open with its box, his
@@ -117,7 +126,8 @@ const stops = (name = 'stopped') => {
 const stoppedNow = () => js("document.querySelector('#session .sp-head .st')?.textContent.trim() === 'Stopped'");
 // typesThrough is him typing on, a key every 40 ms or so with no pause,
 // from before slk's change to after it: letters into the box until it
-// has closed, then word, key by key. then runs once the box has closed
+// has closed, then a key every 400 ms, slow and still no pause, and word
+// key by key as soon as hold says so (page.js, typedPauseMs: a second). then runs once the box has closed
 // (slk's next change), with him still typing.
 const typesThrough = async (change, word, { then = null, hold = async () => true } = {}) => {
   await page.key('a', { unseen: true });
@@ -133,7 +143,7 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
     const ready = closed && (await hold());
     await page.key(ready ? word[after] : 'a', { unseen: true });
     if (ready) after++;
-    await sleep(40);
+    await sleep(closed ? 400 : 40);
   }
   return after === word.length;
 };
@@ -257,6 +267,7 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   const t0 = Date.now();
   closes();
   await until(boxClosed, 900);
+  await sleep(400); // slow, and no pause
   await page.mouse(640, 320);
   await page.mouse(652, 331);
   await page.key('h', { unseen: true });
@@ -273,20 +284,23 @@ const typesThrough = async (change, word, { then = null, hold = async () => true
   // is seen acting by a listener after the page's gate, which stops a
   // dropped one before it. The words are taken off the key line on the
   // way (as a drag's start does): the next key dropped says them again.
+  // One j comes 50 ms before the three seconds end, by its own time: they
+  // count from no earlier than his last key into the box.
   await following();
   await inBox();
-  await js(`(window.__lost = 0, window.__seen = 0, new MutationObserver(() => { if (document.getElementById('session-box').disabled && !window.__lost) window.__lost = performance.now(); }).observe(document.getElementById('session-box'), { attributes: true, attributeFilter: ['disabled'] }), addEventListener('keydown', (e) => { if (e.key === 'j') window.__seen++; }, true), 0)`);
+  await js(`(window.__lost = 0, window.__seen = 0, window.__from = 0, new MutationObserver(() => { if (document.getElementById('session-box').disabled && !window.__lost) window.__lost = performance.now(); }).observe(document.getElementById('session-box'), { attributes: true, attributeFilter: ['disabled'] }), addEventListener('keydown', (e) => { if (e.key === 'j') window.__seen++; else if (!window.__lost) window.__from = e.timeStamp; }, true), 0)`);
   const typed = await typesThrough(closes, 'j');
   const keys = [];
   for (let i = 0; i < 20; i++) {
     if (i === 3) await js('slk.untoast()');
-    const was = await js('({ at: Math.round(performance.now() - window.__lost), seen: window.__seen })');
-    await page.key('j', { unseen: true });
+    const was = await js('({ at: Math.round(performance.now() - window.__lost), last: window.__from + 2950, seen: window.__seen })');
+    const last = was.at > 2600 && !keys.some((k) => k.last);
+    await page.key('j', { unseen: true, at: last ? was.last : null });
     const got = await js(`({ seen: window.__seen, says: [...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.title).join('|') })`);
-    keys.push({ at: was.at, acted: got.seen > was.seen, says: got.says === WORDS });
+    keys.push({ at: was.at, last, acted: got.seen > was.seen, says: got.says === WORDS });
     await sleep(300);
   }
-  const early = keys.filter((k) => k.at < 2800);
+  const early = keys.filter((k) => k.at < 2800 || k.last);
   const late = keys.filter((k) => k.at > 3100);
   console.log('INFO twenty j after the box closed: ' + JSON.stringify(keys.map((k) => `${k.at}${k.acted ? ' acts' : k.says ? ' dropped, said' : ' dropped, unsaid'}`)));
   check('he presses j twenty times, one every 340 ms or so, after the box closed under his typing: none acts in the first three seconds, and every one after them acts',
@@ -481,6 +495,7 @@ for (const [name, sends, what] of [['ended', 'send-to-session', 'slk can continu
   await page.key('Enter', { unseen: true });
   await until(async () => s.posts.slice(from).some((p) => p.type === sends), 1500);
   const post = s.posts.slice(from).filter((p) => /session/.test(p.type));
+  await sleep(TAKES + 100);
   const end = await now();
   check(`... Enter then sends his words whole: ${what} (one ${sends} with them as its text), and the box is empty`,
     post.length === 1 && post[0].type === sends && post[0].text === after.box && end.box === '', { post, end });
@@ -509,7 +524,7 @@ for (const [name, sends, what] of [['ended', 'send-to-session', 'slk can continu
     const closed = !(await open());
     await page.key(closed ? 'hf'[after] : 'a', { unseen: true });
     if (closed) after++;
-    await sleep(40);
+    await sleep(closed ? 400 : 40);
   }
   await sleep(150);
   const end = await now();

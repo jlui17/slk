@@ -825,6 +825,9 @@ export async function browser({ width = 760, height = 900, flags = [], loopbackN
   b.listen = (f) => (listeners.add(f), () => listeners.delete(f));
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
+    clock.arrives(m.id, () => takeMessage(m));
+  };
+  const takeMessage = (m) => {
     if (m.id && waiting.has(m.id)) {
       clock.answered(m.id);
       waiting.get(m.id)(m);

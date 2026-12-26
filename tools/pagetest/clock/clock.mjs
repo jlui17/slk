@@ -1,6 +1,7 @@
-// The clock of a check that skips the time it sleeps (docs/fork.md, "A
-// check skips the time it sleeps"). Time runs as it always does, in the
-// check and in its page; when both only wait for a timer, and nothing
+// The clock of a check that skips the time it sleeps
+// (docs/fork/thread-page/a-check-skips-the-time-it-sleeps.md). Time runs in the check and in its page at
+// a tenth of the real clock's speed, so what a loaded machine takes over a
+// step is no wait to either; when both only wait for a timer, and nothing
 // real is under way, both clocks go ahead to that timer at once and it
 // fires. Nothing is skipped but the waiting: every timer due on the way
 // fires, in its order, at its own time.
@@ -49,8 +50,10 @@ const RealDate = Date;
 const realDate = Date.now;
 const realSleep = (ms) => new Promise((r) => realTimeout(r, ms));
 
+// How fast time runs between two jumps, against the real clock.
+const RATE = 0.1;
 // A wait this short is not skipped: a jump costs about as much.
-const SHORT = 18;
+const SHORT = 18 * RATE;
 // How long nothing may have come or gone at the check's servers before a
 // jump, and how long a call of the check's that waits on the page's own
 // promise is given before it counts as waiting for a timer.
@@ -64,7 +67,11 @@ const LOST = 1000;
 
 let skipped = 0;
 let jumps = 0;
-const now = () => realNow() + skipped;
+let asks = 0; // jumps asked of the page
+const now = () => realNow() * RATE + skipped;
+// What the date is ahead of the real one's times RATE: it starts as the
+// real one.
+const ahead = realDate() * (1 - RATE);
 
 // ---------- the check's own timers ----------
 const timers = new Set();
@@ -77,7 +84,7 @@ class Timer {
 
   arm() {
     realClear(this.real);
-    this.real = realTimeout(() => this.fire(), Math.max(0, this.due - now()));
+    this.real = realTimeout(() => this.fire(), Math.max(0, this.due - now()) / RATE);
     if (!this.kept) this.real.unref();
   }
 
@@ -103,6 +110,18 @@ class Timer {
     return this.kept;
   }
 }
+
+// ---------- what comes in while the clocks go ahead ----------
+// The page goes ahead before the check does, so what a timer of the page's
+// sets off can come in here (a request, a promise's answer) while the
+// check's own clock is not there yet: a wait it starts then would be short
+// by the jump. So between a jump and its count all that comes in is held,
+// and taken in its order after it. held is null when no jump is on its way.
+let held = null;
+const afterTheJump = (take) => (held ? held.push(take) : take());
+// arrives is each message of Chrome's, id the call it answers: the
+// answers to this file's own calls are never held.
+export const arrives = (id, take) => (id && !calls.has(id) ? take() : afterTheJump(take));
 
 // ---------- what is under way at the check's servers ----------
 // PROBE is the page's own request before a jump (inPage, quiet): once it
@@ -149,7 +168,8 @@ function watchServers() {
         answered();
       });
     }
-    return emit.apply(this, arguments);
+    afterTheJump(() => emit.call(this, event, req, res));
+    return true;
   };
 }
 
@@ -161,7 +181,7 @@ let script = null; // the planted script's identifier, once Chrome gives it
 let driving = false;
 
 const ask = (method, params) => new Promise((ok, no) => {
-  const lost = realTimeout(() => no(new Error(`${method}: no answer`)), LOST);
+  const lost = realTimeout(() => no(Object.assign(new Error(`${method}: no answer`), { late: true })), LOST);
   send(method, params).then((r) => {
     realClear(lost);
     ok(r);
@@ -180,13 +200,25 @@ const inThePage = async (expr) => {
     return null;
   }
 };
+// wentBy is how far jump n took the page, asked until the page says it:
+// the check that went on without knowing would ask for the same wait again.
+const wentBy = async (n) => {
+  for (;;) {
+    try {
+      const { result } = await ask('Runtime.evaluate', { expression: 'window.__clock ? __clock.last : null', returnByValue: true });
+      return result.value?.n === n ? result.value.by : 0;
+    } catch (e) {
+      if (!e.late) return 0; // the page went
+    }
+  }
+};
 // The next document starts with the date this one has come to. Of two
 // scripts planted the first to run is the clock (inPage), so the old one
 // goes first; Chrome takes the calls in the order they are sent.
 async function plant() {
   const old = await script;
   if (old) send('Page.removeScriptToEvaluateOnNewDocument', { identifier: old }).catch(() => {});
-  script = ask('Page.addScriptToEvaluateOnNewDocument', { source: `(${inPage})(${skipped}, ${JSON.stringify(PROBE)})` }).then((r) => r.identifier, () => null);
+  script = ask('Page.addScriptToEvaluateOnNewDocument', { source: `(${inPage})(${RATE}, ${ahead + skipped}, ${JSON.stringify(PROBE)})` }).then((r) => r.identifier, () => null);
 }
 
 // attach gives the clock its page: rawSend sends a call and answers its
@@ -256,7 +288,7 @@ async function drive() {
     }
     const soonest = () => Math.min(...[...timers].map((t) => t.due));
     if (soonest() - now() < SHORT) {
-      await realSleep(Math.max(1, soonest() - now()));
+      await realSleep(Math.max(1, (soonest() - now()) / RATE));
       continue;
     }
     // Everything real first: the frames the page owes, and what it and
@@ -273,15 +305,22 @@ async function drive() {
     // To the check's next timer, or with none to the page's: the check
     // waits for a promise of the page's.
     const by = Math.min(soonest() - now(), 1e9);
-    const ahead = by === 1e9 ? page.next : by;
-    if (ahead === null || ahead <= 0.5) {
+    const next = by === 1e9 ? page.next : by;
+    if (next === null || next <= 0.05) {
       await realSleep(3);
       continue;
     }
-    const went = await inThePage(`jump(${ahead})`);
-    if (went === null) continue;
+    const n = ++asks;
+    held = [];
+    // On a busy machine the answer can come after LOST, and the page has
+    // gone ahead: the check goes with it. A document that never got the
+    // jump has another number, and went nowhere.
+    const went = await inThePage(`jump(${next}, ${n})`) ?? await wentBy(n);
     skipped += went;
     jumps++;
+    const came = held;
+    held = null;
+    for (const take of came) take();
     for (const t of [...timers].sort((a, b) => a.due - b.due)) {
       if (t.due <= now() + 0.5) t.fire();
       else t.arm();
@@ -297,7 +336,7 @@ export const says = () => `INFO clock: skipped ${(skipped / 1000).toFixed(1)} s 
 if (on) {
   watchServers();
   performance.now = now;
-  const date = () => Math.round(realDate() + skipped);
+  const date = () => Math.round(realDate() * RATE + ahead + skipped);
   globalThis.Date = new Proxy(RealDate, {
     construct: (D, args, as) => Reflect.construct(D, args.length ? args : [date()], as === globalThis.Date ? D : as),
     apply: () => new RealDate(date()).toString(),

@@ -28,10 +28,16 @@ const rest = async (p) => {
   await h.frame();
   await h.frame();
 };
-// press clicks where the pointer rests, without moving it, at once: the
-// still rule is what this file tests, so its presses do not wait it out.
-const press = async (p) => {
-  page.refusedPress('a click at once where the pointer rests (the still rule under test)');
+// press clicks where the pointer rests, without moving it: the still rule
+// is what this file tests, so its presses do not wait it out. A press
+// that must be refused names its moment, at, on the page's clock, so
+// long after the change: JUST_AFTER, or LAST_MOMENT, the last the rule
+// refuses less a frame (the change is painted a little after it is made,
+// and the 400 ms count from the paint).
+const JUST_AFTER = 20;
+const LAST_MOMENT = 380;
+const press = async (p, at = null) => {
+  page.refusedPress('a click where the pointer rests, at its moment (the still rule under test)', { at });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: 1 });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', clickCount: 1 });
 };
@@ -61,11 +67,14 @@ const draftsQuestion = async (width = 1440) => {
   const del = await centre("slk.ask.current().answers.find((a) => a.label === 'Delete').button");
   return { open, del };
 };
+// It answers when the line showed.
 const refuseOpen = async (open) => {
+  const shown = page.whenTrue("!!document.querySelector('.vnote')?.textContent");
   state.outcomes.push([open.id, 'refused', 'That draft is open in slk already.']);
   h.s.push('outcomes');
-  await h.until(() => js("!!document.querySelector('.vnote')?.textContent"));
+  const at = await shown;
   await h.frame();
+  return at;
 };
 // slk answers every delete. The stub leaves it pending here
 // (state.pending) and its reset forgets it, while the page keeps the
@@ -76,17 +85,19 @@ const answerDeletes = async (n) => {
   h.s.push('outcomes');
   await h.until(() => js("!document.querySelector('.vin .vrow.deleting')"));
 };
+await h.reset({ width: 1440, thread: true });
+await page.timedPresses();
 for (const wait of [0, 600]) {
   const { open, del } = await draftsQuestion();
   const aim = { x: del.x, y: del.y + 31 };
   await rest(aim);
   const aimedAt = await js(`slk.acting(document.elementFromPoint(${aim.x}, ${aim.y}))?.textContent.trim().slice(0, 30) || ''`);
-  await refuseOpen(open);
+  const moved = await refuseOpen(open);
   const nowAt = await js(`slk.acting(document.elementFromPoint(${aim.x}, ${aim.y}))?.textContent.trim().slice(0, 30) || ''`);
   await clearToast();
   if (wait) await sleep(wait);
   const n1 = h.s.posts.length;
-  await press(aim);
+  await press(aim, wait ? null : moved + JUST_AFTER);
   await sleep(200);
   const first = { posted: posted(n1, 'drafts-delete').length, toast: await toastNow(), asking: await js('!!slk.ask.current()') };
   if (!wait) {
@@ -107,13 +118,13 @@ for (const w of [1100, 760]) {
   const { open, del } = await draftsQuestion(w);
   const aim = { x: del.x, y: del.y + 31 };
   await rest(aim);
-  await refuseOpen(open);
+  const moved = await refuseOpen(open);
   await clearToast();
   const n1 = h.s.posts.length;
-  await press(aim);
+  await press(aim, moved + LAST_MOMENT);
   await sleep(200);
   const first = { posted: posted(n1, 'drafts-delete').length, toast: await toastNow() };
-  check(`at ${w}, the same click deletes nothing and says why`, !first.posted && first.toast === SAID, first);
+  check(`at ${w}, the same click ${LAST_MOMENT} ms after the move deletes nothing and says why`, !first.posted && first.toast === SAID, first);
   await page.shot(`pointer-moved-${w}.png`);
 }
 
@@ -148,16 +159,17 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
   // One line (31 px at 1440) moves the grid less than a row (38 px): the
   // emoji above comes under the pointer.
   state.grow = GROW.slice(0, GROW.indexOf('</p>') + 4);
+  const follows = page.whenTrue(`document.getElementById('emoji-picker').getBoundingClientRect().top !== ${top0}`);
   h.s.push('channel');
-  await h.until(() => js(`document.getElementById('emoji-picker').getBoundingClientRect().top !== ${top0}`), 3000);
+  const moved = await follows;
   await h.frame();
   const nowAt = await emojiAt();
   await clearToast();
   const n1 = h.s.posts.length;
-  await press(aim);
+  await press(aim, moved + LAST_MOMENT);
   await sleep(200);
   const first = { reacted: posted(n1, 'react').map((p) => p.emoji), toast: await toastNow(), open: await js("!!slk.layers.find((l) => l.name === 'react')?.open()") };
-  check('slk moves the emoji picker with its message, under a resting pointer: a click at once reacts with nothing, keeps the picker, and says why',
+  check('slk moves the emoji picker with its message, under a resting pointer: a click 380 ms after reacts with nothing, keeps the picker, and says why',
     aimedAt && nowAt && aimedAt !== nowAt && !first.reacted.length && first.open && first.toast === SAID, { aimedAt, nowAt, first });
   const { waited } = await page.untilClickActs([aim.x, aim.y]);
   await clearToast();
@@ -209,8 +221,9 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
     window.f13 = true;
   })()`);
   state.grow = GROW;
+  const grows = page.whenTrue(grown);
   h.s.push('channel');
-  await h.until(() => js(grown), 3000);
+  const moved = await grows;
   await page.cdp('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'F13', code: 'F13', windowsVirtualKeyCode: 124 });
   await page.cdp('Input.dispatchKeyEvent', { type: 'keyUp', key: 'F13', code: 'F13', windowsVirtualKeyCode: 124 });
   await js('window.releaseMeasures()');
@@ -218,10 +231,10 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
   await clearToast();
   const n1 = h.s.posts.length;
   const layers0 = JSON.stringify(await h.openLayers());
-  await press(lands);
+  await press(lands, moved + LAST_MOMENT);
   await sleep(200);
   const got = { before, under, posts: h.s.posts.slice(n1).map((x) => x.type).filter((t) => !['look', 'draft'].includes(t)), layers: JSON.stringify(await h.openLayers()), toast: await toastNow() };
-  check('slk moves Ship under the pointer and a key of his changes the page before the page measures: his act does not make slk\'s move his, and a click at once does nothing',
+  check('slk moves Ship under the pointer and a key of his changes the page before the page measures: his act does not make slk\'s move his, and a click 380 ms after the move does nothing',
     under.startsWith('Ship') && !before.startsWith('Ship') && !got.posts.length && got.layers === layers0 && got.toast === SAID, got);
   state.drop.clear();
   state.grow = '';
@@ -242,25 +255,26 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
   await rest(pill);
   await sleep(450);
   state.eyes = 'true';
+  const turns = page.whenTrue("document.querySelector('[id=\"c-5.0\"] button.react')?.getAttribute('aria-pressed') === 'true'");
   h.s.push('channel');
-  await h.until(() => js("document.querySelector('[id=\"c-5.0\"] button.react')?.getAttribute('aria-pressed') === 'true'"), 3000);
+  const turned = await turns;
   await h.frame();
   await clearToast();
   const n1 = h.s.posts.length;
-  await press(pill);
+  await press(pill, turned + LAST_MOMENT);
   await sleep(200);
   const first = { reacts: posted(n1, 'react').length, toast: await toastNow() };
   await page.untilClickActs([pill.x, pill.y]);
   await press(pill);
   await sleep(200);
-  check('slk turns the reaction under a resting pointer into his own, in place: a click at once takes nothing off and says why, and one once it held still 400 ms acts',
+  check('slk turns the reaction under a resting pointer into his own, in place: a click 380 ms after takes nothing off and says why, and one once it held still 400 ms acts',
     !first.reacts && first.toast === SAID && posted(n1, 'react').length === 1, { first, later: posted(n1, 'react').map((x) => x.emoji) });
   state.eyes = '';
   h.s.push('channel');
 }
 // The clock is the paint's: slk's change lands while the page is busy for
 // 300 ms, so the reader first sees it 300 ms after the DOM changed. A
-// click about 150 ms after he could see it does nothing, though the DOM
+// click 380 ms after he could see it does nothing, though the DOM
 // changed more than 400 ms before.
 {
   const ship = "[...document.querySelectorAll('[id=\"c-7.0\"] button')].find((b) => b.textContent.trim().startsWith('Ship'))";
@@ -295,15 +309,15 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
   h.s.push('channel');
   await h.until(() => js(grown), 3000);
   await h.frame();
-  await sleep(Math.max(0, 150 - (await js('performance.now() - window.busyEnd'))));
   await clearToast();
   const n1 = h.s.posts.length;
   const layers0 = JSON.stringify(await h.openLayers());
-  const sinceWrite = Math.round(await js('performance.now() - window.busyFrom'));
-  await press(lands);
+  const at = (await js('window.busyEnd')) + LAST_MOMENT;
+  const sinceWrite = Math.round(at - (await js('window.busyFrom')));
+  await press(lands, at);
   await sleep(200);
   const got = { sinceWrite, under: await js(`slk.acting(document.elementFromPoint(${lands.x}, ${lands.y}))?.textContent.trim() || ''`), posts: h.s.posts.slice(n1).map((x) => x.type).filter((t) => !['look', 'draft'].includes(t)), layers: JSON.stringify(await h.openLayers()), toast: await toastNow() };
-  check('slk moves Ship under the pointer and the page paints it 300 ms late: a click 150 ms after the paint does nothing and says why, though the DOM changed over 400 ms before',
+  check('slk moves Ship under the pointer and the page paints it 300 ms late: a click 380 ms after the paint does nothing and says why, though the DOM changed over 400 ms before',
     got.sinceWrite >= 400 && got.under.startsWith('Ship') && !got.posts.length && got.layers === layers0 && got.toast === SAID, got);
   state.drop.clear();
   state.grow = '';
@@ -326,15 +340,16 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
   await sleep(450);
   const away = await js("!!document.getElementById('c-3.20').querySelector('.acts button')");
   await clearToast();
+  const draws = page.whenTrue("!!document.getElementById('c-3.20').querySelector('.acts button')");
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: bar.x, y: bar.y });
-  await press(bar);
+  await press(bar, (await draws) + LAST_MOMENT);
   await sleep(250);
   const got = { away, layers: await h.openLayers(), toast: await toastNow() };
   await page.untilClickActs([bar.x, bar.y]);
   await press(bar);
   await sleep(250);
   const later = { layers: await h.openLayers() };
-  check('his pointer coming onto a message draws its action bar under it: a click at once on React opens nothing and says why, and the same click once React has been on screen 400 ms opens the picker', !away && !got.layers.includes('react') && got.toast === SAID && later.layers.includes('react'), { got, later });
+  check('his pointer coming onto a message draws its action bar under it: a click on React 380 ms after opens nothing and says why, and the same click once React has been on screen 400 ms opens the picker', !away && !got.layers.includes('react') && got.toast === SAID && later.layers.includes('react'), { got, later });
   await h.closeAll();
 }
 // A key of his that opens a question under the pointer: Delete is new
@@ -347,18 +362,19 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
   await h.closeAll();
   await dr1Still();
   await rest(del);
+  const opens = page.whenTrue('!!slk.ask.current()');
   await openers['view-question'].open(h); // d, a key of the reader's, opens the question under the pointer
-  await h.until(() => js('!!slk.ask.current()'));
+  const opened = await opens;
   const under = await js(`slk.acting(document.elementFromPoint(${del.x}, ${del.y}))?.textContent.trim().slice(0, 10) || ''`);
   await clearToast();
   const n1 = h.s.posts.length;
-  await press(del);
+  await press(del, opened + LAST_MOMENT);
   await sleep(200);
   const first = { posted: posted(n1, 'drafts-delete').length, toast: await toastNow() };
   await page.untilClickActs([del.x, del.y]);
   await press(del);
   await sleep(200);
-  check('a key of the reader\'s that opens a question under the pointer: a click at once on Delete sends nothing and says why, and the same click once Delete has been on screen 400 ms deletes', under.startsWith('Delete') && !first.posted && first.toast === SAID && posted(n1, 'drafts-delete').length === 1, { under, first, posted: posted(n1, 'drafts-delete') });
+  check('a key of the reader\'s that opens a question under the pointer: a click on Delete 380 ms after sends nothing and says why, and the same click once Delete has been on screen 400 ms deletes', under.startsWith('Delete') && !first.posted && first.toast === SAID && posted(n1, 'drafts-delete').length === 1, { under, first, posted: posted(n1, 'drafts-delete') });
 }
 {
   await h.reset({ width: 1440, thread: true });
@@ -379,7 +395,7 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
 // does, in its message), and a message above or below going. A dry run
 // learns where each control lands once the message went; the real run
 // rests the pointer on that spot before it goes, so the control comes
-// under the pointer, and the click comes at once: it does nothing, and
+// under the pointer, and the click comes 380 ms after: it does nothing, and
 // the page says why. A control that lands where it was is not moved, and
 // is no try.
 {
@@ -430,9 +446,11 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
   };
   const drop = async (gone) => {
     state.drop.add(gone);
+    const goes = page.whenTrue(`!document.getElementById('${gone}')`, 6000);
     h.s.push('channel');
-    await h.until(() => js(`!document.getElementById('${gone}')`), 6000);
+    const at = await goes;
     if (!load.includes('raf')) await h.frame();
+    return at;
   };
   const missed = [];
   let controls = 0;
@@ -455,7 +473,7 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
       if (before === k) continue; // it is under the pointer already
       tries++;
       await loadOn();
-      await drop(gone);
+      const went = await drop(gone);
       const after = await nameAt(p);
       if (after !== k) {
         await loadOff();
@@ -466,7 +484,7 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
       await clearToast();
       const n1 = h.s.posts.length;
       const layers0 = JSON.stringify(await h.openLayers());
-      await press(p);
+      await press(p, went + LAST_MOMENT);
       await sleep(load.includes('cpu') ? 600 : 150);
       const got = { toast: await toastNow(), posts: h.s.posts.slice(n1).map((x) => x.type).filter((t) => !['look', 'draft'].includes(t)), layers: JSON.stringify(await h.openLayers()) };
       await loadOff();
@@ -479,7 +497,7 @@ const grown = "!!document.getElementById('c-6.0')?.textContent.includes('Stand 4
   state.drop.clear();
   state.grow = '';
   console.log('INFO the walk', JSON.stringify({ load, controls, moves, tries, under }));
-  check(`the walk${load.length ? ` (load: ${load.join(', ')})` : ''}: the ${controls} acting controls the channel shows, a message above or below them going: every one that moves (${moves}) is put under a resting pointer (${under} of ${tries} tries), takes no click at once, and says why`, controls >= 5 && tries >= 5 && under === tries && !missed.length, { controls, moves, tries, under, missed });
+  check(`the walk${load.length ? ` (load: ${load.join(', ')})` : ''}: the ${controls} acting controls the channel shows, a message above or below them going: every one that moves (${moves}) is put under a resting pointer (${under} of ${tries} tries), takes no click 380 ms after, and says why`, controls >= 5 && tries >= 5 && under === tries && !missed.length, { controls, moves, tries, under, missed });
 }
 
 // ---------- the design's cases, on controls of the check's own ----------
@@ -523,16 +541,16 @@ await h.reset({ width: 1440, thread: true });
   await probe(`<div class="twins">${bt('approve', 'Approve')}${bt('approve', 'Approve')}</div>`);
   const p = await centre("document.querySelector('#probe button')");
   await rest(p);
-  await js("document.querySelector('#probe .twins button').remove()"); // its twin moves into its place
+  const moved = await js("(document.querySelector('#probe .twins button').remove(), performance.now())"); // its twin moves into its place
   await h.frame();
   await clearToast();
-  await press(p);
-  await sleep(100);
+  await press(p, moved + LAST_MOMENT);
+  await sleep(200);
   const first = { hits: await hits(), toast: await toastNow() };
   await sleep(450);
   await press(p);
   await sleep(100);
-  check('two controls with the same name, one moved under the pointer: a click at once does nothing and says why; one 400 ms later acts', !first.hits.length && first.toast === SAID && (await hits()).length === 1, { first, then: await hits() });
+  check('two controls with the same name, one moved under the pointer: a click 380 ms after does nothing and says why; one 400 ms later acts', !first.hits.length && first.toast === SAID && (await hits()).length === 1, { first, then: await hits() });
 }
 {
   // A control changed in place between press and release does nothing.
@@ -543,7 +561,7 @@ await h.reset({ width: 1440, thread: true });
   await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: 1 });
   await js("(() => { const b = document.querySelector('#probe button'); b.dataset.action = 'delete'; b.textContent = 'Delete'; })()");
   await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', clickCount: 1 });
-  await sleep(100);
+  await sleep(200);
   check('a control changed in place between the press and the release: the click does nothing, and says why', !(await hits()).length && (await toastNow()) === SAID, { hits: await hits(), toast: await toastNow() });
 }
 {
@@ -648,7 +666,7 @@ await h.reset({ width: 1440, thread: true });
       const came = await orders[order](sel);
       await key('keyUp');
       if (held) await runBackstop();
-      await sleep(100);
+      await sleep(200);
       const out = { onIt, ...(await outcome(sel)) };
       if (came) got = out;
       else await leave();
@@ -673,7 +691,7 @@ await h.reset({ width: 1440, thread: true });
   for (const repeats of [0, 3]) {
     const onIt = await onControl(button[1], button[2]);
     const p = await centre(q(button[2]));
-    const waits = await js(`slk.clickWaits(${p.x}, ${p.y})`);
+    const { left: waits } = await page.untilClickActs([p.x, p.y]);
     await key('keyDown');
     for (let i = 0; i < repeats; i++) {
       await sleep(i ? 35 : 150);
@@ -713,34 +731,34 @@ await h.reset({ width: 1440, thread: true });
   check('a double click whose first click puts another control under the pointer: the first acts, the second does not act on the new one', JSON.stringify(await hits()) === JSON.stringify(['open:Open']), await hits());
 }
 {
-  // Flicker: A, then B, then A again, under a resting pointer. A click at
-  // once does nothing; 400 ms later it acts.
+  // Flicker: A, then B, then A again, under a resting pointer. A click
+  // 380 ms after does nothing; 400 ms later it acts.
   await probe(bt('archive', 'Archive'));
   const p = await centre("document.querySelector('#probe button')");
   await rest(p);
-  const label = (a, t) => js(`(() => { const b = document.querySelector('#probe button'); b.dataset.action = '${a}'; b.textContent = '${t}'; })()`);
+  const label = (a, t) => js(`(() => { const b = document.querySelector('#probe button'); b.dataset.action = '${a}'; b.textContent = '${t}'; return performance.now(); })()`);
   await label('delete', 'Delete');
   await h.frame();
-  await label('archive', 'Archive');
+  const back = await label('archive', 'Archive');
   await h.frame();
   await clearToast();
-  await press(p);
-  await sleep(100);
+  await press(p, back + LAST_MOMENT);
+  await sleep(200);
   const first = { hits: await hits(), toast: await toastNow() };
   await sleep(450);
   await press(p);
   await sleep(100);
-  check('a control that flickers A, B, A under the pointer: a click at once does nothing and says why; one 400 ms later acts', !first.hits.length && first.toast === SAID && JSON.stringify(await hits()) === JSON.stringify(['archive:Archive']), { first, then: await hits() });
+  check('a control that flickers A, B, A under the pointer: a click 380 ms after does nothing and says why; one 400 ms later acts', !first.hits.length && first.toast === SAID && JSON.stringify(await hits()) === JSON.stringify(['archive:Archive']), { first, then: await hits() });
 }
 {
   // An image that loads above a control moves it with no change to the
-  // page's elements after it was drawn. The click must come inside the
-  // still time (page.js, clickStill: 400 ms) from the image's paint, as
-  // Chrome reports it (element timing's presentationTime), less a frame:
-  // 383 ms, counted to the page's own time of its pointerdown (act.at).
-  // The image's load event is not the move: the paint comes up to 150 ms
-  // after it under load. A later try missed its moment and the cell tries
-  // again, up to 4 times; its clocks print.
+  // page's elements after it was drawn. The click comes at the last
+  // moment inside the still time (page.js, clickStill: 400 ms) from the
+  // image's paint, as Chrome reports it (element timing's
+  // presentationTime). The image's load event is not the move: the paint
+  // comes up to 150 ms after it under load. A try whose press the page
+  // dates later (its pointerdown, act.at) missed its moment and the cell
+  // tries again, up to 4 times; its clocks print.
   let got = null;
   const late = [];
   for (let tries = 0; tries < 4 && !got; tries++) {
@@ -757,14 +775,15 @@ await h.reset({ width: 1440, thread: true });
     await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: at.x, y: at.y });
     const under = await js(`document.elementFromPoint(${at.x}, ${at.y})?.closest('button')?.dataset.action || ''`);
     await clearToast();
-    await press(at);
-    await sleep(100);
+    await h.until(() => js('window.movedAt !== null'), 3000);
+    await press(at, (await js('window.movedAt')) + LAST_MOMENT);
+    await sleep(200);
     const out = { under, hits: await hits(), toast: await toastNow(), ...(await js('(() => { const l = window.loadAt, f = window.movedAt, p = act.at, r = (x) => (x === null ? null : Math.round(x)); return { ms: f === null ? null : r(p - f), clocks: { load: r(l), paint: r(f), press: r(p), pressMinusPaint: f === null ? null : r(p - f), pressMinusLoad: r(p - l), paintMinusLoad: f === null ? null : r(f - l) } }; })()')) };
     if (out.ms !== null && out.ms <= 383) got = { ...out, late };
     else late.push(out);
   }
   console.log('INFO the image cell', JSON.stringify(got || late));
-  check('an image that loads above the controls moves them: a click at once on one does nothing and says why', !!got && got.under === 'one' && !got.hits.length && got.toast === SAID, got || `the test missed its moment ${late.length} of ${late.length} tries: ${JSON.stringify(late)}`);
+  check('an image that loads above the controls moves them: a click on one 380 ms after its paint does nothing and says why', !!got && got.under === 'one' && !got.hits.length && got.toast === SAID, got || `the test missed its moment ${late.length} of ${late.length} tries: ${JSON.stringify(late)}`);
 }
 await unprobe();
 {
@@ -789,17 +808,17 @@ await unprobe();
   }
   check('the reader\'s wheel scroll, then a click at once on a control it brought under the pointer: the click acts', !!ctl && (await toastNow()) !== SAID, { ctl, toast: await toastNow() });
   await h.closeAll();
-  // A script's scroll does the same: a click at once does nothing.
+  // A script's scroll does the same: a click 380 ms after does nothing.
   await rest(ctl);
   await sleep(500);
-  await js(`${stream}.scrollTop -= 120`);
+  const scrolled = await js(`(${stream}.scrollTop -= 120, performance.now())`);
   await h.frame();
   const moved = await js(`(() => { const el = document.elementFromPoint(${ctl.x}, ${ctl.y}); return el?.closest('.mention, button, a[href]')?.outerHTML.slice(0, 60) || ''; })()`);
   await clearToast();
   const n1 = h.s.posts.length;
-  await press(ctl);
+  await press(ctl, scrolled + LAST_MOMENT);
   await sleep(150);
-  check('a script\'s scroll, then a click at once on the control it brought under the pointer: the click does nothing and says why', !moved || ((await toastNow()) === SAID && !h.s.posts.slice(n1).filter((x) => !['look', 'draft'].includes(x.type)).length), { moved, toast: await toastNow(), posts: h.s.posts.slice(n1).map((x) => x.type) });
+  check('a script\'s scroll, then a click 380 ms after on the control it brought under the pointer: the click does nothing and says why', !moved || ((await toastNow()) === SAID && !h.s.posts.slice(n1).filter((x) => !['look', 'draft'].includes(x.type)).length), { moved, toast: await toastNow(), posts: h.s.posts.slice(n1).map((x) => x.type) });
   await h.closeAll();
 }
 
@@ -862,4 +881,4 @@ await unprobe();
 
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
-// page-test: fast areas=hold-press
+// page-test: gate fast areas=hold-press

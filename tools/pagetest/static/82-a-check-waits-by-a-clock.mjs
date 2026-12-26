@@ -19,7 +19,7 @@ import { keeps } from './60-scroll-writers.mjs';
 // the sleeps the rule allows, by file and line, each with its reason; a
 // line it lists that the rule does not find fails too.
 const stillSleeps = {
-  'feedback.mjs:437': 'the double click\'s time (page.js, multiClick), not the still time: the press after it waits out that one itself',
+  'feedback.mjs:446': 'the double click\'s time (page.js, multiClick), not the still time: the press after it waits out that one itself',
   'still-folds.mjs:73': 'what a shut fold hides has to have lain under the pointer for longer than the still time, and is no control a click acts on meanwhile',
   // Long still on purpose: the cell needs what lies under the pointer to
   // have held still past the still time before slk moves it.
@@ -30,14 +30,14 @@ const stillSleeps = {
   // Owed to the still-time waits commit.
   'choice.mjs:507': 'owed to the still-time waits commit',
   'commit-keeps.mjs:341': 'owed to the still-time waits commit',
-  'pointer.mjs:243': 'owed to the still-time waits commit',
-  'pointer.mjs:323': 'owed to the still-time waits commit',
-  'pointer.mjs:326': 'owed to the still-time waits commit',
-  'pointer.mjs:503': 'owed to the still-time waits commit',
-  'pointer.mjs:532': 'owed to the still-time waits commit: the still rule under test, to wait on the page\'s clock',
-  'pointer.mjs:730': 'owed to the still-time waits commit: the still rule under test, to wait on the page\'s clock',
-  'pointer.mjs:779': 'owed to the still-time waits commit',
-  'pointer.mjs:794': 'owed to the still-time waits commit',
+  'pointer.mjs:256': 'owed to the still-time waits commit',
+  'pointer.mjs:337': 'owed to the still-time waits commit',
+  'pointer.mjs:340': 'owed to the still-time waits commit',
+  'pointer.mjs:521': 'owed to the still-time waits commit',
+  'pointer.mjs:550': 'owed to the still-time waits commit: the still rule under test, to wait on the page\'s clock',
+  'pointer.mjs:748': 'owed to the still-time waits commit: the still rule under test, to wait on the page\'s clock',
+  'pointer.mjs:798': 'owed to the still-time waits commit',
+  'pointer.mjs:813': 'owed to the still-time waits commit',
   'press-commit.mjs:141': 'owed to the still-time waits commit',
   'press-commit.mjs:234': 'owed to the still-time waits commit',
   'press-still.mjs:343': 'owed to the still-time waits commit',

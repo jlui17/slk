@@ -1,6 +1,6 @@
 // The clock of a check that skips the time it sleeps (clock/clock.mjs),
-// held to what the checks on it count on: only waiting is skipped, every
-// timer fires in its order and at its own time in the check and in the
+// held to what the checks on it count on: only waiting is skipped, what
+// a slow machine takes over a step counts a tenth, every timer fires in its order and at its own time in the check and in the
 // page, what is under way is let end first, and Chrome still draws every
 // frame, in its order. It runs on that clock itself, on a page of its own.
 //
@@ -66,6 +66,13 @@ check('... and so did the date in the check, asked with Date.now and with new Da
 const dated = (await js('Date.now()')) - date;
 check('... and so did the date in the page', dated >= 20000 && dated < 20000 + cost + 250, { dated, cost });
 
+// A step the machine is slow at is no wait: a second of it is a tenth.
+const slowWas = await both();
+await really(1000);
+const slowIs = await both();
+const slow = { check: slowIs.check - slowWas.check, page: slowIs.page - slowWas.page };
+check('a second that goes by on the real clock with nothing waiting is a tenth of one on both', [slow.check, slow.page].every((ms) => ms >= 99 && ms < 200), slow);
+
 const frame = await js('new Promise((r) => requestAnimationFrame((t) => r({ t, now: performance.now() })))');
 check('a frame\'s time is the page\'s time then', frame.now - frame.t > -20 && frame.now - frame.t < 1000, frame);
 
@@ -123,6 +130,20 @@ const held = await js(`(async () => {
   return [await race(800, 1200), await race(1200, 800)];
 })()`);
 check('an answer held for 800 ms comes before a timer of 1200, and one held for 1200 after a timer of 800', held.join() === 'answer,timer', held);
+
+// A wait of the check's that starts while the clocks go ahead is whole.
+// The page is there first, so what a timer of the page's sets off reaches
+// the check before the check's own clock has moved.
+const inFlight = { answers: [], sleeps: [] };
+for (let i = 0; i < 20; i++) {
+  inFlight.answers.push(Math.round(await js("new Promise((r) => setTimeout(async () => { const t0 = performance.now(); await (await fetch('/held?after=300')).text(); r(performance.now() - t0); }, 500))")));
+  const t0 = await js('performance.now()');
+  await js('new Promise((r) => setTimeout(r, 500))');
+  await sleep(300);
+  inFlight.sleeps.push(Math.round((await js('performance.now()')) - t0));
+}
+check('a stub that answers 300 ms after a request, asked by a timer of the page\'s, takes 300 ms, 20 times of 20', inFlight.answers.every((ms) => ms >= 299 && ms < 400), inFlight.answers);
+check('the check waits for a timer of the page\'s of 500 ms and then sleeps 300: the page went on by 800, 20 times of 20', inFlight.sleeps.every((ms) => ms >= 799 && ms < 900), inFlight.sleeps);
 
 // Every frame, in its order. Chrome gives a presentation time in steps of
 // 4 ms, and on a loaded machine shows two frames at one time now and then
