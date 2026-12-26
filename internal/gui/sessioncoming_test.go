@@ -127,7 +127,7 @@ func TestSessionTexts_ADrawWithAHeldTableEqualsAFullBuild(t *testing.T) {
 	for _, n := range []int{20, 40, 50, rule - 1, rule, rule + 10, len(comingTable)} {
 		for _, coming := range []bool{true, false} {
 			v.Items = []SessionItem{{Kind: SessionItemYou, Text: "go"}, {Kind: SessionItemText, Coming: coming, Text: comingTable[:n]}}
-			if got, want := sessionPartOf(t, s, v), renderSessionPanel(v); got != want {
+			if got, want := sessionPartOf(t, s, v), renderSessionPanelLines(v); got != want {
 				t.Fatalf("after %d characters (coming %v) the store's draw is not the full build:\n%s\n%s", n, coming, got, want)
 			}
 		}

@@ -8,6 +8,12 @@ import (
 	"github.com/gammons/slk/internal/pinned"
 )
 
+// renderSessionPanel is the part as the page shows it: without what
+// stands between its lines.
+func renderSessionPanel(v SessionPanel) string {
+	return strings.ReplaceAll(renderSessionPanelLines(v), PartLine, "")
+}
+
 func sessionPanelOf(s pinned.SessionState) SessionPanel {
 	return SessionPanel{
 		TeamID: "T1", ChannelID: "C1", ThreadTS: "1.000100",

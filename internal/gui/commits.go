@@ -70,6 +70,32 @@ type Commit struct {
 	// keyAt is when slk handled the terminal's key or click, on slk's
 	// monotonic clock, for Age; zero for any other author.
 	keyAt time.Time
+	// was is each part it changed as it stood before it.
+	was map[string]part
+}
+
+// sentCommit is a commit as a page that takes lines gets it: Parts holds
+// sentLines for the session's part while it has lines, else a part's HTML.
+type sentCommit struct {
+	Commit
+	Parts map[string]any `json:"parts"`
+}
+
+// inLines is c for a page that takes lines. The session's part goes out as
+// the lines c changed in it, all of them in a snapshot, which has no
+// commit before it. No other part is read for lines, so what its text
+// holds is never taken for the mark between two.
+func (c Commit) inLines() sentCommit {
+	out := sentCommit{c, make(map[string]any, len(c.Parts))}
+	for name, html := range c.Parts {
+		out.Parts[name] = html
+	}
+	was := c.was[partSession]
+	if l, ok := changedLines(was.html, c.Parts[partSession]); ok {
+		l.From = was.set
+		out.Parts[partSession] = l
+	}
+	return out
 }
 
 // Batch has every change wait for the next Commit. slk's feeder calls it
@@ -102,12 +128,13 @@ func (s *Store) commit(by string, keyAt time.Time, before, place uint64) {
 	}
 	s.version++
 	s.place = place
-	c := Commit{Version: s.version, By: by, Before: PlaceCounterAt(before), Place: PlaceCounterAt(place), Parts: make(map[string]string, len(s.pending))}
+	c := Commit{Version: s.version, By: by, Before: PlaceCounterAt(before), Place: PlaceCounterAt(place), Parts: make(map[string]string, len(s.pending)), was: make(map[string]part, len(s.pending))}
 	if by == Terminal {
 		c.keyAt = keyAt
 	}
 	for name, r := range s.pending {
-		s.parts[name] = part{html: r.html, images: r.images, version: s.parts[name].version + 1}
+		c.was[name] = s.parts[name]
+		s.parts[name] = part{html: r.html, images: r.images, version: s.parts[name].version + 1, set: s.version}
 		c.Parts[name] = r.html
 	}
 	s.pending = nil
@@ -185,7 +212,8 @@ func (s *Store) Commits(since uint64, has bool) (cs []Commit, snapshot bool) {
 // is written, on the same clock as its key time: the page reads it
 // against the time it sent this request, so an age kept from an earlier
 // answer, or served from a cache, would make the key look later than it
-// was.
+// was. A page that says lines=1 gets the session's part in lines
+// (partlines.go); one an older slk served does not say so.
 func (s *Server) commits(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query().Get("since")
 	since, err := strconv.ParseUint(q, 10, 64)
@@ -203,6 +231,17 @@ func (s *Server) commits(w http.ResponseWriter, r *http.Request) {
 	// answer about a fifth larger for nothing.
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
+	if r.URL.Query().Get("lines") == "1" {
+		sent := make([]sentCommit, len(cs))
+		for i, c := range cs {
+			sent[i] = c.inLines()
+		}
+		_ = enc.Encode(struct {
+			Snapshot bool         `json:"snapshot"`
+			Commits  []sentCommit `json:"commits"`
+		}{snapshot, sent})
+		return
+	}
 	_ = enc.Encode(struct {
 		Snapshot bool     `json:"snapshot"`
 		Commits  []Commit `json:"commits"`

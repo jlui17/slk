@@ -5238,6 +5238,36 @@ let versionProcess = ''; // the slk that made it (its process), '' before the fi
 let told = 0; // the last commit the event stream named
 let toldProcess = ''; // the slk whose stream named it
 let pulling = false;
+let missed = false; // it lacks a commit a later one builds on: it asks for a snapshot
+// slk sends a part that has lines (the Claude Code session's, with its
+// transcript's) as the lines that changed: how many before and after them
+// are those of the commit that last set the part (same, from), and the
+// rest of the part with one comment where its lines go (html). heldLines
+// is each such part's lines as the page has them, the nodes of each: a
+// line slk did not send again is the nodes it was, moved from the part's
+// last content to its next.
+const heldLines = new Map();
+// partContent is part name as slk sent it, parsed: its HTML, or what
+// changed in it. Taking the same commit twice (an apply that failed is
+// asked for again) gives the same.
+function partContent(name, sent) {
+  const parse = (html) => {
+    const t = document.createElement('template');
+    t.innerHTML = html;
+    return t.content;
+  };
+  if (typeof sent === 'string') {
+    heldLines.delete(name);
+    return parse(sent);
+  }
+  const { same: [before, after], lines, html } = sent;
+  const had = heldLines.get(name) || [];
+  const now = [...had.slice(0, before), ...lines.map((l) => [...parse(l).childNodes]), ...had.slice(had.length - after)];
+  heldLines.set(name, now);
+  const content = parse(html);
+  document.createTreeWalker(content, NodeFilter.SHOW_COMMENT).nextNode().replaceWith(...now.flat());
+  return content;
+}
 async function pull() {
   if (pulling) return;
   pulling = true;
@@ -5245,10 +5275,12 @@ async function pull() {
     while (told !== version || toldProcess !== versionProcess) {
       const want = told;
       const t0 = performance.now();
-      const res = await fetch(`commits?since=${version}&process=${versionProcess}`, { cache: 'no-store' }).catch(() => null);
+      const res = await fetch(`commits?${missed ? '' : `since=${version}&process=${versionProcess}&`}lines=1`, { cache: 'no-store' }).catch(() => null);
       if (!res?.ok) break;
       const { snapshot, commits } = await res.json();
       for (const c of commits) {
+        missed = Object.entries(c.parts || {}).some(([name, sent]) => slk.parts.has(name) && (slk.parts.get(name).seen || 0) < sent.from);
+        if (missed) break;
         // Another slk's snapshot holds only the parts that slk has set. A
         // part the page has seen that it lacks (a finder's list, which slk
         // feeds when asked) is the old slk's: it is applied empty after
@@ -5263,13 +5295,11 @@ async function pull() {
           // put it back (slk.keep, slk.marksOn).
           keptCursor ??= slk.keep();
           notePlaces();
-          for (const [name, html] of [...Object.entries(c.parts || {}), ...lacks]) {
+          for (const [name, sent] of [...Object.entries(c.parts || {}), ...lacks]) {
             const part = slk.parts.get(name);
             if (!part) continue;
             part.seen = c.version;
-            const t = document.createElement('template');
-            t.innerHTML = html;
-            part.apply(t.content);
+            part.apply(partContent(name, sent));
           }
           // What the page draws on the messages follows every part: the
           // buttons on a message follow the box's state too.

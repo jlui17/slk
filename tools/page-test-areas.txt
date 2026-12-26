@@ -46,6 +46,7 @@ typinghelp
 session-groups
 session-stream
 panel-draw-unchanged
+session-lines
 session-coming
 session-glide
 session-sent

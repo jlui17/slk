@@ -234,7 +234,7 @@ func (s *Store) SetSessionPanel(v SessionPanel) {
 	emptied := s.since()
 	s.keep(emptied, s.render(partSession, "the Claude Code session", func() (string, map[string]imageRef) {
 		v.Items = s.sessionTexts.rendered(v.Items) // sessiontexts.go
-		return renderSessionPanel(v), nil
+		return renderSessionPanelLines(v), nil
 	}))
 }
 
@@ -274,12 +274,13 @@ func sessionIcon(shape, cls string) string {
 	return pinnedIcon(shape, cls)
 }
 
-// renderSessionPanel is the part: a root naming the thread, the state
+// renderSessionPanelLines is the part, with a PartLine between the lines
+// of its transcript (partlines.go): a root naming the thread, the state
 // (its word's kind), the open ask's request and whether claude runs; then
 // the head (the mark, "Claude Code", the word, Stop and Hide), the
 // transcript, the dock's card (the ask, or why it stopped) and the foot.
 // The box is the page's own, under the card: the part gives its words.
-func renderSessionPanel(v SessionPanel) string {
+func renderSessionPanelLines(v SessionPanel) string {
 	if v.TeamID == "" || v.ThreadTS == "" {
 		return ""
 	}

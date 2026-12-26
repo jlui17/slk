@@ -63,6 +63,7 @@ type part struct {
 	html    string
 	images  map[string]imageRef
 	version uint64 // up by one with every change to this part
+	set     uint64 // the version of the commit that set it
 }
 
 // rendered is a part's new HTML, before the store compares it with the

@@ -80,11 +80,14 @@ func sessionItemsHTML(v SessionPanel) (lines, now string) {
 		it := items[k]
 		return live && k == len(items)-1 && it.Kind == SessionItemTool && !it.denied && it.Tool != sessionTasksTool && !it.Failed && !it.Stopped
 	}
-	said := sessionSaidByLine(v, items)                                                        // sessionturns.go
-	above, under, shut := sessionTurnsAt(v, items, said, len(items) > 0 && runs(len(items)-1)) // sessionturns.go
+	said := sessionSaidByLine(v, items)                                                                // sessionturns.go
+	above, under, shut, folded := sessionTurnsAt(v, items, said, len(items) > 0 && runs(len(items)-1)) // sessionturns.go
 	var b strings.Builder
 	for i := 0; i < len(items); {
 		b.WriteString(shut[i])
+		if !folded[i] {
+			b.WriteString(PartLine)
+		}
 		b.WriteString(above[i])
 		switch {
 		case said[i]:
@@ -137,7 +140,7 @@ func sessionItemsHTML(v SessionPanel) (lines, now string) {
 		b.WriteString(under[i])
 		i++
 	}
-	b.WriteString(shut[len(items)])
+	b.WriteString(shut[len(items)] + PartLine)
 	b.WriteString(above[len(items)])
 	if now == "" && live {
 		now = sessionNowHTML(v, nil, len(items) > 0 && items[len(items)-1].Coming)

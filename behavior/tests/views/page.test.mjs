@@ -2,7 +2,7 @@
 // reader's keys and clicks, and slk gui serving.
 import assert from 'node:assert/strict';
 import { behavior, stays, until } from '../../harness/behavior.mjs';
-import { kiosk } from '../../harness/world.mjs';
+import { kiosk, world } from '../../harness/world.mjs';
 import { chromeForThisFile } from '../../harness/page.mjs';
 import { actions, button, confirm, draft, draftRows, header, publish, served, shows, slackHoldsDrafts, slackHoldsRelay, withRelay } from './byhand.mjs';
 
@@ -191,6 +191,61 @@ behavior('views/home-question-ends-on-redraw', 'a question open under a button o
   await page.key('Enter');
   await w.slack.until(() => held.presses.length, 'the press reaching Slack after the yes');
   assert.deepEqual(held.presses.map((f) => JSON.parse(f.actions)[0].action_id), ['close'], 'Slack heard of one press, of the changed button');
+});
+
+// untilPressed presses until came(text) holds: a key or a click acts only
+// on what has been still for a moment, so one that came too soon is made
+// again.
+async function untilPressed(page, press, came, what) {
+  for (let tries = 1; ; tries++) {
+    await press();
+    try {
+      return await page.until(came, what, 4000);
+    } catch (e) {
+      if (tries === 8) throw e;
+    }
+  }
+}
+
+behavior('views/session-panel-same-after-reload', 'after turns of a Claude Code session whose replies came piece by piece and showed so, one of them between calls, and while the next turn waits for a permission, the panel shows the same as it does once the page is loaded again and has it whole from slk', async (t) => {
+  const w = await world(t, { claude: true });
+  const page = await chrome.open(w, await w.gui());
+  const offers = async (label) => (await page.buttons()).some((b) => b.label === label || b.text === label);
+  await page.until((text) => /^#general$/m.test(text), '#general');
+  await untilPressed(page, () => page.press('2 replies'), (text) => text.includes('I will bring the mounting kit.'), 'the thread');
+  await untilPressed(page, () => page.key('f'), () => offers('Unpin'), 'the thread pinned');
+  await untilPressed(page, () => page.press('Who is on site to sign for the delivery?'), () => offers('Claude Code'), 'the pinned thread\'s own view');
+  await untilPressed(page, () => page.key('s'), () => offers('Follow this thread'), 'the panel');
+
+  // The host says when it has each message and when each turn ends,
+  // whatever the page shows of them: his words show in the box too.
+  const client = w.claude.client();
+  await client.ask({ op: 'hello', since: {} });
+  const had = () => client.events.filter((e) => e.prompt).length;
+  const ended = () => client.events.filter((e) => e.line?.type === 'result').length;
+  const asks = ['write slowly about the kiosk', 'write between calls about the pier', 'write markdown about the bikes'];
+  // The panel, from his first message to the command that waits. What
+  // stands under that says where the keyboard is, which a reload moves.
+  const shown = (text) => text.slice(text.indexOf(asks[0]), text.lastIndexOf('make build'));
+  for (const [i, words] of asks.entries()) {
+    await page.type(words);
+    await untilPressed(page, () => page.key('Enter'), () => had() > i, `his message ${i + 1} taken`);
+    // A page that takes no piece shows the reply whole at the turn's end
+    // all the same, so the first reply is looked at half written.
+    if (i === 0) await page.until((text) => text.includes('The timings, before and after') && !text.includes('I will run the cache tests next.'), 'the first reply half written');
+    await client.until(() => ended() > i, `turn ${i + 1} ending`, 60_000);
+    await page.until((text) => !text.includes('Working'), `turn ${i + 1} ended`);
+  }
+  await page.type('please ask about the ramp');
+  await untilPressed(page, () => page.key('Enter'), () => had() > asks.length, 'his last message taken');
+  await page.until((text) => text.includes('Waits for you') && text.lastIndexOf('make build') > text.indexOf('please ask about the ramp'), 'the turn that waits for a permission');
+  client.close();
+
+  const stood = shown(await page.text());
+  assert.ok([...asks, 'I will run the cache tests next.', 'please ask about the ramp'].every((words) => stood.includes(words)), 'what is compared holds his messages and the replies');
+  await stays(async () => shown(await page.text()) === stood, 'the panel at rest while the turn waits', 1000);
+  await page.reload();
+  await page.until((text) => shown(text) === stood, 'the panel as it stood before the reload');
 });
 
 behavior.todo('views/drafts-delete-question-ends', 'the delete question under a draft closes when that draft\'s row stops showing (a narrower window hides its column) or the reader clicks another draft, and an Enter after it deletes nothing', 'not written for the click on another draft: a row of Drafts became a button (7b1a79e119f) after this file, so the door\'s press reaches it now. For the narrower window the door is there, but it does not reach the case: at 760 px beside an open thread the Slack view keeps the keyboard\'s column on screen, which is the Drafts view with its question, so nothing is hidden. The column gives way to the thread only in the thread view of a pinned thread, whose sidebar is the pinned list, with no Drafts row to press.');

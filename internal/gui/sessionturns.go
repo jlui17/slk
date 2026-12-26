@@ -127,9 +127,11 @@ func sessionTurnFoldOf(t SessionTurn, items []SessionItem, said []bool, runs boo
 
 // sessionTurnsAt is the stretches' lines by where they stand: above[i]
 // before the item i, under[i] after it, above[len(Items)] after the
-// last; and shut[i], what ends a fold before the item i.
-func sessionTurnsAt(v SessionPanel, items []SessionItem, said []bool, runs bool) (above, under, shut []string) {
+// last; and shut[i], what ends a fold before the item i. folded[i]
+// says the item i stands in a fold that an item before it opened.
+func sessionTurnsAt(v SessionPanel, items []SessionItem, said []bool, runs bool) (above, under, shut []string, folded []bool) {
 	above, under, shut = make([]string, len(items)+1), make([]string, len(items)+1), make([]string, len(items)+1)
+	folded = make([]bool, len(items)+1)
 	for n, t := range v.Turns {
 		at := min(max(t.At, 0), len(items))
 		var line string
@@ -143,6 +145,9 @@ func sessionTurnsAt(v SessionPanel, items []SessionItem, said []bool, runs bool)
 			}
 			line = sessionTurnFoldHTML(t, n == len(v.Turns)-1, failed)
 			shut[to] += `</div></details>`
+			for i := at + 1; i < to; i++ {
+				folded[i] = true
+			}
 		case t.Live:
 			// A running stretch has its fold from its first moment,
 			// empty: its line is one element for as long as it runs.
@@ -158,7 +163,7 @@ func sessionTurnsAt(v SessionPanel, items []SessionItem, said []bool, runs bool)
 			above[at] += line
 		}
 	}
-	return above, under, shut
+	return above, under, shut, folded
 }
 
 // sessionTurnWords is the line's words, in one element: the page keeps

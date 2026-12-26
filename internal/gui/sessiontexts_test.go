@@ -54,7 +54,7 @@ func TestSessionTexts_ATextThatComesRendersOnlyItself(t *testing.T) {
 	draw := func(what string, want ...string) {
 		t.Helper()
 		*rendered = nil
-		if got, full := sessionPartOf(t, s, v), renderSessionPanel(v); got != full {
+		if got, full := sessionPartOf(t, s, v), renderSessionPanelLines(v); got != full {
 			t.Errorf("%s: the draw is not a full build's\n%s\nwant\n%s", what, got, full)
 		}
 		// The full build above rendered every text; the draw's own are
@@ -190,7 +190,7 @@ func TestSessionTexts_ADrawEqualsAFullBuild(t *testing.T) {
 				t.Fatalf("%s: the draw wrote its HTML into the caller's item %d", step.name, i)
 			}
 		}
-		if full := renderSessionPanel(v); got != full {
+		if full := renderSessionPanelLines(v); got != full {
 			t.Errorf("%s: the draw is not a full build's\n%s\nwant\n%s", step.name, got, full)
 		}
 	}

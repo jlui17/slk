@@ -253,6 +253,41 @@ const index = fs.readFileSync(path.join(assets, 'index.html'), 'utf8')
 // first commit, unless the check serves its own pinned part ('' for
 // none).
 const handledMs = 50;
+// A page that takes lines (commits?...&lines=1) gets the Claude Code
+// session's part as slk sends it (sentLines, internal/gui/partlines.go):
+// the lines of its transcript that are not those of the part before
+// (was.html, which commit was.set set), all of them with no part before.
+// The fixtures and the checks' own parts do not say where a line ends, so
+// the stub cuts the transcript itself, at each element that stands in it.
+const lineMark = '<!--line-->';
+const noEnd = new Set(['br', 'hr', 'img', 'input', 'wbr']);
+function sessionLines(html) {
+  const talk = '<div class="sp-talk" data-slot="talk">';
+  const from = html.indexOf(talk) + talk.length;
+  if (from < talk.length) return null;
+  const lines = [];
+  let at = from, depth = 0;
+  for (const m of html.slice(from).matchAll(/<(\/?)([a-z][a-z0-9-]*)[^>]*?(\/?)>/g)) {
+    if (m[1] && !depth) return { rest: html.slice(0, from) + lineMark + html.slice(at), lines };
+    if (m[1]) depth--;
+    else if (!m[3] && !noEnd.has(m[2])) depth++;
+    if (depth) continue;
+    const end = from + m.index + m[0].length;
+    lines.push(html.slice(at, end));
+    at = end;
+  }
+  return null;
+}
+function inLines(parts, was = { html: '', set: 0 }) {
+  const now = sessionLines(parts.session || '');
+  if (!now) return parts;
+  const before = sessionLines(was.html)?.lines || [];
+  const n = Math.min(before.length, now.lines.length);
+  let a = 0, b = 0;
+  while (a < n && before[a] === now.lines[a]) a++;
+  while (b < n - a && before.at(-1 - b) === now.lines.at(-1 - b)) b++;
+  return { ...parts, session: { from: was.set, same: [a, b], lines: now.lines.slice(a, now.lines.length - b), html: now.rest } };
+}
 const logSize = 16;
 export const placeParts = ['channel', 'thread', 'box', 'channel-box', 'form', 'view-apphome', 'view-drafts', 'view-activity', 'view-threads'];
 export const movedReason = 'slk moved; nothing was sent.';
@@ -346,6 +381,8 @@ export async function stub({ part: served, action, other, parts = [], versions =
     return /data-team="[^"]*"[^>]*?data-thread="[^"]*"|data-thread="[^"]*"/.exec(h)?.[0] || '';
   }));
   let placeNow = null;
+  let sessionNow = { html: '', set: 0 }; // the session part as the last commit had it, and the commit that set it
+  const sessionWas = new WeakMap(); // a commit of it -> what it was before
   s.push = (...args) => {
     const opts = typeof args.at(-1) === 'object' ? args.pop() : {};
     const names = new Set(args);
@@ -388,6 +425,10 @@ export async function stub({ part: served, action, other, parts = [], versions =
     const { version, by, age, parts } = c;
     const out = { version, by, ...(age !== undefined ? { age } : {}), before: c.before, place: c.place, parts };
     if ('keyAt' in opts) keyAts.set(out, opts.keyAt);
+    if ('session' in parts) {
+      sessionWas.set(out, sessionNow);
+      sessionNow = { html: parts.session, set: version };
+    }
     s.commits.push(out);
     if (s.commits.length > logSize) s.commits.shift();
     tell();
@@ -402,8 +443,9 @@ export async function stub({ part: served, action, other, parts = [], versions =
     return s.push(...args, { ...opts, place: s.place + 1 });
   };
   s.push(...parts, ...(parts.includes('pinned') || versions.pinned ? [] : ['pinned']), { by: '' });
-  // commitsSince answers GET commits?since=N&process=P (of: P).
-  const commitsSince = (q, of) => {
+  // commitsSince answers GET commits?since=N&process=P (of: P), with the
+  // session part in its lines when the page takes them (lines=1).
+  const commitsSince = (q, of, lines) => {
     const since = /^\d+$/.test(q ?? '') ? Number(q) : NaN;
     const first = s.commits[0]?.version ?? s.version + 1;
     if (Number.isNaN(since) || since > s.version || since < first - 1 || (of && of !== s.process)) {
@@ -412,10 +454,10 @@ export async function stub({ part: served, action, other, parts = [], versions =
         const html = render(n);
         if (html !== undefined) all[n] = html;
       }
-      return { snapshot: true, commits: [{ version: s.version, by: '', before: s.counter(), place: s.counter(), parts: all }] };
+      return { snapshot: true, commits: [{ version: s.version, by: '', before: s.counter(), place: s.counter(), parts: lines ? inLines(all) : all }] };
     }
     const aged = (c) => (keyAts.has(c) ? { ...c, age: Math.trunc(performance.now() - keyAts.get(c)) } : c);
-    return { snapshot: false, commits: s.commits.filter((c) => c.version > since).map(aged) };
+    return { snapshot: false, commits: s.commits.filter((c) => c.version > since).map((c) => (lines ? { ...aged(c), parts: inLines(c.parts, sessionWas.get(c)) } : aged(c))) };
   };
   const server = http.createServer((req, res) => {
     const base = `/${TOKEN}/`;
@@ -477,12 +519,12 @@ export async function stub({ part: served, action, other, parts = [], versions =
     } else if (req.method === 'GET' && name.startsWith('commits')) {
       const answer = () => {
         const asked = new URL(name, 'http://x/').searchParams;
-        const a = commitsSince(asked.get('since'), asked.get('process'));
+        const a = commitsSince(asked.get('since'), asked.get('process'), asked.has('lines'));
         for (const c of a.commits) for (const n of Object.keys(c.parts)) s.gets[n] = (s.gets[n] || 0) + 1;
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(a));
       };
-      const late = s.slowCommits || (name === 'commits?since=0&process=' ? slowStart : 0);
+      const late = s.slowCommits || (name === 'commits?since=0&process=&lines=1' ? slowStart : 0);
       if (late) setTimeout(answer, late);
       else answer();
     } else if (req.method === 'GET' && name.startsWith('part/') && (out = render(name.slice(5))) !== undefined) {

@@ -472,7 +472,7 @@ func sessionPageFixtures(t *testing.T) map[string]sessionPageFixture {
 			}
 			store.SetSessionPanel(v)
 		}
-		return sessionPageFixture{pinned: part("pinned"), state: part("thread-state"), session: part("session")}
+		return sessionPageFixture{pinned: part("pinned"), state: part("thread-state"), session: strings.ReplaceAll(part("session"), gui.PartLine, "")}
 	}
 	long := replayed(t, "plain", open, 10)
 	for range 12 {

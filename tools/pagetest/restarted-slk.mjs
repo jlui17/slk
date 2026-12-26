@@ -154,7 +154,7 @@ for (const [what, held, made, text] of [
   s.push('thread', { by: '' });
   const came = await shows('Loaded and on the road.');
   const asks = s.requests.slice(asked).filter((r) => r.includes('/commits'));
-  check('the new slk\'s next commit: the page asks from its number in the new slk, naming it, and shows the commit', came && asks.length === 1 && asks[0].endsWith(`/commits?since=${at}&process=${s.process}`), asks);
+  check('the new slk\'s next commit: the page asks from its number in the new slk, naming it, and shows the commit', came && asks.length === 1 && asks[0].endsWith(`/commits?since=${at}&process=${s.process}&lines=1`), asks);
 }
 
 // ---------- the new slk's first toast ----------
