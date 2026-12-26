@@ -19,7 +19,10 @@
 # take no slot. sleepy is a check that skips the time it sleeps
 # (pagetest/clock/checks.mjs names it) and fails, but told
 # PAGE_TEST_CLOCK=real it passes; it says nothing of its clock, as a check
-# that dies before its tally does not.
+# that dies before its tally does not. broken fails every run; slow runs for 30 s and writes its pid
+# to RUNS.slow; tardy fails its first run and passes its second, which
+# takes 3 s; doomed is as tardy and fails its second too; late fails after
+# 2 s; deaf is as slow and does not end when told to (SIGTERM); vandal removes its own log, so the runner throws as it ends.
 # tools/tools-test.sh runs it; alone: tools/page-test-run-test.sh
 set -uo pipefail
 unset PAGE_TEST_CLOCK PAGE_TEST_LANDING PAGE_TEST_QUIET PAGE_TEST_ROWS PAGE_TEST_SHOTS PAGE_TEST_KEEP
@@ -27,7 +30,7 @@ unset PAGE_TEST_CLOCK PAGE_TEST_LANDING PAGE_TEST_QUIET PAGE_TEST_ROWS PAGE_TEST
 here=$(cd "$(dirname "$0")" && pwd -P)
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/slk-page-test-run-test.XXXXXX")
 tmp=$(cd "$tmp" && pwd -P)
-trap 'rm -rf "$tmp" "$tmp.runs"' EXIT
+trap 'rm -rf "$tmp" "$tmp.runs" "$tmp.runs.clocks" "$tmp.runs.starts" "$tmp.runs.slow" "$tmp.runs.slow.ended"' EXIT
 rows=$tmp/.cache/slk-sandbox/page-test-slots/timing-rows.jsonl
 mkdir -p "$tmp/tmp" "$tmp/tools/pagetest" "$(dirname "$rows")"
 # RUNS is outside the copy's tree, whose files a check reads are checked.
@@ -44,7 +47,20 @@ const told = process.env.PAGE_TEST_QUIET;
 fs.appendFileSync(process.env.RUNS, `${name} ${told === '1' ? 'on a quiet slot' : told === 'wait' ? 'on a quiet slot, however long the wait' : 'on the lanes'}\n`);
 fs.appendFileSync(`${process.env.RUNS}.clocks`, `${name} ${process.env.PAGE_TEST_CLOCK || 'as listed'}\n`);
 const run = fs.readFileSync(process.env.RUNS, 'utf8').split('\n').filter((l) => l.startsWith(`${name} `)).length;
-const fails = (['flaky', 'fixed'].includes(name) && run === 1) || (['crowded', 'long', 'joined'].includes(name) && told !== 'wait') || ['noisy', 'loud', 'stuck'].includes(name) || (name === 'sleepy' && process.env.PAGE_TEST_CLOCK !== 'real');
+fs.appendFileSync(`${process.env.RUNS}.starts`, `${name} ${Date.now()}\n`);
+if (name === 'deaf') process.on('SIGTERM', () => {});
+if (['slow', 'deaf'].includes(name)) {
+  fs.writeFileSync(`${process.env.RUNS}.slow`, String(process.pid));
+  await new Promise((r) => setTimeout(r, 30_000));
+  fs.writeFileSync(`${process.env.RUNS}.slow.ended`, '');
+}
+if (name === 'late') await new Promise((r) => setTimeout(r, 2000));
+if (['tardy', 'doomed'].includes(name) && run === 2) {
+  await new Promise((r) => setTimeout(r, 3000));
+  fs.appendFileSync(process.env.RUNS, 'its end\n');
+}
+if (name === 'vandal') fs.rmSync(`${process.env.PAGE_TEST_SHOTS}.log`);
+const fails = (['flaky', 'fixed', 'tardy'].includes(name) && run === 1) || (['crowded', 'long', 'joined'].includes(name) && told !== 'wait') || ['noisy', 'loud', 'stuck', 'broken', 'doomed', 'late'].includes(name) || (name === 'sleepy' && process.env.PAGE_TEST_CLOCK !== 'real');
 if (['crowded', 'noisy', 'loud'].includes(name)) console.log(`INFO slot: waited 300.2 s for a quiet slot, ${told === 'wait' || name === 'loud' ? 2 : 5} others held`);
 // long, joined and stuck hold a slot with 6 others held, until the runner
 // has looked (every second): long's keeps nobody out any more (its
@@ -107,7 +123,7 @@ $2" ;;
 # two lanes; $out, $rc, $ran: each run of a check, in order, and
 # $written: the checks of the timing rows written so far.
 lanes_run() {
-  rm -f "$RUNS" "$RUNS.clocks"
+  rm -f "$RUNS" "$RUNS.clocks" "$RUNS.starts" "$RUNS.slow" "$RUNS.slow.ended"
   out=$(node "$tmp/tools/page-test-run.mjs" --lanes 2 "$@" 2>&1)
   rc=$?
   ran=$(sort "$RUNS" 2>/dev/null)
@@ -295,6 +311,193 @@ is "the run passes" "$rc" 0
 is "it ran, on a quiet slot" "$ran" 'apart on a quiet slot
 fine on the lanes'
 hasnt "and no line says a check was left out" "$out" 'left out, as'
+
+# ---------- A landing's gate stops at the first check that fails for good ----------
+stand_ins='broken slow deaf doomed late tardy vandal one two three brief middling own fresh long-a long-b static'
+for n in $stand_ins; do cp "$tmp/tools/pagetest/fine.mjs" "$tmp/tools/pagetest/$n.mjs"; done
+# took <name> <seconds>...: the times the runner has of these checks, and
+# of no other.
+took() {
+  local json=''
+  while [ $# -gt 0 ]; do
+    json="$json${json:+,}\"$1\":${2}000"
+    shift 2
+  done
+  printf '{%s}' "$json" >"$TMPDIR/page-test-times.json"
+}
+# in_order: the runs of the last lanes_run in the order they started.
+in_order() { tr '\n' ';' <"$RUNS" | sed 's/ on the lanes//g; s/;$//'; }
+# slow_is: whether slow (or deaf), which wrote its pid as it started, still
+# runs, was stopped, or ran to its own end.
+slow_is() {
+  local pid
+  pid=$(cat "$RUNS.slow" 2>/dev/null) || { echo 'never started' && return; }
+  if [ -e "$RUNS.slow.ended" ]; then echo 'ended by itself'; elif kill -0 "$pid" 2>/dev/null; then echo runs; else echo stopped; fi
+}
+
+echo "in a landing's gate, a check that fails on the lanes and again alone"
+took slow 1 broken 2 one 3 two 4
+PAGE_TEST_LANDING=1 lanes_run slow broken one two
+is "the run fails" "$rc" 1
+is "no check starts after it, and it ran twice" "$(in_order)" 'slow;broken;broken on a quiet slot'
+is "the check that was running is stopped" "$(slow_is)" stopped
+is "the last lines say it stopped early, on which check, and which have no result" "$(printf '%s\n' "$out" | tail -3)" 'STOPPED EARLY: broken failed twice, on the lanes and again alone.
+3 of 4 checks have no result, so this run says nothing of them: slow one two
+To run them all, also after a failure, land with --gate and --keep-going in it (the repo'\''s own gate then does not run): tools/land.sh --gate "tools/page-test.sh --keep-going --changed refs/heads/main" …'
+has "the count before them says so too" "$out" '; 1 failed, 3 with no result, 0 timing rows passed alone.'
+is "the table gives each of the three no result" "$(printf '%s\n' "$out" | grep -c 'no result: the run ended before it')" 3
+is "the run's tallies hold the one with a result" "$(cat "$(printf '%s\n' "$out" | sed -n 's/.*Logs and tallies (run.txt): //p')/run.txt")" 'broken 1/1'
+
+echo "the same, beside a check that does not end when it is told to"
+took deaf 1 broken 2 one 3
+PAGE_TEST_LANDING=1 lanes_run deaf broken one
+is "the run fails" "$rc" 1
+is "it is stopped all the same" "$(slow_is)" stopped
+
+echo "the same, while another that failed on the lanes waits for its second run"
+took late 1 doomed 2
+PAGE_TEST_LANDING=1 lanes_run late doomed
+is "the run fails" "$rc" 1
+is "the other has no second run" "$(in_order)" 'late;doomed;doomed on a quiet slot;its end'
+has "the last lines say so" "$out" 'STOPPED EARLY: doomed failed twice, on the lanes and again alone.
+1 of 2 checks failed on the lanes and had no second run, so it may be a timing failure: late'
+has "it is not counted as failed for good" "$out" '; 1 failed, 1 failed on the lanes with no second run, 0 timing rows passed alone.'
+hasnt "nothing says that some are stopped, where none runs" "$out" 'stopping '
+
+echo "the same with --keep-going"
+took broken 2 one 3 two 4
+PAGE_TEST_LANDING=1 lanes_run --keep-going broken one two
+is "the run fails" "$rc" 1
+is "every check ran, the failed one again after them" "$ran" 'broken on a quiet slot
+broken on the lanes
+one on the lanes
+two on the lanes'
+hasnt "and nothing says it stopped" "$out" 'STOPPED EARLY'
+
+echo "the same outside a landing's gate"
+lanes_run broken one two
+is "the run fails, with every check run once" "$rc $(printf '%s\n' "$ran" | tr '\n' ';')" '1 broken on the lanes;one on the lanes;two on the lanes;'
+hasnt "and nothing says it stopped" "$out" 'STOPPED EARLY'
+
+echo "in a landing's gate, a check that fails on the lanes and passes alone"
+took tardy 1 one 2 two 3
+PAGE_TEST_LANDING=1 lanes_run tardy one two
+is "the run passes" "$rc" 0
+is "no other check starts before its alone run is over, and then all do" "$(in_order)" 'tardy;tardy on a quiet slot;its end;one;two'
+hasnt "and nothing says it stopped" "$out" 'STOPPED EARLY'
+
+took tardy 1 one 2 two 3 three 4
+PAGE_TEST_LANDING=1 lanes_run --lanes 4 tardy one two three
+starts=$(grep -v tardy "$RUNS.starts" | awk 'NR > 1 { print ($2 - was >= 800 ? "apart" : "at once, " $2 - was " ms") } { was = $2 }')
+is "the lanes that waited for it start their checks one after another, as at the start of a run" "$starts" 'apart
+apart'
+has "the count of alone runs has it" "$out" ' alone runs: 1;'
+
+echo "in a landing's gate, a check that says it runs alone and fails"
+PAGE_TEST_LANDING=1 lanes_run loud apart fine
+is "the run fails" "$rc" 1
+is "the next that runs alone does not start" "$ran" 'fine on the lanes
+loud on a quiet slot'
+has "the last lines say so" "$out" 'STOPPED EARLY: loud failed alone.
+1 of 3 checks have no result, so this run says nothing of them: apart'
+
+echo "the order of a landing's gate"
+git -C "$tmp" init -q -b main && git -C "$tmp" add tools && git -C "$tmp" -c user.name=t -c user.email=t@t commit -qm base
+echo '// changed' >>"$tmp/tools/pagetest/own.mjs"
+times='static 90 own 50 brief 10 middling 40 long-a 200 long-b 100'
+ordered='long-b middling own fresh static brief long-a'
+# shellcheck disable=SC2086 # names and seconds, a word each
+took $times
+# shellcheck disable=SC2086
+PAGE_TEST_LANDING=1 lanes_run --lanes 1 $ordered
+is "static, then the short ones, the one the landing changes first, then the rest, longest first and one with no time before them" "$(in_order)" 'static;own;brief;middling;fresh;long-a;long-b'
+# shellcheck disable=SC2086
+took $times
+# shellcheck disable=SC2086
+PAGE_TEST_LANDING=1 lanes_run --keep-going --lanes 1 $ordered
+is "with --keep-going, longest first" "$(in_order)" 'fresh;long-a;long-b;static;own;middling;brief'
+# shellcheck disable=SC2086
+took $times
+# shellcheck disable=SC2086
+lanes_run --lanes 1 $ordered
+is "and outside a landing's gate" "$(in_order)" 'fresh;long-a;long-b;static;own;middling;brief'
+
+# Every way out of the runner: with a check that has no result it never
+# exits 0, and it says which have none.
+none_of='checks have no result, so this run says nothing of them:'
+for signal in TERM INT HUP; do
+  echo "the runner is sent SIG$signal"
+  rm -f "$RUNS" "$RUNS.slow"
+  took slow 1 one 2
+  # Job control (set -m), or a shell's background job ignores SIGINT.
+  set -m
+  PAGE_TEST_LANDING=1 node "$tmp/tools/page-test-run.mjs" --lanes 1 slow one >"$tmp/out" 2>&1 &
+  pid=$!
+  set +m
+  for _ in $(seq 100); do [ ! -s "$RUNS.slow" ] || break && sleep 0.1; done
+  kill -s "$signal" "$pid"
+  wait "$pid"
+  is "it exits 130" "$?" 130
+  is "its check is stopped" "$(slow_is)" stopped
+  is "the last lines say which have no result" "$(tail -2 "$tmp/out")" "STOPPED EARLY: the runner ended before its checks did.
+2 of 2 $none_of slow one"
+done
+echo "the runner throws as a check ends, while another runs"
+took slow 3 vandal 2 one 1
+lanes_run slow vandal one
+is "it exits 1" "$rc" 1
+has "says why" "$out" 'page-test: the runner failed: Error: ENOENT'
+is "the check that was running is stopped" "$(slow_is)" stopped
+has "and the last lines say which have no result" "$out" "3 of 3 $none_of slow vandal one"
+echo "the runner throws after every check has passed: it cannot write a timing row"
+mv "$rows" "$tmp/rows" && mkdir "$rows"
+lanes_run --failed-again flaky one
+is "it exits 1" "$rc" 1
+has "says why" "$out" 'page-test: the runner failed: Error: EISDIR'
+is "with each of them passed" "$ran" 'flaky on a quiet slot
+flaky on the lanes
+one on the lanes'
+rmdir "$rows" && mv "$tmp/rows" "$rows"
+echo "the runner cannot start a check"
+mkdir -p "$tmp/shots" && : >"$tmp/shots/two"
+took one 3 two 2 three 1
+PAGE_TEST_SHOTS=$tmp/shots lanes_run --lanes 1 one two three
+is "it exits 1" "$rc" 1
+has "says why" "$out" 'page-test: the runner failed: Error: EEXIST'
+has "and the last lines say which have no result" "$out" "2 of 3 $none_of two three"
+
+# The runner itself broken: the last answer is given as the process exits,
+# whatever the code before it believes.
+sound=$(cat "$tmp/tools/page-test-run.mjs")
+# broken_runner <what is in it> <what stands there instead>
+broken_runner() {
+  WAS=$1 NOW=$2 node -e "
+    const fs = require('fs');
+    const [f, { WAS, NOW }] = [process.argv[1], process.env];
+    const s = fs.readFileSync(f, 'utf8');
+    if (s.split(WAS).length !== 2) throw new Error('not in the runner once: ' + WAS);
+    fs.writeFileSync(f, s.replace(WAS, () => NOW));
+  " "$tmp/tools/page-test-run.mjs"
+}
+for fault in 'loses a check from its queue|const queue = [...parallel];|const queue = parallel.slice(1);' \
+  'leaves with exit 0 before its checks ran|let turns = Promise.resolve();|process.exit(0);' \
+  'keeps no result of a check|    results.set(r.name, r);|    if (r.name !== "two") results.set(r.name, r);'; do
+  IFS='|' read -r what was now <<<"$fault"
+  echo "a runner that $what"
+  broken_runner "$was" "$now"
+  took one 1 two 2 three 3
+  PAGE_TEST_LANDING=1 lanes_run one two three
+  is "it exits 1" "$rc" 1
+  has "and says which have no result" "$out" "of 3 $none_of"
+  printf '%s\n' "$sound" >"$tmp/tools/page-test-run.mjs"
+done
+echo "a runner that leaves with exit 0 before its checks ran, and nobody reads what it writes"
+broken_runner 'let turns = Promise.resolve();' 'await wait(500); process.exit(0);'
+PAGE_TEST_LANDING=1 node "$tmp/tools/page-test-run.mjs" --lanes 1 one two 2>/dev/null | true
+is "it exits 1" "${PIPESTATUS[0]}" 1
+printf '%s\n' "$sound" >"$tmp/tools/page-test-run.mjs"
+rm -f "$TMPDIR/page-test-times.json"
+for n in $stand_ins; do rm "$tmp/tools/pagetest/$n.mjs"; done
 
 echo "a check that reads a file of the tree by a path the lists tool does not see"
 mkdir -p "$tmp/tools/pagetest/data" && echo hi >"$tmp/tools/pagetest/data/note.txt"

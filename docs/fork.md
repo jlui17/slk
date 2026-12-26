@@ -13414,6 +13414,38 @@ Running the page checks at once (`tools/page-test.sh --fast`,
   machine, anyone's (the queue of slots, next), so several checkouts'
   runs share the machine instead of each picking lanes as if alone.
   Default 8 lanes.
+- **A landing's gate stops at the first check that fails for good.** Of
+  105 gates in two days 31 failed, 26 of them on a page check, often one
+  of a few seconds, and each still ran every other check first: the news
+  came mostly after 15 minutes or more, once after 84. In a landing's gate static goes first,
+  then the checks that took under 60 s last time (those whose own file
+  the landing changes before the others, the shortest first), then the
+  rest, longest first. A check that fails on the lanes has its alone run
+  at once, by the same rules as ever (a quiet slot, the real clock, one
+  run more when the slot was not quiet), and no other check starts until
+  it is over; those running go on. If it passes, the lanes go on. If it
+  fails, the run ends: the checks still running are stopped, and the last
+  lines name the check, count the ones with no result and list them.
+  Nothing lands that did not before. What is lost is the news of a second
+  fault, which `--keep-going` gives: it runs every check, in the old
+  order. The danger is a run that stops and passes, so one place, as the
+  process exits, answers for every check: with one that has not passed
+  the runner never exits 0, whether it ended by itself, on a signal, on
+  an exception or by an exit nobody meant (`page-test-run-test.sh` breaks
+  a copy of the runner to hold that). Replayed on those gates from the
+  times on record, the limit of 60 s costs 11,500 s less than today's
+  order; 20 s, 11,250 s less; 130 s, 9,800 s less, as the long checks
+  then start late in every gate that passes; stopping in the old order,
+  7,150 s less. A plain `tools/page-test.sh NAME` in a gate, which runs
+  its checks one after another, does not stop early. What it costs a
+  gate that passes: the alone run of a check with a timing failure asks
+  for a quiet slot while up to 7 of the run's own checks hold one, so it
+  can wait up to 60 s first in line, then runs beside them; if it fails
+  there too, its third run waits until they are done, and no lane starts
+  a check meanwhile. Such a failure used to cost its alone run at the
+  end, with nothing else waiting. Not measured yet: the first gates with
+  a timing failure after this landed will say (their run's line gives
+  the waits for a slot).
 - **One queue of slots for every page check on the machine**
   (`tools/pagetest/slots.mjs`). A check's Chrome starts only once its
   process holds one of 16 slots (`lib.mjs`, `browser()`), so the runner's

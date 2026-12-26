@@ -53,6 +53,10 @@
 # lanes and passes alone is then a timing row, counted and not a failure
 # of the run. A landing's gate always asks.
 #
+# A landing's gate runs the short checks first and stops at the first
+# check that fails again alone; its last lines say so and name the checks
+# with no result. --keep-going among the flags runs them all.
+#
 # For the same reason a list's run (--fast, --area, --per-commit, --all)
 # leaves out the checks that say "// page-test: alone" (pointer-cost),
 # outside a landing's gate, and a line names them and how to run them.
