@@ -29,7 +29,10 @@
 // and puts the same element back while the stopped press is down, so
 // Chrome sends it no click; refused at its pointerup. "unmoved": the
 // reaction count of the message above changes between the clicks
-// (nothing moves). "control": the same double click with no change. The
+// (nothing moves). "control": the same double click with no change.
+// "held" and "answered", on the app's button: slk answers the first click
+// after the second press, or before it. They hold that a second press on an
+// app's button before slk's answer to the first is not sent. The
 // rule (page.js, aimed and refuse): the second press of a multi-click
 // acts only on the control and in the message the first one hit, else it
 // is refused once ("The page moved. Click again."), and that is all the
@@ -59,8 +62,18 @@
 //
 // Then a double click on each question's first answer (below).
 //
-// DC_REPS (2; the questions run one fewer), DC_TARGETS, DC_CASES,
-// DC_QUESTIONS, DC_ANSWERS (each split by |, none for none), DC_QREPS (the
+// Not every target runs every case: the page has one rule for all of
+// them, so each moment and each thing a press can do (an app's action, a
+// reaction, a link, a mover, a question's answer) is here at least once
+// (GATE, QGATE). A landing's gate runs that short set; the full pass on
+// main (PAGE_TEST_FULL=1, or DC_ALL=1 for this check by hand) runs every
+// target and question in every case.
+// A cell whose change did not land at its moment, which a busy machine
+// brings about, runs again, TRIES times in all.
+//
+// DC_REPS (2 for every cell, 1 for the short set; the questions run one
+// fewer, one at least), DC_TARGETS, DC_CASES, DC_QUESTIONS, DC_ANSWERS (each split
+// by |, none for none; naming one runs it in every case), DC_QREPS (the
 // questions' reps), DC_DEADLINE.
 // Invented content, the stub of layers/setup.mjs, headless Chrome.
 import { check, reset, caughtUp } from './holdwalk/table.mjs';
@@ -88,7 +101,10 @@ const MOVED = 'The page moved. Click again.';
 // NOTICE is every word of a notice of slk moving that the page shows
 // (none: the page has no such notice).
 const NOTICE = "document.body.innerText.match(/Keys held|slk moved|on its own|Go on/g) || []";
-const REPS = +(process.env.DC_REPS || 2);
+const TRIES = 4;
+const ALL = ['PAGE_TEST_FULL', 'DC_ALL', 'DC_TARGETS', 'DC_CASES'].some((k) => process.env[k]);
+const QALL = ['PAGE_TEST_FULL', 'DC_ALL', 'DC_QUESTIONS', 'DC_ANSWERS'].some((k) => process.env[k]);
+const REPS = +(process.env.DC_REPS || (ALL ? 2 : 1));
 
 const btn = (i, action, label) => `<button type="button" class="btn press" data-index="${i}" data-block="b9" data-action="${action}" data-drawn="aa11bb22cc33dd44">${label}</button>`;
 const pill = (emoji, ch, n) => `<button type="button" class="react" data-emoji="${emoji}" title=":${emoji}:" aria-pressed="false"><span class="emoji">${ch}</span>${n}</button>`;
@@ -195,12 +211,24 @@ const CASES0 = [
   { name: 'late: the second press comes after the first press\'s act ended, and the message lands before its release', second: true, late: true },
   { name: 'put back: the second press comes after the first press\'s act ended, and what he pressed is taken out of the page and put back before its release', second: true, late: true, putBack: true },
   { name: 'unmoved: the reaction count of the message above changes between the clicks', between: true, unmoved: true },
+  { name: "held: slk's answer to the first click comes after the second press", answer: 'held' },
+  { name: "answered: slk's answer to the first click comes before the second press", answer: 'first' },
   // The workspace row's "between" ends the first click's switch failed;
   // these end it each other way slk can answer (that row alone).
   { name: 'between, the switch done: the message lands after the first click, before the second press', between: true, ending: 'done' },
   { name: 'between, the switch refused as slk took it: the message lands after the first click, before the second press', between: true, ending: 'refused' },
   { name: 'between, the switch answered HTTP 400: the message lands after the first click, before the second press', between: true, ending: 'http400' },
 ];
+// GATE is the cases each target runs, by the first word or words of their
+// names; a target not here runs none.
+const GATE = {
+  'its Block Kit button': ['control', 'between:', 'second', 'late', 'put back', 'unmoved', 'held', 'answered'],
+  'its link': ['control', 'between:'],
+  'its reaction': ['control', 'second'],
+  'a list row': ['control', 'late'],
+  'a row of the workspace menu': ['control', 'between:', 'between, the switch done'],
+};
+const inGate = (tn, c) => ALL || Object.entries(GATE).some(([t, cases]) => tn.startsWith(t) && cases.some((x) => c.name.startsWith(x)));
 const CASES = CASES0.filter((c) => !ONLY || ONLY.some((o) => c.name.startsWith(o)));
 
 async function fresh(t) {
@@ -240,7 +268,7 @@ async function one(tn, c, rep) {
     r.selBefore = await js("document.querySelector('#col-chan article.msg.sel')?.id || ''");
     const n0 = s.posts.length;
     const tabs0 = new Set((await page.tabs()).map((t) => t.id));
-    if (!c.control) {
+    if (!c.control && !c.answer) {
       await js('(window.__holdCommits = true, window.__held = [], 0)');
       const v0 = s.version;
       if (c.unmoved) { state.extra = { channel: ABOVE_COUNTED + card() + BELOW }; s.push('channel', { by: '' }); }
@@ -254,6 +282,7 @@ async function one(tn, c, rep) {
     // Refused as slk took it, or an HTTP 400: the switch's POST is held
     // unanswered until slk's answer below.
     if (c.ending === 'refused' || c.ending === 'http400') state.respond = (b, res) => (b.type === 'switch-workspace' && !heldPost ? ((heldPost = [b, res]), true) : false);
+    if (c.answer === 'held') state.respond = (b, res) => (b.type === 'press' && !heldPost ? ((heldPost = [b, res]), true) : false);
     // The first click.
     await M('mousePressed', xy, 1);
     await sleep(40);
@@ -262,6 +291,8 @@ async function one(tn, c, rep) {
       await js(`(window.__releaseCommits(), ${c.unmoved ? "window.__ev.push(['landed', Math.round(performance.now()), 'given', 0]), window.__landed = 1, " : ''}0)`);
       await until(() => js('window.__landed > 0'), 2000);
       await sleep(30);
+    } else if (c.answer) {
+      r.answerMoment = await until(() => (c.answer === 'held' ? !!heldPost : s.posts.length > n0 && js(`version >= ${s.version} && document.querySelector(${JSON.stringify(t.q)}).getAttribute('aria-disabled') !== 'true'`)), 300);
     } else await sleep(c.late ? 260 : 50);
     // The second press, within the page's 500 ms and 4 px of a multi-click:
     // sent at its moment, whether what lies under it moved or not. Its
@@ -285,7 +316,7 @@ async function one(tn, c, rep) {
       await sleep(20);
     } else await sleep(40);
     await M('mouseReleased', xy, 2);
-    await sleep(900);
+    await sleep(ALL ? 900 : 400);
     r.selAfter = await js("document.querySelector('#col-chan article.msg.sel')?.id || ''");
     r.toasts = await js('window.__toasts');
     r.notice = await js(NOTICE);
@@ -315,7 +346,7 @@ async function one(tn, c, rep) {
     // The page hidden (a link's tab) while the second press was down.
     const hid = ev.find((e) => e[0] === 'hidden');
     r.hidden = !!hid && !!downs[1] && !!pups[1] && ev.indexOf(hid) > ev.indexOf(downs[1]) && ev.indexOf(hid) < ev.indexOf(pups[1]);
-    r.inTime = c.control ? true : r.hidden ? false : c.between ? landed != null && ups[0] && downs[1] && landed >= ups[0][1] && landed <= downs[1][1] : c.late ? landed != null && downs[1] && pups[1] && downs[1][4] - downs[0][4] < 500 && (t.waits ? stopped : downs[1][1] - pups[0][1] >= 100) && landed >= downs[1][1] && landed <= pups[1][1] : landed != null && downs[1] && ups[1] && landed >= downs[1][1] && landed <= ups[1][1];
+    r.inTime = c.control ? true : c.answer ? !!r.answerMoment && !!downs[1] && downs[1][4] - downs[0][4] < 500 && (c.answer !== 'held' || !heldPost[1].writableEnded) : r.hidden ? false : c.between ? landed != null && ups[0] && downs[1] && landed >= ups[0][1] && landed <= downs[1][1] : c.late ? landed != null && downs[1] && pups[1] && downs[1][4] - downs[0][4] < 500 && (t.waits ? stopped : downs[1][1] - pups[0][1] >= 100) && landed >= downs[1][1] && landed <= pups[1][1] : landed != null && downs[1] && ups[1] && landed >= downs[1][1] && landed <= ups[1][1];
     r.secondOn = downs[1]?.[2] || 'no second press';
     r.top1 = await js(`Math.round(document.querySelector(${JSON.stringify(t.q)})?.getBoundingClientRect().top ?? -1)`);
     // The workspace row, T4 landing between the clicks: slk's answer to
@@ -357,8 +388,13 @@ async function one(tn, c, rep) {
   console.log('INFO', JSON.stringify(r));
   return r;
 }
+const BUTTON = 'its Block Kit button';
 const rows = [];
-for (let rep = 0; rep < REPS; rep++) for (const tn of TARGETS) for (const c of CASES) if ((!c.ending || targets[tn].numbered) && (!c.putBack || targets[tn].waits)) rows.push(await one(tn, c, rep));
+for (let rep = 0; rep < REPS; rep++) for (const tn of TARGETS) for (const c of CASES) if (inGate(tn, c) && (!c.ending || targets[tn].numbered) && (!c.putBack || targets[tn].waits) && (!c.answer || tn === BUTTON)) {
+  let r = await one(tn, c, rep);
+  for (let n = 1; n < TRIES && !r.error && !r.inTime; n++) r = await one(tn, c, rep);
+  rows.push(r);
+}
 
 const ran = rows.filter((r) => !r.error);
 const line = (r) => [r.target, r.case, `rep ${r.rep}`, `second press on ${r.secondOn}`, `sel ${r.selBefore || '-'} -> ${r.selAfter || '-'}`, `sent ${JSON.stringify(r.sent)}`, `tabs ${JSON.stringify(r.newTabs)}`, `notice ${JSON.stringify(r.notice)}`, JSON.stringify(r.toasts), r.events];
@@ -389,12 +425,20 @@ const unm = ran.filter((r) => r.case.startsWith('unmoved') && r.inTime);
 // A Block Kit button's press waits for slk's answer (his keys wait with
 // it), and a second press before that answer is stopped: whether the
 // double click sends once or twice is when slk answered, in the control as
-// here. So a cell sends what the controls send, at least once and no more
-// often than a control did, and opens and selects what they do.
+// here, and the two can differ. So a cell sends what the controls send, at
+// least once and no more often than a control did (twice, on the button: it
+// is two presses), and opens and selects what they do.
 const did = (r) => JSON.stringify([[...new Set(r.sent.map((x) => x.split(' ')[0]))], r.newTabs.length, r.selAfter]);
-const sends = (r) => r.sent.length >= Math.min(1, ...ctlOf(r.target).map((x) => x.sent.length)) && r.sent.length <= Math.max(0, ...ctlOf(r.target).map((x) => x.sent.length));
+const sends = (r) => r.sent.length >= Math.min(1, ...ctlOf(r.target).map((x) => x.sent.length)) && r.sent.length <= Math.max(r.target === BUTTON ? 2 : 0, ...ctlOf(r.target).map((x) => x.sent.length));
 const unmBad = unm.filter((r) => r.top0 !== r.top1 ? false : onOther(r) || r.toasts.includes(MOVED) || r.notice.length || !sends(r) || !ctlOf(r.target).some((x) => did(x) === did(r)));
 check(`nothing moved (a neighbour's reaction count changed between the clicks): the double click does what a control did, is not refused, and the page says nothing (${unm.length})`, !unmBad.length, unmBad.map(line));
+// slk's answer to the first press held, or given before the second: the
+// two moments the rows above leave to the machine.
+for (const [when, n, words] of [['held', 1, "before slk's answer to the first is not sent: one press"], ['answered', 2, "after slk's answer to the first is sent: two presses"]]) {
+  const cells = ran.filter((r) => r.case.startsWith(when) && r.inTime);
+  const bad = cells.filter((r) => r.sent.length !== n || r.sent.some((x) => !x.startsWith('press ')) || r.toasts.includes(MOVED));
+  check(`the second press of a double click on an app's button ${words} (${cells.length})`, (cells.length || !TARGETS.includes(BUTTON) || !CASES.some((c) => c.name.startsWith(when))) && !bad.length, bad.map(line));
+}
 check(`no cell errors (${rows.filter((r) => r.error).length} of ${rows.length})`, !rows.some((r) => r.error), rows.filter((r) => r.error).map((r) => [r.target, r.case, r.error]));
 
 // ---------- a double click on a question's first answer ----------
@@ -465,7 +509,7 @@ async function question(l, ans, rep) {
     if (ans.startsWith('between')) { await sleep(20); r.answered = await giveAnswer(); } else await sleep(40);
     await M('mouseReleased', xy, 2);
     if (ans.startsWith('after')) { await sleep(60); r.answered = await giveAnswer(); }
-    await sleep(700);
+    await sleep(QALL ? 700 : 400);
     r.toasts = await js('window.__toasts');
     const posts = s.posts.slice(n0).filter((p) => !QQUIET.includes(p.type));
     r.beyond = posts.filter((p) => p.id !== asked?.id).map((p) => `${p.type} ${p.message || p.channel || p.ts || ''}`.trim());
@@ -482,7 +526,8 @@ async function question(l, ans, rep) {
 }
 const qrows = [];
 const QREPS = +(process.env.DC_QREPS || Math.max(1, REPS - 1));
-for (let rep = 0; rep < QREPS; rep++) for (const ln of QUESTIONS) for (const ans of ANSWERS) qrows.push(await question(layers.find((x) => x.name === ln), ans, rep));
+const QGATE = { delete: ANSWERS, confirm: ['before the second pointerdown'], hide: ['after the second click'] };
+for (let rep = 0; rep < QREPS; rep++) for (const ln of QUESTIONS) for (const ans of ANSWERS) if (QALL || QGATE[ln]?.includes(ans)) qrows.push(await question(layers.find((x) => x.name === ln), ans, rep));
 const qran = qrows.filter((r) => !r.error);
 const qline = (r) => [r.layer, r.label, r.answer, `rep ${r.rep}`, `first ${r.first}`, `beyond the first answer ${JSON.stringify(r.beyond)}`, `tabs ${r.tabs}`, JSON.stringify(r.toasts), r.events];
 // The second press is the later press of a multi-click, and lands off
@@ -502,4 +547,4 @@ const onLinks = qran.filter((r) => /link-click/.test(r.events));
 check(`(listed for reading) the second presses whose click came on a link (${onLinks.length}, ${onLinks.filter(followed).length} followed)`, true, onLinks.map((r) => [r.layer, r.answer, `rep ${r.rep}`, (r.events.match(/link-click#\d+ \w+/g) || []).join(', ')]));
 check('no script errors', !page.scriptErrors().length, page.scriptErrors());
 done();
-// page-test: areas=hold-press
+// page-test: gate areas=hold-press
