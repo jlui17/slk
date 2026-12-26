@@ -598,8 +598,11 @@ for (const name of Object.keys(things)) check(`"${name}", walked here, is regist
 const waitWord = { form: 'Sending…', jump: 'Moving…', 'form close': 'Closing…', 'thread close': 'Closing…' };
 const keyline = () => js(`[...document.querySelectorAll('#hints > *')].map((e) => e.textContent.trim().replace(/\\s+/g, ' '))`);
 // preview-thread is the picker's read of the thread under its cursor,
-// posted by a timer (postedAlone), no act of his.
-const housekeeping = new Set(['look', 'draft', 'jump-list', 'preview-thread']);
+// posted by a timer (postedAlone), no act of his. older is what a scroll
+// up to the column's top asks (channel.js): the ask's own, as it puts
+// the message it selects in the middle of the column (sel), made a frame
+// later, so it can reach the stand-in after the reader's act began.
+const housekeeping = new Set(['look', 'draft', 'jump-list', 'preview-thread', 'older']);
 // idsSince is the requests the page made since the nth post: its posts
 // and Jump's late searches.
 const idsSince = (n) => [...s.posts.slice(n).filter((p) => !housekeeping.has(p.type)).map((p) => p.id), ...jumpAsks.filter(([at]) => at >= n).map(([, id]) => id)];
