@@ -58,6 +58,11 @@
 //     to the page (a MutationObserver: a part's refresh, the frame's
 //     classes, the selection, a layer or cover opening) and any change of
 //     what is on screen (an IntersectionObserver: a scroll, a resize).
+//     While the window's width changes, a check that fails only by where
+//     the question then is (a narrower column wraps its words and most
+//     of the question goes under the fold) first scrolls it back into
+//     view, as at its open: the question ends only if it still fails. A
+//     window made shorter ends a question it cuts off, as a scroll does.
 //   - Keys and the key line come from the answers: a letter answers from
 //     anywhere on the page while the question is the top layer (not while
 //     a field has the cursor), in its own case only, as the terminal
@@ -105,8 +110,9 @@
     return bottom > top && right > left && (bottom - top) * (right - left) >= share * r.width * r.height;
   }
 
-  // holds is the check: q may still be answered.
-  function holds(q) {
+  // stands is the check but for where the question is on screen: q still
+  // asks what it asked, about what it asked it.
+  function stands(q) {
     if (current !== q || !q.el.isConnected || !q.host?.isConnected || !q.host.contains(q.el)) return false;
     if (q.host.dataset?.drawn !== q.drawn) return false;
     if (slk.top() !== q.layer || (q.over && !q.over.open())) return false;
@@ -115,9 +121,11 @@
       const sel = slk.selected();
       if (!now || !sel || sel.id !== q.msg.id || sel.place !== q.msg.place || !shows(now.el)) return false;
     }
-    if (q.selected && !q.selected()) return false;
-    return onScreen(q.el, 0.5);
+    return !q.selected || q.selected();
   }
+
+  // holds is the check: q may still be answered.
+  const holds = (q) => stands(q) && onScreen(q.el, 0.5);
 
   // show scrolls q into view: one about a message as every layer for a
   // message is (slk.placeLayer, target.js), one about a view's row alone.
@@ -141,6 +149,29 @@
     slk.keyline();
   }
 
+  // widthMoves says whether the window's width is changing. A change of
+  // width reaches the page in steps: the resize event, then each media
+  // query's change event (which moves the columns), then that frame's
+  // observers, and every step lays the question out again. So the width
+  // counts as changing from the first step that sees another width until
+  // the page has drawn two frames at it; the check then runs once more.
+  let width = innerWidth;
+  let frames = 0; // frames left until the width is settled
+  const frame = () =>
+    requestAnimationFrame(() => {
+      if (--frames > 0) return frame();
+      recheck();
+    });
+  function widthMoves() {
+    if (innerWidth !== width) {
+      width = innerWidth;
+      if (!frames) frame();
+      frames = 2;
+    }
+    return frames > 0;
+  }
+  addEventListener('resize', widthMoves);
+
   // recheck ends the open question once the check fails; changes to the
   // page call it at most once each microtask.
   let queued = false;
@@ -152,9 +183,18 @@
       const q = current;
       if (!q) return;
       const size = `${innerWidth}x${innerHeight}`;
+      const moving = widthMoves();
       if (holds(q)) {
-        q.size = size;
+        if (!moving) q.size = size;
         return;
+      }
+      // The window's width is changing and only where the question is
+      // fails the check (a narrower column wraps its words, and the stream
+      // keeps its place by a message above): the question is scrolled
+      // back into view, as at its open.
+      if (moving && stands(q)) {
+        show(q);
+        if (holds(q)) return;
       }
       end(q);
       // The page's size changed since the question last fitted: the

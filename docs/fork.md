@@ -6684,7 +6684,21 @@ The frame (`index.html`, `page.css`, `page.js`):
     question ends when it fails. A refresh takes the question off and
     puts it back; the stream keeps its place with it off, so one at the
     bottom of its stream would come back below the fold and end: one
-    that was on screen is scrolled back into view instead.
+    that was on screen is scrolled back into view instead. A change of
+    the window's width is treated the same way: a narrower thread wraps
+    the question's words, the stream keeps its place by a message above,
+    and a question that was whole on screen is then mostly under the
+    fold. While everything else in the check still holds, the question
+    is scrolled back into view first and ends only if it still fails
+    (its message hidden at that width, or no room for half of it). The
+    width reaches the page in steps (the resize event, each media
+    query's change event, which moves the columns, then that frame's
+    observers) and each lays the question out again, so this holds from
+    the first step that sees the new width until two frames are drawn
+    at it (`widthMoves`, ask.js). Rejected: comparing the window's size
+    with the one the question last fitted at, which put it back at the
+    first step and ended it at the next, the size by then the same. A
+    window made shorter still ends a question it cuts off.
   - **Late answers.** A question that opens on slk's answer (`x` asks
     slk about the message's previews first, a join asks first) opens
     only if the reader did nothing since asking (no key, no press, no
@@ -7606,7 +7620,8 @@ The frame (`index.html`, `page.css`, `page.js`):
       again.") closes no layer and leaves the cursor in the top one. A
       width that closes a layer (a question about a channel message,
       which the page at 760 no longer shows, or one about a thread
-      message that no longer fits on screen) puts his keys in the
+      message that has no room on screen there even scrolled back into
+      view) puts his keys in the
       column that shows (`ask.js` calls `slk.windowMoved`).
       *A press, from its down to its end.* A key while his button is
       down (not a modifier, not a repeat), in a press that began with

@@ -752,6 +752,29 @@ slk.push('thread');
 await sleep(400);
 await shot('1440-thread.png');
 
+// The question through a change of the window's width. On the way to 760
+// the thread is first a narrow column beside the channel, where the
+// question wraps its words and most of it goes under the fold, and then
+// takes the channel's place: the page puts the question back in view at
+// each step, as it did when it opened.
+await selectMsg(T);
+await key('I');
+await wait();
+const askBox = () => js(`(() => { const a = document.querySelector('.ask-load'); if (!a) return null; const r = a.getBoundingClientRect(); const s = a.closest('.stream').getBoundingClientRect(); return { top: Math.round(r.top), tall: Math.round(r.height), shown: Math.round(Math.max(0, Math.min(r.bottom, s.bottom, innerHeight) - Math.max(r.top, s.top, 0))), stream: [Math.round(s.top), Math.round(s.bottom)] }; })()`);
+const askWide = await askBox();
+await size(760, 900);
+await sleep(300);
+const askNarrow = await askBox();
+await size(1440, 900);
+await sleep(300);
+const askBack = await askBox();
+check('the question stays while the window goes to 760 wide and back, and more than half of it shows at each width',
+  !!askWide && !!askNarrow && !!askBack && askNarrow.shown * 2 >= askNarrow.tall && askBack.shown * 2 >= askBack.tall, { wide: askWide, narrow: askNarrow, back: askBack });
+mark = posts.length;
+await key('Escape');
+await wait();
+check('and Esc still cancels it: nothing is sent', !(await askBox()) && sent(mark).length === 0, sent(mark));
+
 const errors = tab.scriptErrors();
 check('no script errors', errors.length === 0, errors);
 done();
