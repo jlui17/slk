@@ -7790,6 +7790,18 @@ The frame (`index.html`, `page.css`, `page.js`):
     the control the first one hit. Otherwise the rest of the act does
     nothing and the toast says "The page moved. Click again." ("Press
     again." for a key).
+    The words leave the key line with the click that acts: the next
+    click the gate lets act on a control takes them off before the
+    control's own listener runs (`refusalSaid`, set in `refuse`, read
+    in the gate; `slk.untoast`). The key line keeps a word 4 s
+    (`toasts.js`), and in the T3 look a confirmation shows as a card in
+    the corner and never takes the key line's place, so left to that
+    time "Click again." stood beside a button he had clicked again and
+    whose click had run: on main, 3.4 s after a second press on a code
+    block's Copy had copied the code. A click on no control acts on
+    nothing and leaves the words, as does one that is swallowed (a
+    press that only closed a layer, a drag's release); with no such
+    click they go by their time. `still-shown.mjs` holds both rows.
     A control his own click changed in place is still the control he
     aimed at (`clickChangedAim`): a list section's header turns its
     `aria-expanded` as it folds, and the draft preview's button its

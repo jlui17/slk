@@ -1512,7 +1512,7 @@ rule('a key during a press that began with a layer open is dropped until its cli
   const body = refuseAt < 0 ? '' : pageRaw.slice(refuseAt, refuseEnd).join('\n');
   rule('a refused press says so in one place, refuse (page.js), and says one thing, the toast', [
     ...said,
-    ...(/^  if \(!a\.refused\) slk\.toast\(a\.kind === 'key' \? 'The page moved\. Press again\.' : 'The page moved\. Click again\.'\);$/m.test(body) ? [] : ['page.js: refuse does not say the toast once']),
+    ...(/^  if \(!a\.refused\) slk\.toast\(\(refusalSaid = a\.kind === 'key' \? 'The page moved\. Press again\.' : 'The page moved\. Click again\.'\)\);$/m.test(body) ? [] : ['page.js: refuse does not say the toast once']),
   ]);
   // Whether slk's own change moved his keys is counted in the commit path
   // alone: the place with its letters and the ground after the apply

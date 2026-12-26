@@ -571,6 +571,15 @@ function gate(e) {
   if (e.type === 'pointerdown') downJudged = { no: pressCount, ok };
   if (ok) {
     if (e.type === 'change' && e.target?.tagName === 'SELECT') selectWas.set(e.target, e.target.value);
+    // A click that acts on a control takes the last refusal's words off
+    // the key line (refuse): he clicked again, and it worked. Left to the
+    // key line's own time (toasts.js, 4 s) they stood beside a button
+    // whose click had run. A click on no control leaves them, and one
+    // that is swallowed (landsNothing, a drag's release).
+    if (e.type === 'click' && refusalSaid && !a.landsNothing && !a.drags && slk.acting(e.target)) {
+      slk.untoast(refusalSaid);
+      refusalSaid = '';
+    }
     return;
   }
   e.preventDefault();
@@ -2725,9 +2734,11 @@ const spaceClicks = (el) => !!el?.matches?.('button, summary, input:is([type="ch
 const spaceActed = (a) => a.sent.length > 0 || !!a.aim?.down?.defaultPrevented;
 // refuse stops the rest of a's events: the click does nothing. The next
 // press is a new act, even one this near. It is the one place a refused
-// press says so, and it says one thing, the toast.
+// press says so, and it says one thing, the toast. refusalSaid keeps
+// its words until a click that acts takes them off the key line (gate).
+let refusalSaid = '';
 function refuse(a) {
-  if (!a.refused) slk.toast(a.kind === 'key' ? 'The page moved. Press again.' : 'The page moved. Click again.');
+  if (!a.refused) slk.toast((refusalSaid = a.kind === 'key' ? 'The page moved. Press again.' : 'The page moved. Click again.'));
   a.refused = true;
   // It closes no layer, and with one open the cursor is in the top one:
   // its mousedown may have put it in a box under it.

@@ -8,7 +8,8 @@
 //               never paints takes a newer one's time.
 //   shown again   a button hidden and shown again where it was came now:
 //               a press at once is refused ("The page moved. Click
-//               again."), one after the still time acts.
+//               again."), one after the still time acts, and that press
+//               takes the refusal's words off the key line.
 //   no element timing
 //               where 'element' entries are not to be had the page puts
 //               no marker in, and a change's stamp still comes, by
@@ -174,6 +175,48 @@ const burstRows = async (tag) => {
   check('a button hidden and shown again in place, pressed at once: refused ("The page moved. Click again."), its click does not run', soon.sent < 380 && soon.waits > 0 && soon.waits >= 400 - soon.since - 1 && soon.clicks === 0 && /The page moved/.test(soon.toast), soon);
   const later = await shownAgain(600);
   check('the same, pressed after the still time: its click runs', later.clicks === 1, later);
+
+  // The refusal's words go with the press that acts. The key line keeps
+  // a word 4 s (toasts.js): left to that, "Click again." stood beside a
+  // button he had clicked again, and that had worked. The button is
+  // shown again in place and pressed at once (refused), then pressed
+  // again once it has held still; what the key line says is read in the
+  // press's own frame and 200 ms later, and a click on no control is no
+  // press that acts: it leaves the words.
+  const said = "[...document.querySelectorAll('#keyline .toast:not([hidden])')].map((t) => t.textContent).join('|')";
+  const press = async (x, y) => {
+    await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    await page.cdp('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await page.cdp('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  };
+  const clickedAgain = async (on) => {
+    await page.asReader("(() => { document.getElementById('probe-again')?.remove(); const b = document.createElement('button'); b.id = 'probe-again'; b.type = 'button'; b.textContent = 'Again'; b.style.cssText = 'position:fixed;left:700px;top:420px;width:120px;height:40px;z-index:99'; b.addEventListener('click', () => { window.__againClicks++; window.__againSaid = " + said + "; }); window.__againClicks = 0; window.__againSaid = null; document.body.append(b); return 0; })()");
+    await page.untilClickActs([760, 440]);
+    await page.asReader("(document.getElementById('probe-again').style.display = 'none', 0)");
+    await sleep(200);
+    await page.asReader("(document.getElementById('probe-again').style.display = '', 0)");
+    await sleep(50);
+    await js("(document.querySelectorAll('#keyline .toast').forEach((t) => (t.hidden = true)), 0)");
+    page.refusedPress('a press on a control shown again in place, inside the still time');
+    await press(760, 440);
+    const refusedAt = await js('performance.now()');
+    await sleep(100);
+    const refused = { clicks: await js('window.__againClicks'), says: await js(said) };
+    await page.untilClickActs([760, 440]);
+    // on: the button, or a place where no control stands.
+    await press(...on);
+    const [inClick, sinceRefusal] = await js('[window.__againSaid, performance.now() - ' + refusedAt + ']');
+    await sleep(200);
+    const r = { refused, clicks: await js('window.__againClicks'), saysInTheClick: inClick, saysAfter: await js(said), msSinceTheRefusal: Math.round(sinceRefusal) };
+    await page.asReader("(document.getElementById('probe-again')?.remove(), 0)");
+    return r;
+  };
+  const acted = await clickedAgain([760, 440]);
+  check('a refused press says "The page moved. Click again." in the key line, and the same press again, once it acts, takes the words away: they are gone when its click runs, well inside the 4 s the key line keeps a word',
+    acted.refused.clicks === 0 && /The page moved\. Click again\./.test(acted.refused.says) && acted.clicks === 1 && acted.saysInTheClick === '' && acted.saysAfter === '' && acted.msSinceTheRefusal < 3000, acted);
+  const missed = await clickedAgain([760, 520]);
+  check('a click on no control after a refused press acts on nothing and leaves the words: he has not clicked the button again',
+    missed.refused.clicks === 0 && missed.clicks === 0 && /The page moved\. Click again\./.test(missed.saysAfter) && missed.msSinceTheRefusal < 3000, missed);
 }
 
 // ---------- A browser with no element timing ----------
