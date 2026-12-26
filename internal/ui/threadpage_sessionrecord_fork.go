@@ -532,21 +532,52 @@ func (a *App) pageContinueSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	if s, ok := act.Args.(*gui.SessionStart); ok && s != nil {
 		shown = s.Shown
 	}
-	switch why := a.resumeRefusal(k); {
+	if why := a.continueRefusal(k, shown); why != "" {
+		return nil, refused(why)
+	}
+	pending := pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
+	// A thread listed without a pin is pinned first, and the session is
+	// continued once the store took the pin (continuePinned,
+	// threadpage_sessionpin_fork.go).
+	pin, pinStored, why := a.pinForSession(k)
+	switch {
 	case why != "":
 		return nil, refused(why)
+	case pinStored != nil:
+		id := act.ID
+		f.continuesOncePinned(k) // threadpage_sessionpin_fork.go
+		return tea.Batch(pin, func() tea.Msg { return sessionPinStoredMsg{id: id, key: k, stored: pinStored(), shown: shown} }), pending
+	}
+	return a.resumeSession(k, f.continuePrompt(k), false, act.ID), pending
+}
+
+// continueRefusal is why slk will not continue k's session at his
+// Continue, "" when it will: slk can resume it (resumeRefusal), it does
+// not still wait for the host, and its options are still what its panel
+// showed as he pressed (shown).
+func (a *App) continueRefusal(k pinned.Key, shown string) string {
+	f := &a.follows
+	switch why := a.resumeRefusal(k); {
+	case why != "":
+		return why
 	case f.byKey[k].AwaitsHost:
-		return nil, refused("slk is still connecting to the claude host, so nothing was continued. Look, then continue again.")
+		return "slk is still connecting to the claude host, so nothing was continued. Look, then continue again."
 	}
 	if opts, _ := f.continueOptions(k); shown != opts.String() {
-		return nil, refused("The session's options changed as you pressed Continue, so nothing was continued. Look at them, then continue again.")
+		return "The session's options changed as you pressed Continue, so nothing was continued. Look at them, then continue again."
 	}
-	message := ""
-	// A lost turn or question, and a session lost with work running in the background.
+	return ""
+}
+
+// continuePrompt is what the reader's Continue of k's stopped session
+// sends it: the continue message for a lost turn or question and for a
+// session lost with work running in the background, and nothing for any
+// other, which waits for his prompt.
+func (f *follows) continuePrompt(k pinned.Key) string {
 	if r := f.records[k]; r.State == pinned.StateWorking || r.State == pinned.StateAsks || f.byKey[k].Lost == claudesession.LostWork {
-		message = f.continueMessage(k)
+		return f.continueMessage(k)
 	}
-	return a.resumeSession(k, message, false, act.ID), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
+	return ""
 }
 
 // continueFailed takes back k's continue the host did not take: slk shows

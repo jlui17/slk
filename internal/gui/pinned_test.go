@@ -28,8 +28,12 @@ func TestRenderPinnedEscapesEveryString(t *testing.T) {
 		Shelves:  []PinnedShelf{{Group: pinned.Settled, Name: bad, Rows: []PinnedRow{row}, NewReplies: 1}},
 		Sessions: sessions, Notice: &PinnedNotice{ID: 1, What: bad, Title: bad, Ring: bad, Undo: true},
 		Titles: PinnedTitles{Thread: bad, Slack: bad, Pick: bad}, Open: bad,
-		Snooze: []pinned.SnoozeItem{{Choice: pinned.SnoozeChoice(bad), Label: bad, At: bad}},
+		Snooze:   []pinned.SnoozeItem{{Choice: pinned.SnoozeChoice(bad), Label: bad, At: bad}},
+		Unpinned: []UnpinnedRow{{Key: pinned.Key{Team: bad, Channel: bad, Thread: bad}, Glyph: "hash", Where: bad, Title: bad}},
 	})
+	if !strings.Contains(got, `data-unpinned`) {
+		t.Fatalf("the sidebar draws no row under \"Not pinned\":\n%s", got)
+	}
 	for _, b := range []string{"<script>", `"'`, `x</script>`} {
 		if strings.Contains(got, b) {
 			t.Errorf("the sidebar holds %s unescaped:\n%s", b, got)

@@ -290,7 +290,7 @@ func TestStartSession_Refusals(t *testing.T) {
 		{"another workspace", true, true, func(_ *followFakes, k *pinned.Key) { k.Team = "T2" },
 			"refused slk has switched to another workspace, so nothing was done."},
 		{"not pinned", true, true, func(_ *followFakes, k *pinned.Key) { k.Thread = "9.000100" },
-			"refused That thread is not pinned, so nothing was done."},
+			"refused That thread is not in your sidebar, so nothing was done."},
 		{"Slack gives no link", true, true, func(f *followFakes, _ *pinned.Key) {
 			f.link = func(string, string) (string, error) { return "", errors.New("channel_not_found") }
 		}, "failed Slack gave no link for this thread (channel_not_found), so nothing was started."},
@@ -523,8 +523,8 @@ func TestSendToSession(t *testing.T) {
 	}
 	other := k
 	other.Thread = pinnedAgo(5)
-	if got := followAct(t, app, pageURL, gui.ActionSendToSession, "s4", other, `"text":"forged"`); got != "refused That thread is not pinned, so nothing was done." {
-		t.Errorf("a thread not pinned: %q", got)
+	if got := followAct(t, app, pageURL, gui.ActionSendToSession, "s4", other, `"text":"forged"`); got != "refused That thread is not in your sidebar, so nothing was done." {
+		t.Errorf("a thread with no row in the sidebar: %q", got)
 	}
 	for _, e := range hostEvents(t, "crash", k) {
 		app.Update(ClaudeEventMsg{Event: e})

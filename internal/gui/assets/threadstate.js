@@ -51,6 +51,10 @@
   // open is the open thread's key ("C/ts") the part is drawn for, or ''.
   const open = () => (drawn() ? root.dataset.thread : '');
   const pinned = () => drawn() && 'pinned' in root.dataset;
+  // listed says the sidebar lists the open thread without a pin
+  // (unpinned.js): s starts a Claude Code session on it as on a pinned
+  // one, and slk pins it first (a session needs a pin).
+  const listed = () => drawn() && 'listed' in root.dataset;
 
   // ---------- Where the slots go ----------
 
@@ -157,6 +161,19 @@
     working: () => drawn() && root.querySelector('[data-slot="sentence"]')?.dataset.kind === 'working',
     newAt: () => (drawn() && root.dataset.new ? `m-${root.dataset.new}` : ''),
     onItsWay,
+    // thread is the open thread as slk names it in the part, for the row
+    // the sidebar draws of it before slk lists it (unpinned.js): null
+    // with none open.
+    thread() {
+      const key = open();
+      if (!key) return null;
+      const [ch, ts] = key.split('/');
+      const title = root.querySelector('[data-slot="title"]');
+      return {
+        key, team: root.dataset.team, channel: ch, thread: ts, pinned: pinned(), listed: listed(),
+        title: title?.querySelector('.tt')?.textContent || '', where: title?.querySelector('.tw > span')?.textContent || '', glyph: title?.querySelector('.tw > svg')?.outerHTML || '',
+      };
+    },
   };
 
   // newLine draws the New line above the first reply slk's pane draws
@@ -187,18 +204,20 @@
   // ---------- The moves ----------
 
   // send posts a move on the open thread k; a refusal or failure says why
-  // in a toast.
-  async function send(type, k, fields = {}) {
+  // in a toast. track hears where it stands.
+  async function send(type, k, fields = {}, track = null) {
     const [channel, ts] = k.split('/');
     const id = newID();
     const res = await slk.post({ type, id, team: root.dataset.team, channel, thread: ts, message: '', ...fields });
     if (res?.status === 202) {
       slk.track(id, (state, reason) => {
         if (state === 'refused' || state === 'failed') slk.toast(reason, state);
+        track?.(state);
       });
       return;
     }
     slk.toast(res?.text || 'slk did not answer. Look at slk, then try again.', 'failed');
+    track?.('failed');
   }
 
   // menuFor is the thread whose snooze menu the header's Snooze opened,
@@ -237,8 +256,20 @@
       slk.keyline();
       return;
     }
-    send(action, k, action === 'pin-thread' ? { open: false } : {});
+    // Unpin in the thread view keeps the thread's row in the sidebar,
+    // under "Not pinned": he is in it (stay). A pin of a thread listed
+    // there, and that unpin, move the row at once, drawn as waiting until
+    // slk answers (pinned.js, moveEarly).
+    // While that row waits, f waits with it: the row's own key.
+    if (rowMoves(el, k)) return;
+    const stay = action === 'unpin-thread' && view() === 'thread';
+    const track = action === 'pin-thread' ? slk.pinnedList?.moveEarly(k, 'pinned') : stay ? slk.pinnedList?.moveEarly(k, 'unpinned') : null;
+    send(action, k, action === 'pin-thread' ? { open: false } : stay ? { stay: true } : {}, track);
   }
+
+  // rowMoves says el is the thread k's Pin or Unpin while the row that
+  // press moved still waits for slk (pinned.js, moveEarly).
+  const rowMoves = (el, k) => ['pin-thread', 'unpin-thread'].includes(el.dataset.action) && !!slk.pinnedList?.moving(k);
 
   // control is the header control (or the sentence's or the line's
   // button) of a move with key name, as drawn now: the header's first.
@@ -263,7 +294,7 @@
     // Show or hide the Claude Code panel (the header's button, or the chip). With
     // [claude_code] not set the header's button has no key and s does
     // nothing.
-    { keyName: 'session', order: 20, views: ['thread'], when: pinned, label: 'Show or hide the Claude Code session' },
+    { keyName: 'session', order: 20, views: ['thread'], when: () => pinned() || listed(), label: 'Show or hide the Claude Code session' },
   ]) {
     const { keyName } = m;
     slk.action({
@@ -289,7 +320,10 @@
       // The sidebar's key for the open thread's row does the same to
       // the same thread (pinned.js): the list of actions names it once.
       same: () => `${keyName} ${open()}`,
-      applies: () => inThread(m.views) && m.when() && !!control(keyName),
+      // Not while the thread is closing (columns.js): its keys go with it.
+      // Nor f while the row it moved waits: the key line names no key
+      // that does nothing.
+      applies: () => inThread(m.views) && m.when() && !!control(keyName) && !slk.threadClosing() && !rowMoves(control(keyName), open()),
       run: () => {
         const el = control(keyName);
         if (el) move(el, open(), window.event?.timeStamp ?? performance.now());

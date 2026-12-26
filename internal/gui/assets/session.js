@@ -1223,6 +1223,11 @@
     failed?.();
     return false;
   }
+  // A start or a continue on a thread listed without a pin pins it (a
+  // session needs a pin): its row goes under "Pinned" in the press's own
+  // frame, dim until slk answers, as f moves it (pinned.js, moveEarly).
+  // null for a pinned thread.
+  const pinsEarly = () => slk.pinnedList?.moveEarly(key(), 'pinned') || null;
 
   // readOptions asks slk for the thread's kept options, which the row
   // before a session shows and a first message starts with. unread holds
@@ -1507,8 +1512,12 @@
     // transcript as one on its way (slk's words for it, the part's
     // data-says: first_message with an ellipsis where the thread's link
     // comes), and the panel says Starting, until slk draws the session.
+    const early = pinsEarly();
     const m = showSent(b.dataset.says || '', () => {}, true, true);
-    send('start-session', { shown: partSays('choice') }, null, (state, reason) => settleSent(m, state, reason));
+    send('start-session', { shown: partSays('choice') }, null, (state, reason) => {
+      early?.(state);
+      settleSent(m, state, reason);
+    });
     draw();
     toEnd();
     slk.keyline();
@@ -1543,8 +1552,14 @@
       return;
     }
     // The press shows at once: the panel says Continuing until slk draws
-    // the session again.
-    send('continue-session', { shown: root.dataset.continues || '' }, null, continueSent());
+    // the session again, and a thread listed without a pin has its row
+    // under "Pinned" (pinsEarly).
+    const early = pinsEarly();
+    const heard = continueSent();
+    send('continue-session', { shown: root.dataset.continues || '' }, null, (state) => {
+      early?.(state);
+      heard(state);
+    });
     draw();
     slk.keyline();
   }
@@ -1628,11 +1643,15 @@
     };
     if (ask) send('answer-session', { request: ask, allow: false, text }, giveBack, null, null, null, field);
     else {
+      const early = first || resume ? pinsEarly() : null;
       const m = showSent(text, giveBack, first);
       // His message continues a stopped session: the panel says so until
       // slk draws it (continuing), as a first message's says Starting.
       if (resume && root.dataset.state === 'stopped') continueSent(m);
-      const heard = (state, reason) => settleSent(m, state, reason);
+      const heard = (state, reason) => {
+        early?.(state);
+        settleSent(m, state, reason);
+      };
       if (first) send('start-session', { shown: partSays('choice'), text }, giveBack, heard, null, null, field);
       else send('send-to-session', resume ? { text, shown: root.dataset.continues || '' } : { text }, giveBack, heard, null, null, field);
     }

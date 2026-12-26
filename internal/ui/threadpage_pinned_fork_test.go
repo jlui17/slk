@@ -131,6 +131,10 @@ func TestPinnedActions_RefusedForAnotherWorkspaceAndAThreadNotPinned(t *testing.
 			{"T2", k, "slk has switched to another workspace, so nothing was done."},
 			{"T1", notPinned, "That thread is not pinned, so nothing was done."},
 		} {
+			if c.typ == gui.ActionOpenPinnedThread && r.team == "T1" {
+				// It opens a thread listed without a pin too.
+				r.why = "That thread is not in your sidebar, so nothing was done."
+			}
 			n++
 			state, reason := postPinned(t, a, pageURL, fmt.Sprintf("r%d", n), c.typ, r.team, r.k, c.fields)
 			if state != "refused" || reason != r.why {

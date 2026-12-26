@@ -4,8 +4,10 @@
 // before any script runs, so the thread and its Claude Code session are
 // on screen with the keys working, where the page came back in plain
 // Slack beside a thread it did not show whole. With no pinned thread
-// open it is born in plain Slack, as before. The parts are
-// fixture/session's "asleep". Every name is invented.
+// open it is born in plain Slack, as before. A thread the sidebar lists
+// without a pin (docs/fork.md, "Open threads show in the sidebar") is
+// open as a pinned one is. The parts are fixture/session's "asleep" and
+// fixture/unpinned's "listed". Every name is invented.
 //
 //   node tools/pagetest/reload-view.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
@@ -15,15 +17,15 @@ const read = (...p) => fs.readFileSync(fixture(...p), 'utf8');
 const quiet = (n) => read('threadstate', 'quiet', `${n}.html`);
 const fx = (n) => read('session', 'asleep', `${n}.html`);
 const OPEN = quiet('thread-state').match(/data-thread="([^"]*)"/)[1];
-const state = { open: true };
+const listed = (n) => read('unpinned', 'listed', `${n}.html`);
+if (listed('thread-state').match(/data-thread="([^"]*)"/)[1] !== OPEN) throw new Error('fixture/unpinned: listed is not the thread of fixture/threadstate/quiet');
+const state = { open: true, listed: false };
 const parts = {
   ...Object.fromEntries(['list', 'channel-head', 'channel-box'].map((n) => [n, () => read('merged', 'thread', `${n}.html`)])),
-  head: () => quiet('head'),
-  thread: () => quiet('thread'),
-  box: () => quiet('box'),
-  pinned: () => (state.open ? fx('pinned') : fx('pinned').replace(/(class="pn"[^>]* data-open=")[^"]*"/, '$1"')),
-  'thread-state': () => fx('thread-state'),
-  session: () => fx('session'),
+  ...Object.fromEntries(['head', 'thread', 'box'].map((n) => [n, () => (state.listed ? listed(n) : quiet(n))])),
+  pinned: () => (state.listed ? listed('pinned') : state.open ? fx('pinned') : fx('pinned').replace(/(class="pn"[^>]* data-open=")[^"]*"/, '$1"')),
+  'thread-state': () => (state.listed ? listed('thread-state') : fx('thread-state')),
+  session: () => (state.listed ? '' : fx('session')),
 };
 const s = await stub({
   part: (n) => parts[n]?.(),
@@ -95,5 +97,16 @@ await sleep(300);
 d = await drawn();
 check('no pinned thread is open: the page is born in plain Slack', (await born()) === 'slack' && d.view === 'slack' && d.list, { born: await born(), ...d });
 await page.shot('reload-view-slack.png');
+
+// A thread listed without a pin is open: the thread view, on its row.
+Object.assign(state, { open: true, listed: true });
+await page.open(s.url);
+await until(() => js(`!!document.querySelector('#pinned .pn-unpinned .pn-row')`));
+await sleep(300);
+d = await drawn();
+const row = await js(`(() => { const r = document.querySelector('#pinned .pn-unpinned .pn-row'); return { key: r.dataset.key, marked: r.getAttribute('aria-current') === 'true' }; })()`);
+check('a thread listed without a pin is open: the page is born in the thread view, on the thread, with its row under "Not pinned" marked',
+  (await born()) === 'thread' && d.view === 'thread' && d.thread === OPEN && d.threadShows && d.sidebar && !d.list && !d.chan && row.key === OPEN && row.marked, { born: await born(), ...d, row });
+await page.shot('reload-view-listed.png');
 
 done();

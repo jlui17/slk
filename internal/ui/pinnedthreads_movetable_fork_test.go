@@ -26,6 +26,10 @@ var pinnedMoveOwns = map[pinned.Move][]string{
 	pinned.MovePin:      nil,
 	pinned.MoveUnpin:    nil,
 	pinned.MovePlace:    nil,
+	// An unpin in place drops the record as an unpin does, and a close
+	// is of a thread that has none (unpinnedthreads_fork.go).
+	pinned.MoveUnpinInPlace: nil,
+	pinned.MoveClose:        nil,
 }
 
 // pinnedMoved over every way a pin is parked, every move and every snooze

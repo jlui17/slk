@@ -45,6 +45,19 @@
     padding: 0 6px 0 10px; border-color: var(--line-strong); background: var(--card); color: var(--ink-name);
     > .nm, > kbd { display: inline-flex; }
   }
+  /* With the keyboard in the sidebar the head's buttons and the sentence
+     show no key cap (the buttons stay, for a click): f, s and q are the
+     sidebar row's keys there, and a key the screen names twice with two
+     effects reads as one (the picker's rule for its bar, picker.css). */
+  .frame.pinned-keys #head .ts-controls :is(.ts-ctl, .ts-chip)[data-key] > kbd, .frame.pinned-keys .ts-row .ts-sentence kbd { display: none; }
+  /* Nor while the thread is closing (columns.js): the key line has
+     dropped its keys, and a key cap shows only where the key works. */
+  .frame.thread-closing #head .ts-controls :is(.ts-ctl, .ts-chip)[data-key] > kbd, .frame.thread-closing .ts-row .ts-sentence kbd { display: none; }
+  /* Nor Pin's or Unpin's while the row f moved waits for slk
+     (pinned.js, drawMoving): f waits with the row. Hidden in place: the
+     button keeps its box, so it has not just moved when slk refuses (the
+     still rule, page.js). */
+  .frame.row-moving #head .ts-controls .ts-ctl[data-key="pin"] > kbd { visibility: hidden; }
 
   /* ---------- The thread view: one centred measure ---------- */
   /* The open thread takes the pane, with no channel beside it: its

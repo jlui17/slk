@@ -60,6 +60,9 @@ func (db *DB) migratePinnedThreads() error {
 	if err := db.migrateNoSlackThreads(); err != nil { // threadworkspace_fork.go
 		return err
 	}
+	if err := db.migrateUnpinnedThreads(); err != nil { // unpinnedthreads_fork.go
+		return err
+	}
 	return db.runOnce("pinned-at-from-marked-at",
 		`UPDATE agent_thread_marks SET pinned_at = marked_at WHERE pinned_at = 0`)
 }
@@ -68,8 +71,15 @@ func (db *DB) migratePinnedThreads() error {
 // column of each, oldest pin first. A row whose pinned_at is 0, an older
 // binary's :agent mark, reads as pinned at its marked_at.
 func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
+	return pinnedThreads(db.conn, workspaceID)
+}
+
+// pinnedThreads is PinnedThreads read through q: the handle, or the
+// read transaction that reads the unpinned threads with them
+// (PinnedAndUnpinnedThreads, unpinnedthreads_fork.go).
+func pinnedThreads(q rowsQuerier, workspaceID string) ([]pinned.Pin, error) {
 	slack, noSlack := bothWorkspaces(workspaceID) // threadworkspace_fork.go
-	rows, err := db.conn.Query(`
+	rows, err := q.Query(`
 		SELECT channel_id, thread_ts,
 		       CASE WHEN pinned_at = 0 THEN marked_at ELSE pinned_at END AS pinned,
 		       settled_at, auto_settled, unsettled_at, snooze_until, until_woken, woke_at,
@@ -96,8 +106,10 @@ func (db *DB) PinnedThreads(workspaceID string) ([]pinned.Pin, error) {
 		p.PlaceAt = placeTime(place)
 		out = append(out, p)
 	}
-	out, err = db.withPinnedTitles(workspaceID, out, rows.Err()) // pinnedthreadtitles_fork.go
-	return db.withFirstPrompts(workspaceID, out, err)            // threadworkspace_fork.go
+	err = rows.Err()
+	rows.Close()                                          // q may be one connection: the next read needs it
+	out, err = withPinnedTitles(q, workspaceID, out, err) // pinnedthreadtitles_fork.go
+	return withFirstPrompts(q, workspaceID, out, err)     // threadworkspace_fork.go
 }
 
 // SavePinnedThread writes every column of p's row, inserting it when
@@ -147,6 +159,9 @@ func (db *DB) SavePinnedThread(p pinned.Pin) error {
 		if err != nil {
 			return false, err
 		}
+		if err := unlistThread(tx, p.Team, p.Channel, p.Thread); err != nil { // unpinnedthreads_fork.go
+			return false, err
+		}
 		titled, err := keepPinnedTitles(tx, p) // pinnedthreadtitles_fork.go
 		if err != nil {
 			return false, err
@@ -182,31 +197,42 @@ func (db *DB) UnpinThread(workspaceID, channelID, threadTS string) error {
 		if err != nil || n == 0 {
 			return false, err
 		}
-		// ends: the unpin is what ends the session. On a row whose end is
-		// its session's own, one nobody ended; on a row written for the
-		// session before (an older slk started this one,
-		// sessionEndIsItsOwn), one with no end sentence, and the row
-		// becomes this session's with nothing of the one before, as
-		// SaveSessionState makes it.
-		const ends = `ended_why = '' AND (NOT ` + sessionEndIsItsOwn + ` OR ended_by IN ('', 'host'))`
-		const ofTheSessionBefore = ends + ` AND NOT ` + sessionEndIsItsOwn
-		_, err = tx.Exec(`
-			UPDATE pinned_thread_sessions SET unpinned_at = ?,
-				ended_why = CASE WHEN `+ends+` THEN 'Stopped by you.' ELSE ended_why END,
-				ended_by = CASE WHEN `+ends+` THEN 'reader' ELSE ended_by END,
-				question = CASE WHEN `+ofTheSessionBefore+` THEN '' ELSE question END,
-				continued_at = CASE WHEN `+ofTheSessionBefore+` THEN '' ELSE continued_at END,
-				continue_open = CASE WHEN `+ofTheSessionBefore+` THEN 0 ELSE continue_open END,
-				halt_why = CASE WHEN `+ofTheSessionBefore+` THEN '' ELSE halt_why END,
-				end_written_for = CASE WHEN `+ends+` THEN session_id ELSE end_written_for END
-			WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
-			time.Now().Unix(), workspaceID, channelID, threadTS)
-		return true, err
+		if err := unlistThread(tx, workspaceID, channelID, threadTS); err != nil { // unpinnedthreads_fork.go
+			return false, err
+		}
+		return true, endSessionOfUnpinnedThread(tx, workspaceID, channelID, threadTS)
 	})
 	if err != nil {
 		return fmt.Errorf("unpinning thread: %w", err)
 	}
 	return nil
+}
+
+// endSessionOfUnpinnedThread writes what an unpin does to the thread's
+// session's record (UnpinThread, and the unpin that keeps the thread
+// listed, unpinnedthreads_fork.go): when the pin went, and that the
+// reader ended the session unless it had ended already.
+func endSessionOfUnpinnedThread(tx *sql.Tx, workspaceID, channelID, threadTS string) error {
+	// ends: the unpin is what ends the session. On a row
+	// whose end is its session's own, one nobody ended; on a row written
+	// for the session before (an older slk started this one,
+	// sessionEndIsItsOwn), one with no end sentence, and the row
+	// becomes this session's with nothing of the one before, as
+	// SaveSessionState makes it.
+	const ends = sessionNotEnded
+	const ofTheSessionBefore = ends + ` AND NOT ` + sessionEndIsItsOwn
+	_, err := tx.Exec(`
+		UPDATE pinned_thread_sessions SET unpinned_at = ?,
+			ended_why = CASE WHEN `+ends+` THEN 'Stopped by you.' ELSE ended_why END,
+			ended_by = CASE WHEN `+ends+` THEN 'reader' ELSE ended_by END,
+			question = CASE WHEN `+ofTheSessionBefore+` THEN '' ELSE question END,
+			continued_at = CASE WHEN `+ofTheSessionBefore+` THEN '' ELSE continued_at END,
+			continue_open = CASE WHEN `+ofTheSessionBefore+` THEN 0 ELSE continue_open END,
+			halt_why = CASE WHEN `+ofTheSessionBefore+` THEN '' ELSE halt_why END,
+			end_written_for = CASE WHEN `+ends+` THEN session_id ELSE end_written_for END
+		WHERE workspace_id = ? AND channel_id = ? AND thread_ts = ?`,
+		time.Now().Unix(), workspaceID, channelID, threadTS)
+	return err
 }
 
 // markPinnedThread is :agent's mark (MarkAgentThread): it pins a thread
@@ -219,6 +245,9 @@ func (db *DB) markPinnedThread(workspaceID, channelID, threadTS string, at time.
 			VALUES (?, ?, ?, ?, ?)`,
 			workspaceID, channelID, threadTS, at.Unix(), at.Unix())
 		if err != nil {
+			return false, err
+		}
+		if err := unlistThread(tx, workspaceID, channelID, threadTS); err != nil { // unpinnedthreads_fork.go
 			return false, err
 		}
 		n, err := res.RowsAffected()

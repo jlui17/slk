@@ -27,9 +27,12 @@ type Walk struct {
 // the active one.
 const ActionOpenSlackLink = "open-slack-link"
 
-// OpenSlackLink is the link as the user pasted it.
+// OpenSlackLink is the link as the user pasted it. Full says the page
+// shows the thread view as it asks: a thread the link opens fills that
+// view, so slk lists it in the sidebar when it has no pin (unpinned.go).
 type OpenSlackLink struct {
-	URL string `json:"url"`
+	URL  string `json:"url"`
+	Full bool   `json:"full"`
 }
 
 // ActionToggleActivity opens slk's Activity view, or leaves it for the

@@ -73,6 +73,16 @@ func (a *App) buildThreadState(key threadStateFed, now time.Time) gui.ThreadStat
 		// Not pinned: the sentence says so, and Pin is the one control.
 		v.Title = a.flattenWith(a.pinnedUserInfo, a.threadPanel.ParentMsg().Text)
 		v.Sentence = pinned.SentenceOf(pinned.Thread{}, now, a.pinnedOptions())
+		if i := a.unpinnedIndex(pinned.Key{Team: a.activeTeamID, Channel: key.ch, Thread: key.ts}); i >= 0 {
+			// Listed without a pin (unpinnedthreads_fork.go): the
+			// sentence says where it is, and it has the Claude Code
+			// control, whose start or continue pins it first.
+			u := a.unpinnedThreadOf(a.pinnedThreads.unpinned[i])
+			v.Listed = true
+			v.Sentence = pinned.UnpinnedSentence()
+			v.Follow, v.Session = a.followControl(u.Session, now) // threadpage_followpage_fork.go
+			v.Line = pinned.SessionLineOf(u, now)
+		}
 		return v
 	}
 	v.Pinned = true

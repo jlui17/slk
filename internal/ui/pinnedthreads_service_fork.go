@@ -66,7 +66,10 @@ type PinnedThreadsLoadedMsg struct {
 	Groups  []pinned.ThreadGroup // the workspace's thread groups (pinnedthreads_groups_fork.go)
 	// GroupsListFailed says the read of the groups failed: Groups is none.
 	GroupsListFailed bool
-	Err              error
+	// Unpinned is the threads listed without a pin, each one's cached
+	// thread in Threads (unpinnedthreads_fork.go).
+	Unpinned []pinned.Unpinned
+	Err      error
 }
 
 // PinnedThreadReadMsg is one paced read of a pinned thread from Slack.
@@ -104,7 +107,8 @@ func loadPinnedThreadsFrom(svc PinnedThreadService, team string) PinnedThreadsLo
 	if msg.Version, msg.Err = svc.Version(); msg.Err != nil {
 		return msg
 	}
-	if msg.Pins, msg.Err = svc.Pins(team); msg.Err != nil {
+	// The pins and the threads listed without one, in one read.
+	if msg.Pins, msg.Unpinned, _, msg.Err = readPinsAndUnpinned(svc, team); msg.Err != nil { // unpinnedthreads_fork.go
 		return msg
 	}
 	msg.Groups, msg.GroupsListFailed = loadThreadGroups(svc, team)
@@ -120,6 +124,7 @@ func loadPinnedThreadsFrom(svc PinnedThreadService, team string) PinnedThreadsLo
 		}
 		msg.Threads[p.Key] = th
 	}
+	cacheUnpinnedThreads(svc, msg.Unpinned, nil, msg.Threads)
 	return msg
 }
 

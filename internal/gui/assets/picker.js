@@ -73,7 +73,7 @@
   function pinnedNow(c) {
     if (!c?.key) return false;
     const k = CSS.escape(c.key);
-    if (slot.querySelector(`.pn-row[data-key="${k}"]`)) return true;
+    if (slot.querySelector(`.pn-row:not([data-unpinned])[data-key="${k}"]`)) return true;
     if (side.querySelector(`.pv[data-key="${k}"][data-pinned]`)) return true;
     return !!c.el?.querySelector('.replies[data-pinned]') || c.row?.hasAttribute('data-pinned');
   }

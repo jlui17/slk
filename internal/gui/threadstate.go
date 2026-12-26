@@ -34,6 +34,9 @@ type ThreadState struct {
 	Pinned           bool
 	Sentence         pinned.Sentence
 	Snoozed, Settled bool
+	// Listed says the sidebar lists the thread without a pin
+	// (unpinned.go): it has the Claude Code control, whose start pins it.
+	Listed bool
 	// NewTS is the first reply under the New line: the thread pane's own
 	// unread boundary ("" for none).
 	NewTS string
@@ -112,6 +115,9 @@ func renderThreadState(v ThreadState) string {
 	attrs := ""
 	if v.Pinned {
 		attrs += ` data-pinned`
+	}
+	if v.Listed {
+		attrs += ` data-listed`
 	}
 	fmt.Fprintf(&b, `<div class="ts" data-team="%s" data-thread="%s" data-new="%s"%s>`, esc(v.TeamID), esc(v.ChannelID+"/"+v.ThreadTS), esc(v.NewTS), attrs)
 	fmt.Fprintf(&b, `<div class="ts-title" data-slot="title"><span class="tt" title="%s">%s</span><span class="tw">%s<span>%s</span></span></div>`,
@@ -222,7 +228,12 @@ func threadSentenceHTML(v ThreadState) string {
 		}
 		fmt.Fprintf(&b, `<span class="w" data-tone="%s" data-weight="%d"%s>%s%s</span> `, esc(string(w.Tone)), w.Weight, chip, pinnedIcon(string(w.Shape), cls), esc(w.Text))
 	}
-	b.WriteString(`<span class="tx">` + esc(s.Text) + `</span>`)
+	if s.Key != "" {
+		// The key cap stands before the sentence's full stop.
+		b.WriteString(`<span class="tx">` + esc(strings.TrimSuffix(s.Text, ".")) + ` <kbd>` + esc(s.Key) + `</kbd>.</span>`)
+	} else {
+		b.WriteString(`<span class="tx">` + esc(s.Text) + `</span>`)
+	}
 	switch s.Button {
 	case "Wake":
 		b.WriteString(`<button type="button" class="ts-act" data-action="` + ActionWakeThread + `" data-key="snooze">Wake</button>`)

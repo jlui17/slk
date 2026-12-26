@@ -27,7 +27,7 @@
   const isGroup = (el) => el.matches('.pn-group');
   const idOf = (el) => (isGroup(el) ? `group:${el.dataset.group}` : el.dataset.key);
   const needs = (el) => (isGroup(el) ? el.querySelector(':scope > .pn-ghead') : el)?.dataset.rank === 'needs';
-  const entries = () => [...(listEl()?.children || [])].filter((el) => el.matches('.pn-row, .pn-group') && visible(el));
+  const entries = () => [...(listEl()?.children || [])].filter((el) => el.matches('.pn-row:not([data-early]), .pn-group') && visible(el)); // not a row that waits for slk (pinned.js, moveEarly)
   const membersOf = (g) => [...g.querySelectorAll(':scope > .pn-grows > .pn-row')];
   // free is the first slot of els under the rows that need him.
   const free = (els) => {
@@ -122,8 +122,9 @@
 
   slk.dragRows({
     root: slot,
-    // A press on one of its buttons or in its menu is that button's.
-    rowAt: (e) => (e.target.closest('button, input, .pn-rowmenu, .pn-gask') ? null : e.target.closest('.pn-list .pn-row, .pn-list .pn-ghead')),
+    // A press on one of its buttons or in its menu is that button's, and
+    // a row that waits for slk (pinned.js, moveEarly) is not held.
+    rowAt: (e) => (e.target.closest('button, input, .pn-rowmenu, .pn-gask') ? null : e.target.closest('.pn-list .pn-row:not([data-early]), .pn-list .pn-ghead')),
     // A group is held by its header, and lifted whole.
     lifted: (el) => (el.matches('.pn-ghead') ? el.closest('.pn-group') : el),
     title: (el) => (el.matches('.pn-ghead') ? el.querySelector('.nm') : el.querySelector('.ttl'))?.textContent || '',

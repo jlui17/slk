@@ -1,20 +1,21 @@
-// zoom-sidebar: in the t3 look the thread's full screen (zoom.js, t)
-// keeps the pinned sidebar and fills only the room right of it. In the
-// Slack view's thread and in the pinned thread view, at 1440, 1100 and
-// 760:
-//   the sidebar's box is the same before and after t, and shows;
-//   the thread's column fills the room from the sidebar's right edge to
-//     the window's, with its box;
+// zoom-sidebar: in the t3 look the thread's full screen is the thread
+// view (unpinned.js, t): it keeps the pinned sidebar and fills only the
+// room right of it, and t there goes back to the Slack view. From the
+// Slack view's thread and from the thread view, at 1440, 1100 and 760:
+//   t shows the other view, nothing zooms, and the sidebar's box is the
+//     same before and after t, and shows;
+//   in the thread view the thread's column fills the room from the
+//     sidebar's right edge to the window's, with its box;
 //   h from the thread puts the keyboard in the sidebar;
 //   a press on another pinned row right after t acts at once (the row
 //     did not move: slk.clickWaits answers 0), opens that thread, and
-//     the zoom stays;
+//     the thread view stays;
 //   a reader at the end of the thread is at its end after t and after t
 //     again, and one scrolled up keeps the first message he reads at its
 //     place on screen within 1 px when the column keeps its width.
-// At 1440: a channel list hidden with Ctrl+B before the zoom is still
-// hidden after it, the sidebar shown throughout; in the slk look the
-// zoom fills the page as before. Run on lib.mjs's stub and headless
+// At 1440: a channel list hidden with Ctrl+B before t is still hidden
+// after t and t again, the sidebar shown throughout; in the slk look t
+// is the zoom (zoom.js), which fills the page as before. Run on lib.mjs's stub and headless
 // Chrome; every name is invented.
 //
 //   node tools/pagetest/zoom-sidebar.mjs   (tools/page-test.sh runs every check)
@@ -79,8 +80,12 @@ const layout = () => js(`(() => {
     open: document.querySelector('#thread > .msgs')?.dataset.thread || '', inSide: slk.pinnedList.active(), col: slk.col?.id };
 })()`);
 const same = (a, b) => !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) < 0.5);
-const stream = () => js(`(() => { const s = document.getElementById('stream'); const r = s.getBoundingClientRect(); const first = [...s.querySelectorAll('article.msg')].find((m) => { const b = m.getBoundingClientRect(); return b.top >= r.top && b.bottom <= r.bottom; }); return { gap: Math.round(s.scrollHeight - s.scrollTop - s.clientHeight), first: first?.id || '', firstTop: first ? Math.round((first.getBoundingClientRect().top - r.top) * 10) / 10 : null, width: Math.round(r.width) }; })()`);
-const firstTop = (id) => js(`(() => { const s = document.getElementById('stream').getBoundingClientRect(); const m = document.getElementById(${JSON.stringify(id)}); return m ? Math.round((m.getBoundingClientRect().top - s.top) * 10) / 10 : null; })()`);
+const stream = () => js(`(() => { const s = document.getElementById('stream'); const r = s.getBoundingClientRect(); const first = [...s.querySelectorAll('article.msg')].find((m) => { const b = m.getBoundingClientRect(); return b.top >= r.top && b.bottom <= r.bottom; }); return { gap: Math.round(s.scrollHeight - s.scrollTop - s.clientHeight), first: first?.id || '', firstTop: first ? Math.round(first.getBoundingClientRect().top * 10) / 10 : null, width: Math.round(r.width) }; })()`);
+// firstTop is where message id's top is on screen: the views differ in
+// what they draw above the stream (the thread view has the thread's
+// state under its header), so the stream's own top moves with t, and
+// what he reads must not.
+const firstTop = (id) => js(`(() => { const m = document.getElementById(${JSON.stringify(id)}); return m ? Math.round(m.getBoundingClientRect().top * 10) / 10 : null; })()`);
 
 // fresh loads the page with the open thread, in look and view, at width.
 const fresh = async (look, view, width) => {
@@ -102,6 +107,7 @@ const wheelThread = async (dy) => {
 };
 
 for (const view of ['slack', 'thread']) {
+  const other = view === 'slack' ? 'thread' : 'slack';
   for (const width of [1440, 1100, 760]) {
     const at = `t3 ${view} view at ${width}`;
     await fresh('t3', view, width);
@@ -110,12 +116,15 @@ for (const view of ['slack', 'thread']) {
     await sleep(200);
     const after = await layout();
     if (width === 1440) await page.shot(`zoom-sidebar-${view}-1440.png`);
-    check(`${at}: t zooms, and the sidebar's box is the one it had`, after.zoom && !!before.pinned && same(before.pinned, after.pinned), { before: before.pinned, after: after.pinned, zoom: after.zoom });
-    check(`${at}: the thread's column fills the room right of the sidebar, with its box; no list, no channel column`, !!after.main && !!after.pinned && Math.abs(after.main[0] - after.pinned[2]) < 1.5 && Math.abs(after.main[2] - after.width) < 0.5 && !!after.compose && !after.list && !after.chan, after);
+    check(`${at}: t shows the ${other} view, nothing zooms, and the sidebar's box is the one it had`, after.view === other && !after.zoom && !!before.pinned && same(before.pinned, after.pinned), { before: before.pinned, after: after.pinned, view: after.view, zoom: after.zoom });
+    // The thread view, on whichever side of t it is; the rows below run in it.
+    const full = view === 'thread' ? before : after;
+    check(`${at}: in the thread view the thread's column fills the room right of the sidebar, with its box; no list, no channel column`, full.view === 'thread' && !!full.main && !!full.pinned && Math.abs(full.main[0] - full.pinned[2]) < 1.5 && Math.abs(full.main[2] - full.width) < 0.5 && !!full.compose && !full.list && !full.chan, full);
+    if (view === 'thread') await page.key('t');
     // h from the thread reaches the sidebar.
     await page.key('h');
     const h = await layout();
-    check(`${at}: h from the thread puts the keyboard in the sidebar`, h.inSide && h.zoom, h);
+    check(`${at}: h from the thread puts the keyboard in the sidebar`, h.inSide && h.view === 'thread', h);
     await page.asReader('(slk.pinnedList.leave(), slk.focusColumn(thread), true)');
     // A press on another pinned row right after t (out and in again).
     await page.key('t');
@@ -126,7 +135,7 @@ for (const view of ['slack', 'thread']) {
     await page.mouse(xy[0], xy[1], true);
     const opened = await until(async () => (await layout()).open === OTHER);
     const o = await layout();
-    check(`${at}: a press on another pinned row right after t acts at once (clickWaits ${waits} ms) and opens its thread, the zoom kept`, waits === 0 && s.posts.slice(n).some((p) => p.type === 'open-pinned-thread') && opened && o.zoom && same(o.pinned, before.pinned), { waits, posts: s.posts.slice(n).map((p) => p.type), o });
+    check(`${at}: a press on another pinned row right after t acts at once (clickWaits ${waits} ms) and opens its thread, the thread view kept`, waits === 0 && s.posts.slice(n).some((p) => p.type === 'open-pinned-thread') && opened && o.view === 'thread' && !o.zoom && same(o.pinned, before.pinned), { waits, posts: s.posts.slice(n).map((p) => p.type), o });
     // The scroll place through the zoom: at the end, then scrolled up.
     await fresh('t3', view, width);
     await wheelThread(4000);
@@ -146,14 +155,14 @@ for (const view of ['slack', 'thread']) {
     await page.key('t');
     await sleep(300);
     const upOut = { ...(await stream()), kept: await firstTop(up.first) };
-    // A column that changes width wraps anew; keepPlace keeps the first
-    // message's top either way.
-    check(`${at}: a reader scrolled up keeps the first message he reads in place through t and t again`, up.gap > 4 && Math.abs(upIn.kept - up.firstTop) < 1 && Math.abs(upOut.kept - up.firstTop) < 1, { up, upIn, upOut });
+    // A column that changes width wraps anew; the first message's top
+    // stays where it is on screen either way.
+    check(`${at}: a reader scrolled up keeps the first message he reads in place on screen through t and t again`, up.gap > 4 && Math.abs(upIn.kept - up.firstTop) < 1 && Math.abs(upOut.kept - up.firstTop) < 1, { up, upIn, upOut });
   }
 }
 
-// Ctrl+B: the channel list hidden before the zoom stays hidden after it,
-// in the Slack view, the sidebar shown throughout.
+// Ctrl+B: the channel list hidden before t stays hidden after t and t
+// again, in the Slack view, the sidebar shown throughout.
 await fresh('t3', 'slack', 1440);
 const shownBefore = await layout();
 await page.key('b', { ctrl: true });
@@ -161,7 +170,7 @@ await page.key('t');
 const zoomedB = await layout();
 await page.key('t');
 const afterB = await layout();
-check('t3 slack view at 1440: a channel list hidden with Ctrl+B stays hidden after t and t again, the sidebar shown throughout', !!shownBefore.list && !afterB.list && !afterB.zoom && same(zoomedB.pinned, shownBefore.pinned) && same(afterB.pinned, shownBefore.pinned), { shownBefore, zoomedB, afterB });
+check('t3 slack view at 1440: a channel list hidden with Ctrl+B stays hidden after t and t again, the sidebar shown throughout', !!shownBefore.list && zoomedB.view === 'thread' && afterB.view === 'slack' && !afterB.list && !afterB.zoom && same(zoomedB.pinned, shownBefore.pinned) && same(afterB.pinned, shownBefore.pinned), { shownBefore, zoomedB, afterB });
 await page.key('b', { ctrl: true });
 
 // The slk look draws no sidebar: the zoom fills the page as before.

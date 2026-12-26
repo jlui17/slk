@@ -29,7 +29,7 @@
   // strip are not drawn (agents.css): the row's word and the sentence
   // under the thread's header say its state (threadstate.js).
   const pinned = (key) => document.querySelector('#pinned > .pn')?.dataset.team === team
-    && [...document.querySelectorAll('#pinned .pn-row')].some((r) => r.dataset.key === key);
+    && [...document.querySelectorAll('#pinned .pn-row:not([data-unpinned])')].some((r) => r.dataset.key === key);
   function state(a) {
     const s = make('span', 'agent-state');
     s.dataset.state = a.state;

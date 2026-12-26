@@ -185,6 +185,10 @@ const sentSince = (n) => s.posts.slice(n).map((x) => x.type).filter((t) => !QUIE
 // (held, with the words), the selection, what was sent and said since n.
 const state0 = async (n) => ({ held: !!(await banner()), banner: await banner(), sel: await sel(), sent: sentSince(n), toasts: await js('window.__toasts'), layers: await js('slk.layers.filter((l) => l.open()).map((l) => l.name)'), cursor: await js("(() => { const el = document.activeElement; return !el || el === document.body ? 'the body' : el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (el.type === 'radio' ? '[' + el.value + ']' : '') + (el.closest('article.msg') ? ' in ' + el.closest('article.msg').id : ''); })()") });
 
+// full says the thread fills the page: the zoom (zoom.js), or in the t3
+// look the thread view (unpinned.js).
+const full = () => js("(() => { const f = document.getElementById('frame'); return f.classList.contains('thread-zoom') || f.dataset.view === 'thread'; })()");
+
 async function fresh() {
   await js('(window.__releaseCommits?.(), window.__commitsBody = null, 0)').catch(() => {});
   if ((await js('innerWidth + "x" + innerHeight')) !== `${W}x${H}`) await page.size(W, H);
@@ -285,6 +289,7 @@ async function run(c) {
       if (!b) throw new Error(`${c.on} is not on screen`);
       if (c.act !== 'Space') await mouse('mouseMoved', b);
       r.before = await sel();
+      const fullBefore = await full();
       r.focused = await js(`document.activeElement === document.querySelector(${JSON.stringify(q)})`);
       if (c.change !== 'none') await holdCommit(c.change);
       await toastSpy();
@@ -320,7 +325,9 @@ async function run(c) {
       r.order = ev.join(' ');
       r.end = await state0(n0);
       r.cursorBack = await js(`document.activeElement === document.querySelector(${JSON.stringify(q)})`);
-      r.zoomed = await js("document.getElementById('frame').classList.contains('thread-zoom')");
+      // The thread at full screen: the zoom, or in the t3 look's Slack
+      // view the thread view (unpinned.js), which it was not in before.
+      r.zoomed = !fullBefore && (await full());
       r.posted = s.posts.slice(n0).filter((x) => !QUIET.includes(x.type)).map((x) => `${x.type} ${x.channel || ''}/${x.thread || ''}`);
       r.checked = await js(`document.querySelector(${JSON.stringify(q)})?.checked ?? null`);
       // Esc closes the layer his act opened.

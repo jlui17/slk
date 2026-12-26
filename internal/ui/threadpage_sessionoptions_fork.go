@@ -512,10 +512,12 @@ func (a *App) askAbout() tea.Cmd {
 // session: the box, which his first message starts the session from, in
 // the words it has while a session waits for him, and once slk has read
 // the thread's options, the row of them. None where slk cannot run a
-// session (sessionConfigured), or for a thread not pinned.
+// session (sessionConfigured), or for a thread with no row in the
+// sidebar: one listed there without a pin has it, and its start pins it
+// first (threadpage_sessionpin_fork.go).
 func (a *App) sessionPrestart(v gui.SessionPanel) gui.SessionPanel {
 	k := pinned.Key{Team: v.TeamID, Channel: v.ChannelID, Thread: v.ThreadTS}
-	if !a.sessionConfigured() || !a.followPinned(k) {
+	if !a.sessionConfigured() || !a.inSidebar(k) { // unpinnedthreads_fork.go
 		return v
 	}
 	v.Prestart, v.Folder, v.Message, v.Placeholder = true, a.follows.cfg.Folder, gui.SessionMessageStarts, sessionPlaceholder(pinned.StateFollowing)

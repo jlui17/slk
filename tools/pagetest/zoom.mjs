@@ -1,7 +1,9 @@
-// The thread at full screen (zoom.js): t and the thread header's button
-// fill the page with the thread and go back; closing the thread ends it;
-// the hidden channel is not reported seen. Run on lib.mjs's stub and
-// headless Chrome; every person and message is invented.
+// The thread at full screen: t and the thread header's button fill the
+// page with the thread and go back; the hidden channel is not reported
+// seen. In the slk look that is the zoom (zoom.js), which closing the
+// thread ends; in the t3 look it is the thread view (unpinned.js), the
+// sidebar kept, and nothing zooms. Run on lib.mjs's stub and headless
+// Chrome; every person and message is invented.
 //
 //   node tools/pagetest/zoom.mjs   (tools/page-test.sh runs every check)
 import fs from 'node:fs';
@@ -36,6 +38,11 @@ const page = await browser({ width: 1440, height: 900 });
 const { shot } = page;
 await page.open(s.url);
 await sleep(600);
+// The zoom is the slk look's: these rows run there, and the t3 look's
+// rows are at the end.
+const look = () => page.js('document.documentElement.dataset.look');
+if ((await look()) !== 'slk') await page.key('e', { ctrl: true });
+check('the zoom\'s rows run in the slk look', (await look()) === 'slk', await look());
 const until = async (fn, ms = 2000) => {
   for (let t = 0; t < ms; t += 25) {
     if (await fn()) return true;
@@ -48,13 +55,14 @@ const until = async (fn, ms = 2000) => {
 const L = () => page.js(`(() => {
   const vis = (sel) => { const el = document.querySelector(sel); return !!el && el.getClientRects().length > 0; };
   const w = (sel) => Math.round(document.querySelector(sel)?.getBoundingClientRect().width || 0);
-  // The room the zoom may fill: the window less the pinned sidebar, which
-  // the t3 look keeps at the left (look-t3-pinned.css).
+  // The room the thread may fill: the window less the pinned sidebar,
+  // which the t3 look keeps at the left (look-t3-pinned.css).
   const pinned = document.getElementById('pinned');
   const room = Math.round(innerWidth - (pinned.getClientRects().length ? pinned.getBoundingClientRect().right : 0));
-  return { zoom: document.getElementById('frame').classList.contains('thread-zoom'), list: vis('#list'), chan: vis('#col-chan'), main: w('#col-main'), room,
+  return { zoom: document.getElementById('frame').classList.contains('thread-zoom'), view: document.getElementById('frame').dataset.view || '', list: vis('#list'), chan: vis('#col-chan'), main: w('#col-main'), room,
     content: w('#thread'), box: vis('#compose'), where: vis('#head .where') ? document.querySelector('#head .where').textContent : '',
-    button: document.querySelector('#head .zoom')?.getAttribute('aria-pressed') || '', col: slk.col?.id, keyline: document.getElementById('hints').textContent };
+    button: document.querySelector('#head .zoom')?.getAttribute('aria-pressed') || '', label: document.querySelector('#head .zoom')?.getAttribute('aria-label') || '', onButton: !!document.activeElement?.matches('#head .zoom'),
+    col: slk.col?.id, keyline: document.getElementById('hints').textContent };
 })()`);
 const lastLook = () => s.looks.at(-1)?.seen || [];
 check('the thread is open beside the channel at 1440', !(await L()).zoom && (await L()).chan && (await L()).list, await L());
@@ -64,7 +72,7 @@ await page.key('G');
 check('both columns count as seen before the zoom', await until(() => lastLook().includes('C1/') && lastLook().includes(`C1/${P}`)), lastLook());
 await page.key('t');
 let z = await L();
-check('t fills the page with the thread, right of the pinned sidebar in the t3 look: no list, no channel column', z.zoom && !z.list && !z.chan && z.main === z.room, z);
+check('t fills the page with the thread: no list, no channel column', z.zoom && !z.list && !z.chan && z.main === z.room, z);
 check('the thread keeps its reading width, with its box', z.content > 600 && z.content < 760 && z.box, z);
 check('its header names the channel', z.where === '#kiosk-app', z);
 check('the keyboard is in the thread, and the key line says how to leave', z.col === 'thread' && z.keyline.includes('Leave full screen'), z);
@@ -114,14 +122,35 @@ await sleep(300);
 check('at 760 slk\'s thread over the channel says nothing of slk moving', !(await page.js("/Keys held|on its own/.test(document.body.innerText)")));
 await page.key('t');
 z = await L();
-check('at 760 t hides the list and shows the thread alone, right of the pinned sidebar in the t3 look', z.zoom && !z.list && !z.chan && z.main === z.room && z.box && z.where === '#kiosk-app', z);
+check('at 760 t hides the list and shows the thread alone', z.zoom && !z.list && !z.chan && z.main === z.room && z.box && z.where === '#kiosk-app', z);
 await shot('zoom-760.png');
 await page.key('t');
-// P1.5: under 900 px the t3 look's Slack view shows the pinned sidebar and
-// one column, the keyboard's (spec 8): Slack's list shows while the
-// keyboard is in it, and here it is in the thread.
-const narrowSlack = await page.js("document.documentElement.dataset.look === 't3' && frameEl.dataset.view === 'slack' && !!document.getElementById('pinned').getClientRects().length");
-check('and t comes back', !(await L()).zoom && (narrowSlack ? (await L()).main > 0 : (await L()).list), await L());
+check('and t comes back', !(await L()).zoom && (await L()).list, await L());
+
+// ---------- the t3 look: t is the thread view, and nothing zooms ----------
+await page.size(1440, 900);
+await page.key('e', { ctrl: true });
+await sleep(300);
+await page.asReader("(slk.pinned.view('slack'), slk.list.leave(), document.activeElement?.blur?.(), slk.focusColumn(thread), true)");
+z = await L();
+check('in the t3 look the thread is open beside the channel, in the Slack view', (await look()) === 't3' && z.view === 'slack' && !z.zoom && z.chan && z.list && z.button === 'false', z);
+await page.key('t');
+z = await L();
+check('there t shows the thread view: the thread fills the room right of the sidebar, no list, no channel column, and nothing zooms', z.view === 'thread' && !z.zoom && !z.list && !z.chan && z.main === z.room && z.box, z);
+check('the keyboard is in the thread, the button is pressed and the key line says how to leave', z.col === 'thread' && z.button === 'true' && z.keyline.includes('Leave full screen'), z);
+await page.key('j');
+check('the channel the thread view hides is not reported seen', await until(() => !lastLook().includes('C1/') && lastLook().includes(`C1/${P}`)), lastLook());
+await shot('zoom-t3-1440.png');
+await page.click('#head .zoom');
+z = await L();
+// The key line has no room for t beside a message's keys in the Slack
+// view at this width: the button says where t goes.
+check('the header button goes back to the Slack view, the thread at its right; the button says "Full screen" again, and the cursor has left it, so a Space after the click does not turn the view back',
+  z.view === 'slack' && !z.zoom && z.chan && z.list && z.button === 'false' && z.label === 'Full screen' && !z.onButton, z);
+await page.key('t');
+await page.key('t');
+z = await L();
+check('t and t again ends in the Slack view', z.view === 'slack' && !z.zoom && z.chan && z.list, z);
 
 check('no script errors', page.scriptErrors().length === 0, page.scriptErrors());
 done();

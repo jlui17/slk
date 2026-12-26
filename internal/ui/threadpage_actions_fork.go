@@ -65,6 +65,8 @@ const (
 	herdrTargets                              // none of slk's: herdr's panes, which do checks
 	pinnedTargets                             // a thread pinned in the active workspace (refusePinnedTarget)
 	pinnedSlackTargets                        // one of those that has a Slack thread (refusePinnedSlackTarget, pinnedthreads_noslack_fork.go)
+	sidebarTargets                            // a thread in the active workspace's sidebar: pinned, or listed without a pin (refuseSidebarTarget, unpinnedthreads_fork.go)
+	sidebarSlackTargets                       // one of those that has a Slack thread (refuseSidebarSlackTarget)
 	settingsTargets                           // none: a setting and a theme file belong to no workspace (threadpage_settings_fork.go)
 )
 
@@ -136,10 +138,13 @@ var pageActions = map[string]pageAction{
 	gui.ActionUnsettleThread:   {do: (*App).pageUnsettleThread, targets: pinnedTargets},
 	gui.ActionSnoozeThread:     {do: (*App).pageSnoozeThread, targets: pinnedTargets},
 	gui.ActionWakeThread:       {do: (*App).pageWakeThread, targets: pinnedTargets},
-	gui.ActionOpenPinnedThread: {do: (*App).pageOpenPinnedThread, targets: pinnedSlackTargets, moves: true},
-	gui.ActionUndoThreadMove:   {do: (*App).pageUndoThreadMove, targets: workspaceTargets},
-	gui.ActionRenameThread:     {do: (*App).pageRenameThread, targets: pinnedTargets}, // pinnedthreads_titles_fork.go
-	gui.ActionAutoRenameThread: {do: (*App).pageAutoRenameThread, targets: pinnedSlackTargets},
+	gui.ActionOpenPinnedThread: {do: (*App).pageOpenPinnedThread, targets: sidebarSlackTargets, moves: true},
+	// Threads listed without a pin (unpinnedthreads_fork.go).
+	gui.ActionShowThreadFull:      {do: (*App).pageShowThreadFull, targets: threadTargets},
+	gui.ActionCloseUnpinnedThread: {do: (*App).pageCloseUnpinnedThread, targets: workspaceTargets},
+	gui.ActionUndoThreadMove:      {do: (*App).pageUndoThreadMove, targets: workspaceTargets},
+	gui.ActionRenameThread:        {do: (*App).pageRenameThread, targets: pinnedTargets}, // pinnedthreads_titles_fork.go
+	gui.ActionAutoRenameThread:    {do: (*App).pageAutoRenameThread, targets: pinnedSlackTargets},
 	// Thread groups (pinnedthreads_groups_fork.go).
 	gui.ActionSetThreadGroup:  {do: (*App).pageSetThreadGroup, targets: pinnedTargets},
 	gui.ActionNewThreadGroup:  {do: (*App).pageNewThreadGroup, targets: pinnedTargets},
@@ -152,16 +157,16 @@ var pageActions = map[string]pageAction{
 	gui.ActionPreviewThread:    {do: (*App).pagePreviewThread, targets: workspaceTargets, quiet: true, reads: true},
 	// Claude Code sessions (threadpage_session_fork.go): none moves slk's
 	// place.
-	gui.ActionStartSession:     {do: (*App).pageStartSession, targets: pinnedSlackTargets},
-	gui.ActionSendToSession:    {do: (*App).pageSendToSession, targets: pinnedTargets},
+	gui.ActionStartSession:     {do: (*App).pageStartSession, targets: sidebarSlackTargets},
+	gui.ActionSendToSession:    {do: (*App).pageSendToSession, targets: sidebarTargets},
 	gui.ActionAnswerSession:    {do: (*App).pageAnswerSession, targets: pinnedTargets},
 	gui.ActionInterruptSession: {do: (*App).pageInterruptSession, targets: pinnedTargets},
 	gui.ActionStopSession:      {do: (*App).pageStopSession, targets: pinnedTargets},
-	gui.ActionSetSessionOption: {do: (*App).pageSetSessionOption, targets: pinnedTargets},
-	gui.ActionContinueSession:  {do: (*App).pageContinueSession, targets: pinnedTargets}, // threadpage_sessionrecord_fork.go
+	gui.ActionSetSessionOption: {do: (*App).pageSetSessionOption, targets: sidebarTargets},
+	gui.ActionContinueSession:  {do: (*App).pageContinueSession, targets: sidebarTargets}, // threadpage_sessionrecord_fork.go
 
 	// A thread's session options, read before its first session.
-	gui.ActionReadSessionOptions: {do: (*App).pageReadSessionOptions, targets: pinnedTargets, reads: true},
+	gui.ActionReadSessionOptions: {do: (*App).pageReadSessionOptions, targets: sidebarTargets, reads: true},
 
 	// Read state.
 	gui.ActionMarkUnread: {do: (*App).pageMarkUnread, settle: (*threadPage).settleMarkUnread, targets: threadOrChannelTargets},
@@ -493,6 +498,10 @@ func (a *App) refusePageTarget(t gui.Target, in pageTargets) string {
 		return a.refusePinnedTarget(t)
 	case in == pinnedSlackTargets:
 		return a.refusePinnedSlackTarget(t)
+	case in == sidebarTargets:
+		return a.refuseSidebarTarget(t) // unpinnedthreads_fork.go
+	case in == sidebarSlackTargets:
+		return a.refuseSidebarSlackTarget(t)
 	case t.TeamID != a.activeTeamID:
 		return "slk has switched to another workspace, so nothing was sent."
 	case t.ThreadTS == "" && in != threadTargets:

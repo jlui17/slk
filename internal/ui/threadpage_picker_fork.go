@@ -313,6 +313,11 @@ func (a *App) refusePin(k pinned.Key) string {
 	if th, ok := a.readForPin(k); ok && th.Root.TS == k.Thread && (th.Root.ThreadTS == "" || th.Root.ThreadTS == th.Root.TS) { // threadpage_cli_fork.go
 		return ""
 	}
+	// A thread the sidebar lists without a pin is one he opened: its row
+	// is what he pins (unpinnedthreads_fork.go).
+	if a.unpinnedIndex(k) >= 0 {
+		return ""
+	}
 	return "slk does not show that message, so nothing was pinned."
 }
 

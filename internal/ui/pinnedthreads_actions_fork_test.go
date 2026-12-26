@@ -57,7 +57,7 @@ func TestPinnedActions_ARequestForAThreadNotPinnedIsRefused(t *testing.T) {
 		{gui.ActionUnsettleThread, ``, notPinned},
 		{gui.ActionSnoozeThread, `,"until":"1h"`, notPinned},
 		{gui.ActionWakeThread, ``, notPinned},
-		{gui.ActionOpenPinnedThread, ``, notPinned},
+		{gui.ActionOpenPinnedThread, ``, "That thread is not in your sidebar, so nothing was done."},
 		{gui.ActionUndoThreadMove, `,"move":7`, ""},
 		{gui.ActionPinThread, `,"open":true`, ""},
 		{gui.ActionPreviewThread, ``, ""},

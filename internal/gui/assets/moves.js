@@ -47,12 +47,13 @@
 
   // move asks slk to move as one of its keys does (what names the key).
   // done runs once slk has moved; tell says why it did not (say, by
-  // default).
-  async function move(type, fields = {}, { done, tell = say, what = '' } = {}) {
+  // default). on names what he pressed, where the press landed somewhere
+  // else (slk.post).
+  async function move(type, fields = {}, { done, tell = say, what = '', on } = {}) {
     const id = newID();
     say('');
     tell('');
-    const res = await slk.post({ type, id, team: team(), channel: '', thread: '', message: '', ...fields });
+    const res = await slk.post({ type, id, team: team(), channel: '', thread: '', message: '', ...fields }, { on });
     if (res?.status !== 202) {
       // A move changes nothing: he can press its key (what) again.
       tell(res?.text || (what ? `slk did not answer. Press ${what} again.` : 'slk did not answer. Look at slk, then try again.'), 'failed');
@@ -92,6 +93,7 @@
     + '<span class="nm">Open this Slack link</span><span class="why"></span></button>';
   panel.querySelector('.jump-rows').before(row);
   const where = row.querySelector('.why');
+  const openBtn = row.querySelector('.jump-open');
 
   // linked shows the link's row in place of Jump's rows while the field
   // holds a link: true when it does.
@@ -106,8 +108,24 @@
   }
 
   // openLink asks slk to open the field's link; Jump closes once slk has.
+  // From the thread view the link's thread will fill the view: the
+  // sidebar shows its row at once, and slk lists it (full; unpinned.js).
+  // The link's row carries the page's sign of the wait (on: Enter is
+  // pressed in the field).
   function openLink() {
-    move('open-slack-link', { url: input.value.trim() }, { done: close, tell: sayInJump });
+    const url = input.value.trim();
+    const row = slk.threadFull?.opening(url);
+    move('open-slack-link', { url, ...(row ? { full: true } : {}) }, {
+      on: openBtn,
+      done() {
+        row?.done();
+        close();
+      },
+      tell(text, kind) {
+        if (text) row?.done();
+        sayInJump(text, kind);
+      },
+    });
   }
   function sayInJump(text, kind = '') {
     jumpNote.dataset.kind = kind;
@@ -133,8 +151,9 @@
     e.stopPropagation();
     openLink();
   });
-  // Jump opens empty: the link's row goes, and the field asks for what P
-  // opened it for.
+  // Jump opens empty, or holding the link a paste opened it with: the
+  // link's row follows the field, and the field asks for what P opened it
+  // for.
   let viaP = false;
   new MutationObserver(() => {
     if (shade.hidden) {
@@ -142,9 +161,20 @@
       input.placeholder = asked;
       return;
     }
-    panel.classList.remove('has-link');
+    linked();
     if (viaP) input.placeholder = 'Paste a link to a Slack message, or jump to a conversation';
   }).observe(shade, { attributes: true, attributeFilter: ['hidden'] });
+
+  // A link to a Slack message pasted while no field has the cursor opens
+  // Jump holding it, so Enter opens it: nothing opens on the paste alone.
+  document.addEventListener('paste', (e) => {
+    const text = e.clipboardData?.getData('text/plain') || '';
+    if (e.defaultPrevented || inField() || slk.top() || !slackLink(text)) return;
+    e.preventDefault();
+    slk.jump?.open();
+    input.value = text.trim();
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
 
   // P, slk's key for its Open Slack link dialog, opens Jump asking for a
   // link.

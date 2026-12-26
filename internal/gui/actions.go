@@ -104,28 +104,31 @@ var actionArgs = map[string]func() any{
 	// Pinned threads and the picker (pinned.go, threadpreview.go).
 	ActionPinThread:        func() any { return new(PinThread) },
 	ActionPreviewThread:    func() any { return new(struct{}) },
-	ActionUnpinThread:      func() any { return new(struct{}) },
+	ActionUnpinThread:      func() any { return new(UnpinThread) }, // unpinned.go
 	ActionSettleThread:     func() any { return new(struct{}) },
 	ActionUnsettleThread:   func() any { return new(struct{}) },
 	ActionSnoozeThread:     func() any { return new(SnoozeThread) },
 	ActionWakeThread:       func() any { return new(struct{}) },
 	ActionOpenPinnedThread: func() any { return new(struct{}) },
 	ActionUndoThreadMove:   func() any { return new(UndoThreadMove) },
-	ActionRenameThread:     func() any { return new(RenameThread) }, // pinnedtitles.go
-	ActionAutoRenameThread: func() any { return new(struct{}) },
-	ActionSetThreadGroup:   func() any { return new(SetThreadGroup) }, // pinnedgroups.go
-	ActionNewThreadGroup:   func() any { return new(NewThreadGroup) },
-	ActionEditThreadGroup:  func() any { return new(EditThreadGroup) },
-	ActionUngroupThreads:   func() any { return new(UngroupThreads) },
-	ActionPlaceThread:      func() any { return new(PlaceThread) }, // pinnedplace.go
-	ActionPlaceThreadGroup: func() any { return new(PlaceThreadGroup) },
-	ActionStartSession:     func() any { return new(SessionStart) }, // session.go
-	ActionSendToSession:    func() any { return new(SessionPrompt) },
-	ActionAnswerSession:    func() any { return new(SessionAnswer) },
-	ActionInterruptSession: func() any { return new(struct{}) },
-	ActionStopSession:      func() any { return new(struct{}) },
-	ActionSetSessionOption: func() any { return new(SessionOption) },
-	ActionContinueSession:  func() any { return new(SessionStart) },
+	// Threads listed without a pin (unpinned.go).
+	ActionShowThreadFull:      func() any { return new(struct{}) },
+	ActionCloseUnpinnedThread: func() any { return new(struct{}) },
+	ActionRenameThread:        func() any { return new(RenameThread) }, // pinnedtitles.go
+	ActionAutoRenameThread:    func() any { return new(struct{}) },
+	ActionSetThreadGroup:      func() any { return new(SetThreadGroup) }, // pinnedgroups.go
+	ActionNewThreadGroup:      func() any { return new(NewThreadGroup) },
+	ActionEditThreadGroup:     func() any { return new(EditThreadGroup) },
+	ActionUngroupThreads:      func() any { return new(UngroupThreads) },
+	ActionPlaceThread:         func() any { return new(PlaceThread) }, // pinnedplace.go
+	ActionPlaceThreadGroup:    func() any { return new(PlaceThreadGroup) },
+	ActionStartSession:        func() any { return new(SessionStart) }, // session.go
+	ActionSendToSession:       func() any { return new(SessionPrompt) },
+	ActionAnswerSession:       func() any { return new(SessionAnswer) },
+	ActionInterruptSession:    func() any { return new(struct{}) },
+	ActionStopSession:         func() any { return new(struct{}) },
+	ActionSetSessionOption:    func() any { return new(SessionOption) },
+	ActionContinueSession:     func() any { return new(SessionStart) },
 
 	// A thread's session options, read before its first session.
 	ActionReadSessionOptions: func() any { return new(struct{}) },

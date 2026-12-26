@@ -879,6 +879,15 @@ var (
 		pinned.MoveWake:     "",
 	}
 	twoSlkDrops = []pinned.Move{pinned.MovePlace}
+	// twoSlkMovesLeftOut is his moves the check does not make, each with
+	// why: they write the list of threads without a pin, which the
+	// check's store (pinnedmodel.Store) does not keep. Two slks making
+	// them are held on two Apps over one real cache
+	// (unpinnedthreads_fork_test.go).
+	twoSlkMovesLeftOut = map[pinned.Move]string{
+		pinned.MoveUnpinInPlace: "to the pins it is an unpin, which the check makes; it lists the thread without a pin in the same store write (TestUnpinnedTwoSlks_AnUnpinInPlaceKeepsTheRowInBoth)",
+		pinned.MoveClose:        "pinnedMove does not make it, and it writes no pin: it takes a thread out of the list (TestUnpinnedTwoSlks_ACloseTakesTheRowOutOfBothAndStopsNothing)",
+	}
 )
 
 // dropLanded takes a drop of his that the store took into what his
@@ -1866,6 +1875,9 @@ func TestPinnedTwoSlks_KnowsEveryMove(t *testing.T) {
 	for _, m := range twoSlkDrops {
 		known = append(known, string(m))
 	}
+	for m := range twoSlkMovesLeftOut {
+		known = append(known, string(m))
+	}
 	slices.Sort(moves)
 	slices.Sort(known)
 	if len(moves) == 0 || !slices.Equal(moves, known) {
@@ -1927,6 +1939,8 @@ var twoSlkWriters = map[string]string{
 	"sessionStarted":      "left out: writes the session tables",
 	"sessionsUnpinned":    "left out: writes the session tables",
 	"readSessionRecords":  "left out: reads the session tables",
+	"pinStored":           "left out: the job it queues reads the pins after the write that pins the thread (pinnedMove's or an Undo's, event heMoves) and writes nothing (TestStartSession_OnAListedThreadWaitsForThePinsWrite, TestUndo_OfAnUnpinContinuesOnlyOnceThePinIsStored)",
+	"writeUnpinned":       "left out: writes the list of threads without a pin (unpinned_threads), no pin; two slks writing it are held on two Apps over one real cache (unpinnedthreads_fork_test.go)",
 }
 
 func TestPinnedTwoSlks_KnowsEveryWriter(t *testing.T) {
@@ -2008,6 +2022,7 @@ var twoSlkFields = map[string]string{
 	"pinnedThreads.users":            "empty: user names, no write of a pin",
 	"pinnedThreads.wantUsers":        "empty: user names, no write of a pin",
 	"pinnedThreads.memo":             "empty: the view's cache",
+	"pinnedThreads.unpinned":         "empty: the threads listed without a pin, which the check's store does not keep; no write of a pin reads it (unpinnedthreads_fork_test.go holds two slks on it)",
 }
 
 func TestPinnedTwoSlks_KnowsEveryField(t *testing.T) {

@@ -1246,6 +1246,6 @@ slk.action({
   order: 20,
   group: 'Write',
   icon: '<path d="M6.5 4 2.5 8l4 4M3 8h6.5a4 4 0 0 1 4 4v.5"/>',
-  applies: (msg) => slk.where(msg) === 'thread' && replyBox.ready(),
+  applies: (msg) => slk.where(msg) === 'thread' && replyBox.ready() && !slk.threadClosing(), // columns.js
   run: () => slk.cursor(box),
 });

@@ -2938,6 +2938,11 @@ const landings = {
   // Settings (settings.js): a setting and a theme file name no place.
   'set-setting': 'stays', 'reset-setting': 'stays', 'add-theme': 'stays', 'remove-theme': 'stays',
   'place-thread': 'stays', 'place-thread-group': 'stays', // a row or a group dragged to a place (pinneddrag.js)
+  // A thread listed in the sidebar without a pin, and taken out of it
+  // (unpinned.js, pinned.js): slk's place stays; the page's own t moves
+  // the view, and the close-thread that follows the second closes the
+  // thread (columns.js).
+  'show-thread-full': 'stays', 'close-unpinned-thread': 'stays',
 };
 
 // groundMoves gives, for each type whose landing is a ground part (landings),
@@ -4178,6 +4183,7 @@ function giveUpWait(e) {
   markActed(e);
   givenUp.add(choice.chosen().waiting);
   slk.sign.end(choice.chosen().waiting);
+  for (const fn of stoppedWaiting) fn(choice.chosen().waiting);
   if (givenUp.size > 64) givenUp.delete(givenUp.values().next().value);
   choice.stayPut();
   opening = false;
@@ -4279,6 +4285,11 @@ let lastSeen = null;
 let keysMovedBySlk = 0;
 // givenUp is the requests he stopped waiting for (the last 64).
 const givenUp = new Set();
+// stoppedWaiting is who hears, with the request's id, that he stopped
+// waiting for it (giveUpWait): a sender that keeps keys off for the wait
+// in its own way (columns.js, a thread that is closing) gives them back.
+const stoppedWaiting = [];
+slk.stoppedWaiting = (fn) => stoppedWaiting.push(fn);
 // ---------- The one send guard ----------
 //
 // retargeted is the boxes (sendFields: box.js's reply box and message

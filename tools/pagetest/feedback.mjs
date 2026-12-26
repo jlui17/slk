@@ -30,6 +30,10 @@ const state = { outcomes: [], fails: false, hangs: false, over: {} };
 // over is a part as slk drew it again since the fixture's.
 const parts = Object.fromEntries(['channel', 'channel-head', 'channel-box', 'head', 'thread', 'box', 'list', 'links'].map((n) => [n, () => state.over[n] ?? fx(`${n}.html`)]));
 parts.outcomes = () => `<div>${state.outcomes.map(([id, st, why]) => `<i data-id="${esc(id)}" data-state="${st}">${esc(why || '')}</i>`).join('')}</div>`;
+// Jump (Ctrl+P): slk's part for it, and the one conversation its finder
+// answers every query with.
+parts.jump = () => '<i data-team="T1" data-gen="1" data-wait="300"></i>';
+const jumpRows = [{ id: 'C10', group: 'rest', unread: false, html: '<span class="g" aria-hidden="true"><svg class="i" viewBox="0 0 16 16"><path d="M6.2 2.5 4.8 13.5M11.2 2.5 9.8 13.5M2.8 6h10.9M2.3 10h10.9"/></svg></span><span class="nm">rentals</span>' }];
 // slk takes each request into its queue (202), or with fails its server
 // answers an error with no words, as when slk is not there to take it (a
 // connection cut under a POST is one Chrome sends again, so that is not
@@ -41,6 +45,12 @@ const s = await stub({
     if (state.hangs) return;
     res.statusCode = state.fails ? 502 : 202;
     res.end();
+  },
+  other(name, req, res) {
+    if (!name.startsWith('jump?')) return false;
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ team: 'T1', rows: jumpRows }));
+    return true;
   },
 });
 const page = await browser({ width: 1440, height: 900 });
@@ -151,8 +161,15 @@ async function fresh(row) {
 }
 // press does p, { keys } or { click: selector }, as a reader who looks
 // before he clicks: once the control has been still long enough for a
-// click on it to act.
+// click on it to act. { until: expression, still: selector } waits for
+// what a press before it asked slk for (a layer's rows), and until a
+// press on the first of them acts.
 async function press(p) {
+  if (p.until) {
+    await until(p.until, 3000);
+    await page.untilClickActs(await js(`(() => { const r = document.querySelector(${JSON.stringify(p.still)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`));
+    return;
+  }
   if (!p.click) {
     // 'Ctrl+K' is K with Ctrl held; any other is the key itself.
     for (const k of p.keys) await (k.startsWith('Ctrl+') ? key(k.slice(5).toLowerCase(), { ctrl: true }) : key(k));

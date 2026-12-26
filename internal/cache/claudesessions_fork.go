@@ -123,6 +123,10 @@ const (
 	sessionEndedByUnwritten = "unwritten"
 	sessionEndedUnseen      = "Stopped while slk was away."
 	sessionEndIsItsOwn      = `end_written_for IN ('', session_id)`
+	// sessionNotEnded is the test that a row's session has not ended: it
+	// runs, or its process went with nobody ending it and slk brings it
+	// back.
+	sessionNotEnded = `ended_why = '' AND (NOT ` + sessionEndIsItsOwn + ` OR ended_by IN ('', 'host'))`
 )
 
 // continuedAt is a record's AutoContinued as its column holds it: the

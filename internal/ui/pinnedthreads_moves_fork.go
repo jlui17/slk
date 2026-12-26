@@ -227,6 +227,14 @@ func pinnedWholeSeconds(pin pinned.Pin) pinned.Pin {
 	return pin
 }
 
+// withVerdictOf is pin with the judge's verdict of held: slk writes it on
+// the pin by itself (notePinnedVerdict), and it is no move of his, so an
+// Undo compares the pin without it.
+func withVerdictOf(pin, held pinned.Pin) pinned.Pin {
+	pin.VerdictKey, pin.VerdictState = held.VerdictKey, held.VerdictState
+	return pin
+}
+
 // samePin says a and b are the same pin, their times compared as
 // instants (the store's come back in another location).
 func samePin(a, b pinned.Pin) bool {
@@ -279,6 +287,14 @@ type pinnedMoveRecord struct {
 	// room is the entries a place moved to make room, as it left them,
 	// and roomBefore the same entries as they were (pinned.MakeRoom).
 	room, roomBefore []pinned.Place
+	// unpinnedBefore is the thread as the sidebar listed it without a pin
+	// before a pin or a close, nil for one that was not listed: Undo
+	// lists it again where it was (unpinnedthreads_fork.go).
+	unpinnedBefore *unpinnedThread
+	// endedSession says the move, an unpin, stopped the thread's running
+	// session: Undo continues it (continueOnUndo,
+	// threadpage_sessionlost_fork.go).
+	endedSession bool
 }
 
 var (
@@ -320,6 +336,11 @@ func (a *App) pinnedMove(m pinned.Move, k pinned.Key, choice pinned.SnoozeChoice
 		before *pinnedEntry
 		after  pinned.Pin
 		notice pinned.Thread
+		// unpinnedBefore is the thread as it was listed without a pin
+		// before a pin.
+		unpinnedBefore *unpinnedThread
+		// endedSession: an unpin stopped the thread's running session.
+		endedSession bool
 	)
 	if pinnedNow {
 		copied := *e
@@ -333,6 +354,14 @@ func (a *App) pinnedMove(m pinned.Move, k pinned.Key, choice pinned.SnoozeChoice
 		e = &pinnedEntry{pin: pinned.Pin{Key: k, PinnedAt: now}}
 		p.entries[k] = e
 		a.seedFromScreen(e)
+		// A thread listed without a pin takes its pin where it is: the
+		// store takes it out of that list in the pin's write.
+		if was, listed := a.unlistUnpinned(k); listed { // unpinnedthreads_fork.go
+			unpinnedBefore = &was
+			if e.title == "" {
+				e.title = was.title
+			}
+		}
 		cmds = append(cmds, a.savePinned(e, e.pin), a.readNewPin(k))
 	case pinned.MoveUnpin:
 		if !pinnedNow {
@@ -342,8 +371,26 @@ func (a *App) pinnedMove(m pinned.Move, k pinned.Key, choice pinned.SnoozeChoice
 		delete(p.entries, k)
 		a.notePinnedEdit(k)
 		cmds = append(cmds, a.pinnedWrite(func(s PinnedThreadService) error { return s.Unpin(k) }))
+		endedSession = a.follows.endsOnUnpin(k)     // threadpage_sessionlost_fork.go
 		cmds = append(cmds, a.stopFollowOnUnpin(k)) // threadpage_session_fork.go
 		p.changed()
+	case pinned.MoveUnpinInPlace:
+		// The thread he is in: it stays in the sidebar, listed without a
+		// pin (unpinnedthreads_fork.go). Its session stops as at any
+		// unpin: a session needs a pin.
+		switch {
+		case !pinnedNow:
+			return gui.PinnedNotice{}, nil, errPinnedNotPinned
+		case !k.HasSlack() || a.unpinnedService() == nil:
+			return gui.PinnedNotice{}, nil, errPinnedMoveUnknown
+		}
+		notice = a.pinnedThreadOf(e)
+		delete(p.entries, k)
+		u := pinned.Unpinned{Key: k, ListedAt: now, OpenedAt: now}
+		a.listUnpinned(u, e.title)
+		cmds = append(cmds, a.writeUnpinned(k, func(s UnpinnedThreadService) error { return s.UnpinInPlace(u) }))
+		endedSession = a.follows.endsOnUnpin(k)     // threadpage_sessionlost_fork.go
+		cmds = append(cmds, a.stopFollowOnUnpin(k)) // threadpage_session_fork.go
 	default:
 		if !pinnedNow {
 			return gui.PinnedNotice{}, nil, errPinnedNotPinned
@@ -354,13 +401,14 @@ func (a *App) pinnedMove(m pinned.Move, k pinned.Key, choice pinned.SnoozeChoice
 		}
 		cmds = append(cmds, a.savePinned(e, pin))
 	}
-	if m != pinned.MoveUnpin {
+	unpins := m == pinned.MoveUnpin || m == pinned.MoveUnpinInPlace
+	if !unpins {
 		after = e.pin
 		notice = a.pinnedThreadOf(e)
 	}
 	a.placeMoved(k, now)
-	r := pinnedMoveRecord{move: m, key: k, before: before, after: after}
-	if m == pinned.MoveUnpin {
+	r := pinnedMoveRecord{move: m, key: k, before: before, after: after, unpinnedBefore: unpinnedBefore, endedSession: endedSession}
+	if unpins {
 		r.beforeGroup, r.emptiedGroup = a.pinnedGroupLeft(k, before.pin.ThreadGroup) // pinnedthreads_groups_fork.go
 	}
 	a.lastMoveRecord(r)
@@ -457,11 +505,20 @@ func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 		}
 		return cmd, err
 	}
+	if r.move == pinned.MoveClose {
+		cmd, err := a.undoUnpinnedClose(r) // unpinnedthreads_fork.go
+		if err == nil {
+			p.moves = append(p.moves[:i], p.moves[i+1:]...)
+		}
+		return cmd, err
+	}
 	e, ok := p.entries[r.key]
 	if ok && r.newGroup {
 		r.after.ThreadGroup = e.pin.ThreadGroup
 	}
-	if ok != (r.after != pinned.Pin{}) || ok && !samePin(e.pin, withTitlesOf(r.after, e.pin)) { // a title is no move
+	// What slk writes on a pin by itself is no move of his: a title, and
+	// the judge's verdict on the thread's newest message.
+	if ok != (r.after != pinned.Pin{}) || ok && !samePin(e.pin, withVerdictOf(withTitlesOf(r.after, e.pin), e.pin)) {
 		return nil, errPinnedUndoMoved
 	}
 	if ok && r.before != nil && r.move == pinned.MovePlace {
@@ -473,6 +530,15 @@ func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 	now := a.now()
 	var cmd tea.Cmd
 	switch {
+	case r.before == nil && r.unpinnedBefore != nil:
+		// The pin of a thread that was listed without one (his, or the
+		// one a start of its session made): it is listed again where it
+		// was, and the session it has since stops, as at any unpin.
+		delete(p.entries, r.key)
+		was := *r.unpinnedBefore
+		a.listUnpinned(was.Unpinned, was.title) // unpinnedthreads_fork.go
+		cmd = tea.Batch(a.writeUnpinned(r.key, func(s UnpinnedThreadService) error { return s.UndoPinOfUnpinned(was.Unpinned) }),
+			a.stopFollowOnUnpin(r.key)) // threadpage_session_fork.go
 	case r.before == nil:
 		delete(p.entries, r.key)
 		a.notePinnedEdit(r.key)
@@ -481,7 +547,13 @@ func (a *App) undoPinnedMove(id int) (tea.Cmd, error) {
 	case !ok:
 		restored := *r.before
 		p.entries[r.key] = &restored
+		// An unpin in place listed it without a pin: the pin's write
+		// takes it out of that list.
+		a.unlistUnpinned(r.key) // unpinnedthreads_fork.go
 		cmd = a.savePinned(&restored, restored.pin)
+		if r.endedSession {
+			cmd = tea.Batch(cmd, a.continueOnUndo(r.key)) // threadpage_sessionlost_fork.go
+		}
 		if r.emptiedGroup {
 			// The save puts the group's id back on the row; the group's
 			// own row may be gone since, and this write, queued after
@@ -575,9 +647,13 @@ func (a *App) pinnedVersionMoved(v int64) tea.Cmd {
 	for k := range p.entries {
 		known[k] = true
 	}
+	listed := make(map[pinned.Key]bool, len(p.unpinned))
+	for _, t := range p.unpinned {
+		listed[t.Key] = true
+	}
 	return p.writes().enqueue(func() tea.Msg {
-		pins, err := svc.Pins(team)
-		m := pinnedReloadedMsg{team: team, stamp: stamp, pins: pins, err: err, threads: map[pinned.Key]CachedThread{}}
+		pins, unpinned, listRead, err := readPinsAndUnpinned(svc, team) // unpinnedthreads_fork.go
+		m := pinnedReloadedMsg{team: team, stamp: stamp, pins: pins, unpinned: unpinned, unpinnedRead: listRead, err: err, threads: map[pinned.Key]CachedThread{}}
 		m.groups, m.groupsListFailed = loadThreadGroups(svc, team)
 		for _, pin := range pins {
 			if !known[pin.Key] && pin.HasSlack() { // pinnedthreads_noslack_fork.go
@@ -586,6 +662,7 @@ func (a *App) pinnedVersionMoved(v int64) tea.Cmd {
 				}
 			}
 		}
+		cacheUnpinnedThreads(svc, unpinned, listed, m.threads) // unpinnedthreads_fork.go
 		return m
 	})
 }
@@ -600,7 +677,12 @@ type pinnedReloadedMsg struct {
 	groups  []pinned.ThreadGroup
 	// groupsListFailed says the read of the groups failed: groups is none.
 	groupsListFailed bool
-	err              error
+	// unpinned is the threads listed without a pin, read with pins in
+	// one read (readPinsAndUnpinned, unpinnedthreads_fork.go), and
+	// unpinnedRead says the store keeps such a list.
+	unpinned     []pinned.Unpinned
+	unpinnedRead bool
+	err          error
 }
 
 // pinnedReloaded takes the store's pins: a thread another slk pinned
@@ -661,6 +743,9 @@ func (a *App) pinnedReloaded(m pinnedReloadedMsg) tea.Cmd {
 			}
 			a.placeInFrozen(k, now)
 			p.changed()
+		}
+		if m.unpinnedRead {
+			a.unpinnedReloaded(m.unpinned, m.threads, m.stamp) // unpinnedthreads_fork.go
 		}
 		a.publishPinnedHerdr()
 	}

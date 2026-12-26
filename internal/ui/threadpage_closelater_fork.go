@@ -47,6 +47,9 @@ func (a *App) reduceThreadClosedLater(m threadClosedLaterMsg) {
 // of a pin from a shell (cliDue). App.Update calls it.
 func (a *App) pageAnswers(msg tea.Msg, cmd tea.Cmd) tea.Cmd {
 	cmd = a.terminalCaused(msg, cmd)
+	if listed := a.slackLinkLanded(); listed != nil { // threadpage_linklands_fork.go
+		cmd = tea.Batch(cmd, listed)
+	}
 	if m := a.threadPage.closeLater; m != nil {
 		a.threadPage.closeLater = nil
 		later := *m

@@ -137,9 +137,9 @@ func TestStartSession_WithAFirstMessage_Refusals(t *testing.T) {
 		{"options not read", false, nil, func(*App, pinned.Key) string {
 			return `"shown":"opus/default/auto/folder/off","text":"Add a rain warning"`
 		}, "refused slk has not read this thread's options yet, so nothing was started. Show its Claude Code panel first."},
-		{"not pinned", true, func(k pinned.Key) pinned.Key { k.Thread = "9.000100"; return k }, func(*App, pinned.Key) string {
+		{"not in the sidebar", true, func(k pinned.Key) pinned.Key { k.Thread = "9.000100"; return k }, func(*App, pinned.Key) string {
 			return `"shown":"opus/default/auto/folder/off","text":"Add a rain warning"`
-		}, "refused That thread is not pinned, so nothing was done."},
+		}, "refused That thread is not in your sidebar, so nothing was done."},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			app, fakes, k, pageURL, _ := followApp(t, true, true)

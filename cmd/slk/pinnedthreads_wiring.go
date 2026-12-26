@@ -37,6 +37,7 @@ type pinnedThreadService struct {
 }
 
 var _ ui.PinnedThreadService = pinnedThreadService{}
+var _ ui.UnpinnedThreadService = pinnedThreadService{}
 
 // errNoSlackThread refuses a read of a thread with no Slack thread
 // (docs/fork.md, "A thread with no Slack thread"): there is nothing in
@@ -58,6 +59,31 @@ func (s pinnedThreadService) ChangePin(was, now pinned.Pin) error {
 
 func (s pinnedThreadService) Unpin(k pinned.Key) error {
 	return s.db.UnpinThread(k.Team, k.Channel, k.Thread)
+}
+
+// The threads listed without a pin (ui.UnpinnedThreadService).
+func (s pinnedThreadService) PinsAndUnpinned(team string) ([]pinned.Pin, []pinned.Unpinned, error) {
+	return s.db.PinnedAndUnpinnedThreads(team)
+}
+
+func (s pinnedThreadService) ShowUnpinned(u pinned.Unpinned) error {
+	return s.db.ShowUnpinnedThread(u)
+}
+
+func (s pinnedThreadService) PutUnpinnedBack(u pinned.Unpinned) error {
+	return s.db.PutUnpinnedThreadBack(u)
+}
+
+func (s pinnedThreadService) CloseUnpinned(k pinned.Key) error {
+	return s.db.CloseUnpinnedThread(k)
+}
+
+func (s pinnedThreadService) UnpinInPlace(u pinned.Unpinned) error {
+	return s.db.UnpinThreadInPlace(u)
+}
+
+func (s pinnedThreadService) UndoPinOfUnpinned(u pinned.Unpinned) error {
+	return s.db.UndoPinOfUnpinnedThread(u)
 }
 
 func (s pinnedThreadService) Version() (int64, error) { return s.db.PinnedThreadsVersion() }

@@ -121,7 +121,7 @@ func (a *App) claudeReconnect() tea.Cmd {
 	}
 	if !f.gaveUp && a.now().Sub(f.lostAt) >= reconnectFor {
 		f.gaveUp = true
-		return tea.Batch(a.sessionsGone(nil), a.connectHost())
+		return tea.Batch(a.sessionsGone(nil), a.connectHost()) // threadpage_sessionlost_fork.go
 	}
 	return a.connectHost()
 }
@@ -164,12 +164,20 @@ func (a *App) sessionWelcomed(w claudesession.Welcome) tea.Cmd {
 		present[k] = true
 		cmds = append(cmds, a.sessionJoined(k, s))
 		if s.Exit == nil {
-			cmds = append(cmds, a.endAsked(k), a.decisionOver(k)) // threadpage_sessionlost_fork.go
+			// A thread that is not pinned has its session stopped below
+			// (sessionsUnpinned): one stop.
+			if _, pinnedHere := a.pinnedThread(k); pinnedHere {
+				cmds = append(cmds, a.endAsked(k)) // threadpage_sessionlost_fork.go
+			}
+			cmds = append(cmds, a.decisionOver(k))
 		}
 	}
 	// In this order: what went is lost, what an asked stop ended is
 	// marked, and only then is each lost session decided about.
 	cmds = append(cmds, a.sessionsGone(present), a.stoppedOnRequest(w.Stopped), a.afterLosses(present), a.sessionsUnpinned(w.Sessions)) // threadpage_sessionlost_fork.go
+	// A session an Undo asked to continue, which the welcome found
+	// stopped, is continued now (continueUndone).
+	cmds = append(cmds, a.continueAllUndone())
 	a.followChanged()
 	return tea.Batch(cmds...)
 }

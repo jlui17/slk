@@ -206,6 +206,9 @@
       slk.openPinned?.(r.id);
       return;
     }
+    // From the thread view, which shows no conversation, it opens in the
+    // Slack view (unpinned.js): in his act, before slk answers.
+    slk.threadFull?.toSlack();
     const id = newID();
     say('', r.group === 'other' ? 'Joining…' : '');
     const res = await slk.post({ type: 'jump', id, team: at.team || team(), channel: r.id, thread: '', message: '' });

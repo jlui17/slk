@@ -98,6 +98,12 @@ func (a *App) buildPinned(now time.Time) gui.PinnedSidebar {
 	if open := a.pinnedOpenKey(); open != (pinned.Key{}) {
 		v.Open = gui.PinnedKey(open)
 	}
+	// A thread listed without a pin: its rows, and the one slk's thread
+	// panel shows as the open one (unpinnedthreads_fork.go).
+	v.Unpinned = a.unpinnedRows()
+	if k := (pinned.Key{Team: a.activeTeamID, Channel: a.threadPanel.ChannelID(), Thread: a.threadPanel.ThreadTS()}); a.unpinnedIndex(k) >= 0 {
+		v.Open = gui.PinnedKey(k)
+	}
 	v.Titles.Thread = pinned.TabTitle(slices.Collect(maps.Values(threads)), a.pinnedThreadViewName(threads), now)
 	pinnedTitleItems(&v, a.pinnedTitles.ask != nil, a.pinnedTitles.autoRenames()...) // pinnedthreads_titles_fork.go
 	return v
@@ -259,7 +265,17 @@ func (a *App) pagePinnedMove(act gui.Action, m pinned.Move, choice pinned.Snooze
 	return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Done}}
 }
 
+// pageUnpinThread unpins the thread and stops its session: a session
+// needs a pin. With Stay, which the page sends for the thread its thread
+// view shows, and while slk's thread panel shows that thread, its row
+// stays in the sidebar, listed without a pin (unpinnedthreads_fork.go);
+// any other unpin takes the row out.
 func (a *App) pageUnpinThread(act gui.Action) (tea.Cmd, pageOutcome) {
+	k := pinnedKeyOf(act.Target)
+	shown := a.threadVisible && a.threadPanel.ChannelID() == k.Channel && a.threadPanel.ThreadTS() == k.Thread
+	if u, ok := act.Args.(*gui.UnpinThread); ok && u.Stay && shown && k.HasSlack() && a.unpinnedService() != nil {
+		return a.pagePinnedMove(act, pinned.MoveUnpinInPlace, "")
+	}
 	return a.pagePinnedMove(act, pinned.MoveUnpin, "")
 }
 
@@ -298,6 +314,11 @@ func (a *App) pageOpenPinnedThread(act gui.Action) (tea.Cmd, pageOutcome) {
 	focus := a.focusedPanel
 	cmd := a.openThreadForPermalink(k.Channel, k.Thread, "")
 	a.focusedPanel = focus
+	if a.unpinnedIndex(k) >= 0 {
+		// A thread listed without a pin: he opened it now, which the
+		// list's five count by (unpinnedthreads_fork.go).
+		cmd = tea.Batch(cmd, a.showUnpinnedThread(k))
+	}
 	return cmd, done
 }
 

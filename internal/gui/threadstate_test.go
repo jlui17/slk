@@ -17,6 +17,7 @@ func TestRenderThreadStateEscapesEveryString(t *testing.T) {
 			Sentence: pinned.Sentence{Word: pinned.Word{Kind: pinned.Kind(bad), Text: bad, Shape: pinned.ShapeArc, Tone: pinned.Tone(bad)}, Text: bad}},
 		{TeamID: bad, ChannelID: bad, ThreadTS: bad, Title: bad, Where: bad, Pinned: true, Snoozed: true, Settled: true,
 			Sentence: pinned.Sentence{Word: pinned.Word{Kind: pinned.Kind(bad), Text: bad, Shape: pinned.ShapeTriangle, Chip: true}, Text: bad, Button: "Wake"}},
+		{TeamID: bad, ChannelID: bad, ThreadTS: bad, Listed: true, Sentence: pinned.Sentence{Text: bad, Key: bad}},
 	} {
 		got := renderThreadState(v)
 		for _, b := range []string{"<script>", `"'`, `x</script>`} {
@@ -34,6 +35,14 @@ func TestRenderThreadStateZeroAndNoThread(t *testing.T) {
 	}
 	if got := renderThreadState(ThreadState{TeamID: "T1"}); !strings.Contains(got, "No thread is open.") || strings.Contains(got, "data-action") {
 		t.Errorf("no thread open draws %q", got)
+	}
+}
+
+// A sentence with a key shows it as a key cap before its full stop.
+func TestRenderThreadStateSentenceNamesItsKey(t *testing.T) {
+	got := renderThreadState(ThreadState{TeamID: "T1", ChannelID: "C1", ThreadTS: "1.000001", Listed: true, Sentence: pinned.UnpinnedSentence()})
+	if want := `<span class="tx">It stays in your sidebar until you close it <kbd>q</kbd>.</span>`; !strings.Contains(got, want) {
+		t.Errorf("the listed thread's sentence is not %s:\n%s", want, got)
 	}
 }
 

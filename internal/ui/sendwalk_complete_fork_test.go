@@ -253,7 +253,7 @@ var sendWalkPageActionsLeftOut = map[string][]string{
 		"mark-unread", "marks-list", "message-more", "newest", "older", "open-conversation", "open-direct-message",
 		"open-link", "open-link-in", "open-mentioned-channel", "open-pinned-thread", "open-search-result",
 		"open-slack-link", "open-thread", "open-view", "people-list", "pin-thread", "pins-list", "pins-open",
-		"place-thread", "place-thread-group",
+		"place-thread", "place-thread-group", "show-thread-full", "close-unpinned-thread",
 		"presence", "presence-open", "press", "preview-thread", "profile", "react", "remove-preview", "set-channel-mark",
 		"set-mark", "set-thread-group", "settle-thread", "shortcut-list", "shortcut-run", "show-pane", "snooze-thread",
 		"star", "status-emoji-list", "switch-workspace", "threads-more", "threads-open", "toggle-activity",

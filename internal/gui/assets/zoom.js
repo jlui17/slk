@@ -7,6 +7,9 @@
 // The zoom is the page's own: slk's terminal does not zoom with it, and
 // slk's own t does not zoom the page. A column the zoom hides takes no
 // space, so the page's look report (look.js) does not count it seen.
+// In the t3 look's Slack view and thread view the full screen is the
+// thread view itself (unpinned.js): t and the button go there and back,
+// and nothing zooms.
 (() => {
   let zoomed = false;
   let listWasHidden = false; // Ctrl+B's state when the zoom began, given back after
@@ -33,7 +36,15 @@
     slk.redrawMarks();
     slk.keyline();
   }
-  const toggle = () => set(!zoomed && hasThread() && frameEl.classList.contains('has-channel'));
+  // viewed says the frame's views take t (unpinned.js); full, that the
+  // thread fills the page now, by the thread view or the zoom.
+  const viewed = () => !!slk.threadFull?.applies();
+  const full = () => (viewed() ? slk.threadFull.on() : zoomed);
+  function toggle() {
+    if (!viewed()) return set(!zoomed && hasThread() && frameEl.classList.contains('has-channel'));
+    slk.threadFull.toggle();
+    b.blur(); // the button that turned is another control, as in set
+  }
   slk.zoomed = () => zoomed;
 
   const svg = (d) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -50,16 +61,16 @@
   slk.marks.push({
     clear() {},
     apply() {
-      if (zoomed && !hasThread()) set(false); // the thread closed, or a view took its place
+      if (zoomed && (!hasThread() || viewed())) set(false); // the thread closed, or a view took its place
       const inner = hasThread() ? head.firstElementChild : null;
       if (!inner) return void b.remove();
       const place = slk.place(thread.firstElementChild);
       if (b.dataset.for !== place) b.dataset.for = place;
-      if (b.getAttribute('aria-pressed') !== String(zoomed)) {
-        b.title = zoomed ? 'Back to the columns   t' : 'Full screen   t';
-        b.setAttribute('aria-label', zoomed ? 'Back to the columns' : 'Full screen');
-        b.setAttribute('aria-pressed', String(zoomed));
-        b.innerHTML = zoomed ? shrink : grow;
+      if (b.getAttribute('aria-pressed') !== String(full())) {
+        b.title = full() ? 'Back to the columns   t' : 'Full screen   t';
+        b.setAttribute('aria-label', full() ? 'Back to the columns' : 'Full screen');
+        b.setAttribute('aria-pressed', String(full()));
+        b.innerHTML = full() ? shrink : grow;
       }
       if (b.parentElement === inner) return;
       const x = inner.querySelector(':scope > .cmd-more') || inner.querySelector(':scope > .x');
@@ -78,7 +89,7 @@
       return zoomed ? 'Leave full screen' : 'Show thread full screen';
     },
     get hint() {
-      return zoomed ? 'Leave full screen' : 'Full screen';
+      return full() ? 'Leave full screen' : 'Full screen';
     },
     key: 't',
     order: 89,

@@ -78,11 +78,11 @@ func checkThreadKey(k pinned.Key) error {
 
 // withFirstPrompts is PinnedThreads' answer, pins (read with err), with
 // the first prompt of each thread that has no Slack thread.
-func (db *DB) withFirstPrompts(workspaceID string, pins []pinned.Pin, err error) ([]pinned.Pin, error) {
+func withFirstPrompts(q rowsQuerier, workspaceID string, pins []pinned.Pin, err error) ([]pinned.Pin, error) {
 	if err != nil || len(pins) == 0 {
 		return pins, err
 	}
-	rows, err := db.conn.Query(`
+	rows, err := q.Query(`
 		SELECT thread_ts, first_prompt FROM agent_thread_marks
 		WHERE workspace_id = ? AND channel_id = '' AND first_prompt <> ''`, noSlackWorkspace+workspaceID)
 	if err != nil {

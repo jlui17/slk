@@ -40,7 +40,10 @@ type pinnedThreads struct {
 	// once its pins have loaded; "" before.
 	team    string
 	entries map[pinned.Key]*pinnedEntry
-	groups  []pinned.ThreadGroup // the workspace's thread groups (pinnedthreads_groups_fork.go)
+	// unpinned is the workspace's threads the sidebar lists without a
+	// pin, the one listed last first (unpinnedthreads_fork.go).
+	unpinned []unpinnedThread
+	groups   []pinned.ThreadGroup // the workspace's thread groups (pinnedthreads_groups_fork.go)
 	// groupsListFailed says the last read of the groups failed: groups is
 	// none, and a group slk does not know may be there all the same
 	// (pinnedGroupLeft).
@@ -604,6 +607,7 @@ func (a *App) pinnedLoaded(m PinnedThreadsLoadedMsg) tea.Cmd {
 			a.seedPinned(e, th, false)
 		}
 	}
+	a.unpinnedLoaded(m.Unpinned, m.Threads) // unpinnedthreads_fork.go
 	p.held, p.viewOpen, p.frozen = nil, pinned.Key{}, nil
 	now := a.now()
 	if k := a.pinnedOpenKey(); k != (pinned.Key{}) {

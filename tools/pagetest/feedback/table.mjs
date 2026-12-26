@@ -10,7 +10,9 @@
 //
 //   type   the action it sends
 //   way    the press, in words
-//   setup  presses made first, to put the keys where the press needs them
+//   setup  presses made first, to put the keys where the press needs them;
+//          { until, still } waits for what one of them asked slk for,
+//          and until a press on still (a selector) acts
 //   press  { click: selector } or { keys: [...] }
 //   repeat  the presses that make the same press again, where press alone
 //          does not (the list of actions closed as it ran the row)
@@ -88,6 +90,11 @@ export const presses = [
   { type: 'close-thread', way: "a click on the thread's ✕", press: { click: '#col-main button.x' }, on: 'button.x', line: 'Closing…' },
   { type: 'close-thread', way: 'q', setup: [{ click: '#col-main article.msg .body p' }], press: { keys: ['q'] }, on: null, line: 'Closing…', owes: ['frame'] },
   { type: 'walk-unread', way: 'a', press: { keys: ['a'] }, on: null, line: 'Moving…', owes: ['frame'] },
+  // Enter is pressed in Jump's field: the sign is on the row the keys are
+  // on. It owes still, which measures the selected message (there is none
+  // under Jump, and the row itself goes as Jump closes), and again: with
+  // no answer Jump says "Look at slk, then try again.", not which key.
+  { type: 'jump', way: 'Enter on a row of Jump (Ctrl+P)', setup: [{ keys: ['Ctrl+P', ...'rent'] }, { until: "document.querySelectorAll('.jump-row').length === 1", still: '.jump-row' }], press: { keys: ['Enter'] }, on: '.jump-row', line: 'Opening…', owes: ['still', 'again'] },
 ];
 
 // undriven is every type a person sends that feedback.mjs does not press
@@ -96,7 +103,7 @@ export const presses = [
 export const undriven = {
   'a scene with the box and a file to attach': ['reply', 'send', 'attach', 'detach', 'edit', 'delete', 'remove-preview', 'load-images'],
   'a scene with a layer open over the page (a menu, a picker, a card)': [
-    'message-more', 'open-link-in', 'forward-list', 'forward', 'jump', 'open-search-result', 'hide-author', 'unhide-author', 'copy-profile', 'people-list',
+    'message-more', 'open-link-in', 'forward-list', 'forward', 'open-search-result', 'hide-author', 'unhide-author', 'copy-profile', 'people-list',
     'open-direct-message', 'presence', 'set-status', 'marks-list', 'set-mark', 'set-channel-mark', 'jump-to-mark', 'delete-mark', 'pins-list', 'pins-open', 'shortcut-list', 'shortcut-run',
     'search-here', 'search-step', 'command', 'command-line', 'read-session-options', 'set-session-option', 'show-pane',
   ],
@@ -105,7 +112,7 @@ export const undriven = {
   ],
   'a scene with the pinned sidebar and a thread\'s header': [
     'unpin-thread', 'settle-thread', 'unsettle-thread', 'snooze-thread', 'wake-thread', 'open-pinned-thread', 'undo-thread-move', 'rename-thread', 'auto-rename-thread', 'set-thread-group',
-    'new-thread-group', 'edit-thread-group', 'ungroup-threads', 'place-thread', 'place-thread-group', 'pin-thread',
+    'new-thread-group', 'edit-thread-group', 'ungroup-threads', 'place-thread', 'place-thread-group', 'pin-thread', 'show-thread-full', 'close-unpinned-thread',
   ],
   'a scene with a Claude Code session': ['start-session', 'send-to-session', 'answer-session', 'interrupt-session', 'stop-session', 'continue-session'],
   'a scene with a Slack link, a channel mention and a form': ['open-slack-link', 'open-mentioned-channel', 'form-submit', 'form-close', 'form-open-in-slack'],

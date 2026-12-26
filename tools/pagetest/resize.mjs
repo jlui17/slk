@@ -277,20 +277,24 @@ await section("the panel's divider and the kept widths", async () => {
 
 // ---------- The still rule after a drag ----------
 
+// The page is in the thread view (fresh), which is the t3 look's full
+// screen (unpinned.js): the header's button turns it back to the Slack
+// view.
 await section('the still rule after a drag', async () => {
   await fresh();
+  const view = () => js("frameEl.dataset.view || ''");
   const zoomBtn = await box('#head .zoom');
   await drag(256, 450, 336);
   const zb = await box('#head .zoom');
   const [zx, zy] = [Math.round((zb[0] + zb[2]) / 2), Math.round((zb[1] + zb[3]) / 2)];
   page.refusedPress('a click on the full-screen button the drag just moved', { at: (await movedAt(zx, zy)) + 60 });
   await page.mouse(zx, zy, true);
-  const zoomedEarly = await js("frameEl.classList.contains('thread-zoom')");
+  const turnedEarly = (await view()) !== 'thread';
   const zSaid = await toasted();
-  check("a click on the header's full-screen button 60 ms after the drag last moved it is refused, and the page says it moved", !sameBox(zoomBtn, zb) && !zoomedEarly && zSaid.includes('The page moved. Click again.'), { zoomBtn, zb, zoomedEarly, zSaid });
+  check("a click on the header's full-screen button 60 ms after the drag last moved it is refused, and the page says it moved", !sameBox(zoomBtn, zb) && !turnedEarly && zSaid.includes('The page moved. Click again.'), { zoomBtn, zb, turnedEarly, zSaid });
   await page.untilClickActs([zx, zy]);
   await page.mouse(zx, zy, true);
-  check('once it held still, the same click acts: full screen', await js("frameEl.classList.contains('thread-zoom')"), {});
+  check('once it held still, the same click acts: the thread view turns back to the Slack view', (await view()) === 'slack', { view: await view() });
   function sameBox(a, b) {
     return !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) < 0.5);
   }
@@ -552,18 +556,21 @@ await section('at 1000 px', async () => {
   check('at 1000 px the panel sits under the thread and no panel divider shows; the sidebar\'s does', !(await box('.rz-session')) && !!(await box('.rz-pinned')), {});
 });
 
+// In the t3 look t from the Slack view shows the thread view, which is
+// its full screen, and t there goes back (unpinned.js): nothing zooms.
 await section('full screen', async () => {
-  await fresh();
+  await fresh('slack');
+  const before = await js("frameEl.dataset.view || ''");
   await page.key('t');
   await sleep(200);
   await drag(256, 450, 330);
-  const z = { zoom: await js("frameEl.classList.contains('thread-zoom')"), pinned: await width('#pinned'), main: await box('#col-main') };
+  const z = { before, view: await js("frameEl.dataset.view || ''"), pinned: await width('#pinned'), main: await box('#col-main') };
   await page.key('b', { ctrl: true });
   await page.key('t');
-  const zOut = await js("frameEl.classList.contains('pinned-closed') && !frameEl.classList.contains('thread-zoom')");
+  const zOut = await js("frameEl.classList.contains('pinned-closed') && frameEl.dataset.view === 'slack'");
   await page.key('t');
-  const zIn = await js("frameEl.classList.contains('pinned-closed') && frameEl.classList.contains('thread-zoom')");
-  check('in full screen (t) the sidebar\'s edge drags (330 px, the thread from its edge to the window\'s), and a closed sidebar stays closed through t and t again', z.zoom && z.pinned === 330 && near(z.main[0], 330) && near(z.main[2], 1440) && zOut && zIn, { z, zOut, zIn });
+  const zIn = await js("frameEl.classList.contains('pinned-closed') && frameEl.dataset.view === 'thread'");
+  check('in full screen (t from the Slack view: the thread view) the sidebar\'s edge drags (330 px, the thread from its edge to the window\'s), and a closed sidebar stays closed through t and t again', z.before === 'slack' && z.view === 'thread' && z.pinned === 330 && near(z.main[0], 330) && near(z.main[2], 1440) && zOut && zIn, { z, zOut, zIn });
 });
 
 await section('the slk look', async () => {

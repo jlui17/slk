@@ -86,6 +86,18 @@ type follows struct {
 	// starting is a start-session waiting on Slack's link: a second
 	// press meanwhile would start a second session.
 	starting map[pinned.Key]bool
+	// continuing is a continue (Continue, or his message to the stopped
+	// session) waiting for the store's answer to the pin it made first
+	// (threadpage_sessionpin_fork.go). The thread is pinned here by
+	// then, so a second continue or a start meanwhile would reach the
+	// host before the pin is stored, and the first would then refuse
+	// and take its pin back from under the session: both are refused.
+	continuing map[pinned.Key]bool
+	// pinnedFor is the move that pinned a thread for the start or the
+	// continue of its session, until the host took that request: one
+	// that does not happen takes that pin back
+	// (threadpage_sessionpin_fork.go).
+	pinnedFor map[pinned.Key]int
 	// gen moves with every change to byKey and the transcripts in it:
 	// the page's feeders' key.
 	gen uint64
@@ -261,6 +273,8 @@ func (a *App) pageStartSession(act gui.Action) (tea.Cmd, pageOutcome) {
 		return nil, refused(followUnset)
 	case f.starting[k]:
 		return nil, refused("Claude Code is already starting on this thread, so nothing was started.")
+	case f.continuing[k]:
+		return nil, refused("slk is continuing this thread's session, so nothing was started.")
 	case f.running(k):
 		return nil, refused("Claude Code already follows this thread, so nothing was started.")
 	}
@@ -270,12 +284,18 @@ func (a *App) pageStartSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	if !f.chromeKnown {
 		return a.chromeAsked("nothing was started. Start again in a moment.") // threadpage_sessionchrome_fork.go
 	}
+	// A thread listed without a pin is pinned first: a session needs a
+	// pin (threadpage_sessionpin_fork.go).
+	pin, pinStored, why := a.pinForSession(k)
+	if why != "" {
+		return nil, refused(why)
+	}
 	// The options its row showed (startRefusal checked them), taken before
 	// the start is under way: from then on a stopped session beside it
 	// cannot be continued, and the row would show the thread's own.
 	svc, id, opts := a.messageSvc, act.ID, f.startOptions(k) // threadpage_sessionoptions_fork.go
 	delete(f.fastWentOff, k)                                 // threadpage_sessionfast_fork.go
-	if typed {
+	if typed && pinStored == nil {
 		cmd, why := a.startSession(id, k, text, opts)
 		if why != "" {
 			return nil, refused(why)
@@ -286,12 +306,24 @@ func (a *App) pageStartSession(act gui.Action) (tea.Cmd, pageOutcome) {
 		f.starting = map[pinned.Key]bool{}
 	}
 	f.starting[k] = true
-	return func() tea.Msg {
+	if typed {
+		// His first message on a thread this start pinned first: the
+		// session starts once the store took the pin (startPinned,
+		// threadpage_sessionpin_fork.go), and the thread is held as
+		// starting until then, as a follow's is for Slack's link.
+		return tea.Batch(pin, func() tea.Msg {
+			return startPinStoredMsg{id: id, key: k, stored: pinStored(), first: text, opts: opts}
+		}), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: id}
+	}
+	return tea.Batch(pin, func() tea.Msg {
+		if pinStored != nil && !pinStored() {
+			return followLinkMsg{id: id, key: k, pinNotStored: true, opts: opts}
+		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		link, err := svc.Permalink(ctx, ids.ChannelID(k.Channel), ids.MessageTS(k.Thread), "")
 		return followLinkMsg{id: id, key: k, link: link, err: err, opts: opts}
-	}, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: id}
+	}), pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: id}
 }
 
 // startText is the first message a start-session carries, trimmed, and
@@ -323,6 +355,9 @@ type followLinkMsg struct {
 	err  error
 	// opts is the thread's options its row showed.
 	opts claudesession.Options
+	// pinNotStored says the start pinned the thread first and the store
+	// did not take the pin (pinForSession): no link was asked for.
+	pinNotStored bool
 }
 
 // sessionReplyMsg is the host's answer to one of slk's requests.
@@ -359,6 +394,8 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 	delete(f.starting, m.key)
 	why := ""
 	switch {
+	case m.pinNotStored:
+		why = sessionPinNotStored // threadpage_sessionpin_fork.go
 	case m.err != nil:
 		why = "Slack gave no link for this thread (" + slackSaid(m.err) + "), so nothing was started."
 	case !linkNamesThread(m.link, m.key):
@@ -370,7 +407,8 @@ func (a *App) followLinked(m followLinkMsg) tea.Cmd {
 	}
 	if why != "" {
 		a.threadPage.settleOutcome(m.id, why)
-		return nil
+		// The pin this start made first goes back with it.
+		return a.unpinForSession(m.key) // threadpage_sessionpin_fork.go
 	}
 	return cmd
 }
@@ -613,6 +651,11 @@ func (a *App) sessionReplied(m sessionReplyMsg) tea.Cmd {
 	if m.err == nil && (m.op == "start" || m.op == "continue") {
 		a.chromeSpent(m.key) // threadpage_sessionchrome_fork.go
 	}
+	if (m.op == "start" || m.op == "continue") && m.err == nil {
+		// The host took the start or the continue: the pin made for it
+		// stays, and its notice's Undo is his.
+		delete(a.follows.pinnedFor, m.key)
+	}
 	if t := a.follows.byKey[m.key]; t != nil && m.err != nil {
 		switch m.op {
 		case "start":
@@ -621,6 +664,8 @@ func (a *App) sessionReplied(m sessionReplyMsg) tea.Cmd {
 			// Nothing started, so an End session pressed meanwhile has
 			// nothing to end, and is not kept for the thread's next session.
 			delete(a.follows.stopAsked, m.key)
+			// Nor does the pin this start made first stay.
+			cmd = a.unpinForSession(m.key) // threadpage_sessionpin_fork.go
 		case "continue":
 			var takenUp, unsent bool
 			cmd, takenUp, unsent = a.continueFailed(m.key, m.err) // threadpage_sessionrecord_fork.go
@@ -630,6 +675,14 @@ func (a *App) sessionReplied(m sessionReplyMsg) tea.Cmd {
 				failed = "The session still runs, so your message was not sent. Send it again."
 			case takenUp:
 				failed = ""
+			}
+			// The pin this continue made first stays only with a session
+			// that runs: one the host runs already keeps it (takenUp),
+			// any other continue that did not happen takes it back.
+			if takenUp {
+				delete(a.follows.pinnedFor, m.key)
+			} else {
+				cmd = tea.Batch(cmd, a.unpinForSession(m.key)) // threadpage_sessionpin_fork.go
 			}
 			// His End session, pressed while this continue was on its way,
 			// stands now that nothing started: a session that comes back
@@ -659,7 +712,7 @@ func (a *App) sessionReplied(m sessionReplyMsg) tea.Cmd {
 		a.followChanged()
 	}
 	a.threadPage.settleOutcome(m.id, failed)
-	return tea.Batch(cmd, a.keepSession(m.key))
+	return tea.Batch(cmd, a.keepSession(m.key), a.continueUndone(m.key)) // threadpage_sessionlost_fork.go
 }
 
 // claudeEvent records one event from the host in its session's
@@ -689,9 +742,9 @@ func (a *App) claudeEvent(e claudesession.Event) tea.Cmd {
 	}
 	if prev != pinned.StateStopped && t.ComesBack() {
 		// The host's own end stopped it: lost, not ended.
-		return a.sessionLost(k, e.Exit != nil && e.Exit.ByRequest) // threadpage_sessionlost_fork.go
+		return tea.Batch(a.sessionLost(k, e.Exit != nil && e.Exit.ByRequest), a.continueUndone(k)) // threadpage_sessionlost_fork.go
 	}
-	kept := a.keepSession(k) // threadpage_sessionrecord_fork.go
+	kept := tea.Batch(a.keepSession(k), a.continueUndone(k)) // threadpage_sessionrecord_fork.go, threadpage_sessionlost_fork.go
 	if e.Started != nil {
 		// It runs at the host now: an End session he pressed while it was
 		// on its way there is sent (endAsked).
@@ -709,6 +762,12 @@ func reduceFollow(a *App, msg tea.Msg) (tea.Cmd, bool) {
 	switch m := msg.(type) {
 	case followLinkMsg:
 		return a.followLinked(m), true
+	case sessionPinStoredMsg:
+		return a.continuePinned(m), true // threadpage_sessionpin_fork.go
+	case startPinStoredMsg:
+		return a.startPinned(m), true // threadpage_sessionpin_fork.go
+	case undoPinStoredMsg:
+		return a.undoPinStored(m), true // threadpage_sessionlost_fork.go
 	case sessionReplyMsg:
 		if cmd, ok := a.sessionOptionReplied(m); ok { // threadpage_sessionoptions_fork.go
 			return cmd, true

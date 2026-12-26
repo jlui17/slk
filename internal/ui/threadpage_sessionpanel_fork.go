@@ -105,7 +105,7 @@ func (a *App) buildSessionPanel(key sessionPanelFed, now time.Time) gui.SessionP
 		v.Stopped = &gui.SessionStopped{Why: "Claude Code is not running, and slk cannot start it again here."}
 		v.Placeholder = sessionPlaceholder(pinned.StateStopped)
 	}
-	v = sessionMessageOf(v, canContinue, a.sessionConfigured() && a.followPinned(k))
+	v = sessionMessageOf(v, canContinue, a.sessionConfigured() && a.inSidebar(k)) // unpinnedthreads_fork.go
 	// What Continue, or his message, resumes it with: the page names it
 	// back as he presses. A stopped session slk can continue is the
 	// thread's session still, as one that comes back is: its row shows

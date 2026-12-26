@@ -300,13 +300,17 @@ func Notice(m Move, t Thread, g Group, now time.Time) (what, title string) {
 	switch m {
 	case MovePin:
 		return "Pinned " + placeWords(g), title
-	case MoveUnpin:
-		// Unpinning stops the thread's session.
+	case MoveUnpin, MoveUnpinInPlace:
+		// Unpinning stops the thread's session, where the thread goes
+		// and where it stays listed without a pin (he is in it): its
+		// row under "Not pinned" says where it is.
 		switch t.Session.State {
 		case StateFollowing, StateWorking, StateAsks:
 			return "Unpinned. Its Claude Code session stopped.", title
 		}
 		return "Unpinned", title
+	case MoveClose:
+		return "Closed", title
 	case MoveSettle:
 		return "Settled", title
 	case MoveSnooze:

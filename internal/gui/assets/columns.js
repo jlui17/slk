@@ -234,6 +234,22 @@ function say(text, kind) {
   saying = setTimeout(() => { headNote.textContent = ''; }, 6000);
 }
 
+// closingThread is the thread a close was asked for, until slk answers
+// it, he stops waiting for it (Esc: the same q asks again) or closeBound
+// passes: while it is going, the key line names no key of it (q itself,
+// Reply, and the thread's state's, threadstate.js). closingEnds ends it
+// for the request closingID.
+let closingThread = '';
+let closingID = '';
+let closingEnds = null;
+const closeBound = 10_000;
+slk.stoppedWaiting((id) => id === closingID && closingEnds?.()); // page.js, giveUpWait
+slk.threadClosing = () => closingThread !== '' && closingThread === thread.firstElementChild?.dataset.thread;
+// The frame says so, for the head's key caps (threadstate.css): after
+// every batch too, since the thread the page shows may be another by then.
+const drawClosing = () => frameEl.classList.toggle('thread-closing', slk.threadClosing());
+slk.marks.push({ clear() {}, apply: drawClosing });
+
 // closeThread asks slk to close the thread the page shows, as q does in
 // slk.
 async function closeThread() {
@@ -242,13 +258,34 @@ async function closeThread() {
   const [ch, ts] = root.thread.split('/');
   say('', '');
   const id = newID();
-  const res = await slk.post({ type: 'close-thread', id, team: root.team || '', channel: ch, thread: ts, message: '' });
+  const key = root.thread;
+  const closed = () => {
+    clearTimeout(bound);
+    if (closingThread !== key) return;
+    closingThread = '';
+    drawClosing();
+    slk.keyline();
+  };
+  const bound = setTimeout(closed, closeBound);
+  closingThread = key;
+  [closingID, closingEnds] = [id, closed];
+  drawClosing();
+  slk.keyline();
+  // A thread the sidebar lists without a pin leaves it with the close
+  // (pinned.js), in the same act: slk is asked for that first, while its
+  // place is the one this act names, and for the close once it has
+  // taken that (after), so the close's move of slk's place refuses
+  // neither.
+  const unlisted = slk.pinnedList?.closeUnpinned(root.thread) || null;
+  const res = await slk.post({ type: 'close-thread', id, team: root.team || '', channel: ch, thread: ts, message: '' }, unlisted ? { after: unlisted } : {});
   if (res?.status === 202) {
     slk.track(id, (state, reason) => {
+      if (state !== 'pending') closed();
       if (state === 'refused' || state === 'failed') say(reason, state);
     });
     return;
   }
+  closed();
   say(res?.text || 'slk did not answer. Press q or ✕ again.', 'failed');
 }
 
@@ -259,7 +296,7 @@ slk.action({
   key: 'q',
   order: 90,
   group: 'Thread',
-  applies: () => shown().channel && shown().thread !== '',
+  applies: () => shown().channel && shown().thread !== '' && !slk.threadClosing(),
   run: closeThread,
 });
 head.addEventListener('click', (e) => {

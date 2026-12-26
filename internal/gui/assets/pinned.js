@@ -55,7 +55,7 @@
   const reachable = shown;
   const stops = () => [...slot.querySelectorAll('.pn-stop')].filter(visible);
   const stopKey = (el) => el.dataset.key || `nav:${el.dataset.nav}`;
-  const threadRows = () => [...slot.querySelectorAll('.pn-row')].filter(visible);
+  const threadRows = () => [...slot.querySelectorAll('.pn-row:not([data-early])')].filter(visible);
   const rowByKey = (key) => (key ? threadRows().find((r) => r.dataset.key === key) || null : null);
   // stopByKey is a thread's row or a group's header that shows, by its
   // key: what a menu was opened for.
@@ -88,8 +88,11 @@
   // rows are applied inside it (pinnedHTML, internal/gui/pinned.go). A
   // thread's row is applied inside it too: a title that lands changes its
   // .ttl alone, and the row stays the element a press is on its way to.
-  const partKey = (el) => el.dataset.key || (el.dataset.shelf && `shelf ${el.dataset.shelf}`) || (el.dataset.nav && `nav ${el.dataset.nav}`) || (el.matches('.pn-group') && `group ${el.dataset.group}`) || '';
-  const holdsRows = (el) => el.matches('.pn, .pn-list, .pn-foot, .pn-shelf, .pn-srows, .pn-chunk, .pn-group, .pn-grows, .pn-row');
+  // The "Not pinned" part (its label and its box) has a name of its own:
+  // it comes and goes, and the elements after it keep theirs.
+  const partKey = (el) => el.dataset.key || (el.dataset.shelf && `shelf ${el.dataset.shelf}`) || (el.dataset.nav && `nav ${el.dataset.nav}`) || (el.matches('.pn-group') && `group ${el.dataset.group}`)
+    || (el.matches('.pn-unlab') && 'unpinned label') || (el.matches('.pn-unpinned') && 'unpinned') || '';
+  const holdsRows = (el) => el.matches('.pn, .pn-unpinned, .pn-list, .pn-foot, .pn-shelf, .pn-srows, .pn-chunk, .pn-group, .pn-grows, .pn-row');
 
   function draw(next) {
     const listTop = slot.querySelector('.pn-list')?.scrollTop ?? 0;
@@ -99,7 +102,7 @@
       drawNotice();
       lastOpen = null;
       slot.replaceChildren();
-      frameEl.classList.remove('has-pinned');
+      frameEl.classList.remove('has-pinned', 'row-ahead');
       closeMenus();
       leave();
       return;
@@ -228,8 +231,261 @@
       if (on) n.setAttribute('aria-current', 'true');
       else n.removeAttribute('aria-current');
     }
+    applyUnpinned();
+    markAhead();
     markCuts(); // a fold, a shelf or a chunk changed what there is to scroll to
   }
+  // markAhead says, as classes, where the page's own rows are ahead of
+  // slk (unpinned.css): on the pinned list, that it holds a row the page
+  // drew; on the frame, that the open thread's row is the page's own, or
+  // is hidden under "Not pinned" (closed or pinned, before slk answers).
+  function markAhead() {
+    root.querySelector(':scope > .pn-list')?.classList.toggle('has-early', !!root.querySelector(':scope > .pn-list > .pn-row[data-early]'));
+    frameEl.classList.toggle('row-ahead', !!root.querySelector('.pn-row[data-early][aria-current="true"], .pn-unpinned > .pn-row[hidden][aria-current="true"]'));
+  }
+
+  // ---------- Threads listed without a pin ----------
+
+  // slk draws the rows under "Not pinned" (internal/gui/unpinned.go;
+  // docs/fork.md, "Open threads show in the sidebar"). Three things are
+  // the page's own, so that his act shows at once, before slk answers:
+  // early, the thread he just showed in the thread view (unpinned.js),
+  // drawn as a row until slk's part has a row for it, or slk refuses;
+  // closing, the rows he closed, hidden until slk answers; and moving,
+  // the rows f moved between "Not pinned" and "Pinned" (a pin, or an
+  // unpin of the thread he is in), each drawn in its new part as
+  // waiting, with slk's row hidden, until slk draws the move, refuses it,
+  // or has not answered for moveBound. A thread listed without a pin has
+  // no Claude Code session (a session needs a pin), so a close stops
+  // nothing and every closed row hides.
+  let early = null; // { key, channel, thread, title, where, glyph, text, waits }
+  const closing = new Set();
+  const moving = new Map(); // key -> { to: 'pinned' | 'unpinned', timer }
+  // ownMoves holds the threads whose row the page moved in his press
+  // (moveEarly) until slk's notice of that move comes, or slk refuses or
+  // does not answer: that notice rings no open thread's row (drawNotice).
+  const ownMoves = new Set();
+  const moveBound = 10_000; // ms, as a landing waits (marks.js)
+  const slkRow = (key) => root?.querySelector(`.pn-row:not([data-early])[data-key="${CSS.escape(key)}"]`) || null;
+  // waits says el is a row the page drew for a move slk has not answered:
+  // it takes no key and no click of a row until slk's row stands there.
+  const waits = (el) => !!el && 'waiting' in el.dataset;
+  const unpinned = (row) => 'unpinned' in row.dataset;
+  const unpinnedRow = (key) => root?.querySelector(`.pn-row[data-unpinned]:not([data-early])[data-key="${CSS.escape(key)}"]`) || null;
+
+  // earlyRow is the row of t as slk will draw it (unpinnedHTML), marked
+  // as the open thread's unless t.current says not, with no button:
+  // slk's row brings them. t.waits draws it as waiting, and t.stop lets
+  // the keyboard stand on it.
+  function earlyRow(t) {
+    const row = make('div', t.stop ? 'pn-row pn-stop' : 'pn-row');
+    Object.assign(row.dataset, { early: '', unpinned: '', key: t.key, channel: t.channel, thread: t.thread });
+    if (t.waits) row.dataset.waiting = '';
+    if (t.current ?? true) row.setAttribute('aria-current', 'true');
+    row.title = `${t.title} · ${t.where}`;
+    const top = make('span', 'top');
+    top.innerHTML = t.glyph; // slk's own icon, from the part it drew
+    const ttl = make('span', 'ttl');
+    ttl.textContent = t.title;
+    top.append(ttl);
+    if (t.text) {
+      const st = make('span', 'st');
+      st.dataset.tone = 'grey';
+      st.textContent = t.text;
+      top.append(st);
+    }
+    row.append(top);
+    return row;
+  }
+
+  // movedRow is the row of from, slk's row of a thread, as the part it
+  // moves to will draw it, drawn as waiting: one line under "Not pinned";
+  // where it is and its title under "Pinned" (pinnedRowHTML), with no
+  // word and no button, which slk's row brings.
+  function movedRow(from, to) {
+    const { key, channel, thread } = from.dataset;
+    const title = from.querySelector('.ttl').textContent;
+    const glyph = from.querySelector('.top > svg')?.outerHTML || '';
+    const current = from.getAttribute('aria-current') === 'true';
+    if (to === 'unpinned') return earlyRow({ key, channel, thread, title, where: from.querySelector('.ch')?.textContent || '', glyph, text: '', waits: true, stop: true, current });
+    const row = make('div', 'pn-row pn-stop');
+    Object.assign(row.dataset, { early: '', waiting: '', key, channel, thread, rank: 'quiet' });
+    if (current) row.setAttribute('aria-current', 'true');
+    row.title = title;
+    const top = make('span', 'top');
+    top.innerHTML = glyph;
+    const ch = make('span', 'ch');
+    ch.textContent = from.title.slice(title.length + 3); // an unpinned row's title is "Title · where"
+    top.append(ch);
+    const ttl = make('span', 'ttl');
+    ttl.textContent = title;
+    row.append(top, ttl);
+    return row;
+  }
+
+  function applyUnpinned() {
+    for (const el of root.querySelectorAll('[data-early]')) el.remove();
+    for (const r of root.querySelectorAll('.pn-row[data-unmarked]')) {
+      r.setAttribute('aria-current', 'true');
+      delete r.dataset.unmarked;
+    }
+    for (const r of root.querySelectorAll('.pn-row[data-moved]')) {
+      r.hidden = false;
+      delete r.dataset.moved;
+    }
+    if (early && root.querySelector(`.pn-row[data-key="${CSS.escape(early.key)}"]`)) early = null; // slk lists it, or it is pinned
+    // A move slk drew, or whose row is gone, is over.
+    const moves = [];
+    for (const [key, m] of moving) {
+      const from = slkRow(key);
+      if (from && unpinned(from) === (m.to === 'pinned')) moves.push([from, m.to]);
+      else endMove(key, m);
+    }
+    let lab = root.querySelector(':scope > .pn-unlab');
+    let box = root.querySelector(':scope > .pn-unpinned');
+    if (!box && (early || moves.some(([, to]) => to === 'unpinned'))) {
+      lab = make('div', 'pn-lab pn-unlab');
+      lab.textContent = 'Not pinned';
+      box = make('div', 'pn-unpinned');
+      lab.dataset.early = box.dataset.early = '';
+      root.querySelector(':scope > .pn-lab:not(.pn-unlab)')?.before(lab, box);
+    }
+    if (early) {
+      // The early row is where he is: the row slk still marks is not,
+      // until slk answers (unmarked gives its mark back).
+      for (const r of root.querySelectorAll('.pn-row[aria-current="true"]')) {
+        r.removeAttribute('aria-current');
+        r.dataset.unmarked = '';
+      }
+      box.prepend(earlyRow(early));
+    }
+    for (const [from, to] of moves) {
+      from.hidden = true;
+      from.dataset.moved = '';
+      const row = movedRow(from, to);
+      if (to === 'unpinned') {
+        box.prepend(row);
+        continue;
+      }
+      // Under "Pinned" it stands first of the rows that do not need him:
+      // slk sorts the list by each thread's last activity and the places
+      // he gave by hand, which the page does not have, so slk's row may
+      // stand elsewhere.
+      const list = root.querySelector(':scope > .pn-list');
+      const under = [...list.children].find((el) => el.matches('.pn-glab') || (el.matches('.pn-row, .pn-group') && (el.matches('.pn-group') ? el.querySelector(':scope > .pn-ghead') : el)?.dataset.rank !== 'needs'));
+      list.insertBefore(row, under || null);
+    }
+    if (!box) return;
+    for (const r of box.children) r.hidden = closing.has(r.dataset.key) || 'moved' in r.dataset;
+    lab.hidden = box.hidden = ![...box.children].some((r) => !r.hidden);
+  }
+
+  // moveEarly draws the row of the thread key in the part f moves it to
+  // ('pinned' or 'unpinned') at once, as waiting, and answers what the
+  // request's track is to hear: slk's answer ends the wait, and slk's own
+  // rows stand. With no answer in moveBound the row goes back and the key
+  // line says so. null when slk drew no row to move.
+  function moveEarly(key, to) {
+    const from = slkRow(key);
+    if (!from || unpinned(from) !== (to === 'pinned') || moving.has(key)) return null;
+    // The notice of his last move on this thread says what is no longer
+    // so ("Pinned in your list" as he unpins): it goes.
+    if (!toastEl.hidden && toastEl.dataset.ring === key) hideToast();
+    const m = { to, timer: 0, over: null, isOver: null };
+    m.over = new Promise((done) => { m.isOver = done; });
+    const end = (why = '') => {
+      if (moving.get(key) !== m) return;
+      endMove(key, m);
+      applyOwn();
+      kb.mark();
+      if (why) {
+        ownMoves.delete(key);
+        slk.toast(why, 'failed');
+      }
+      slk.keyline();
+    };
+    m.timer = setTimeout(() => end('slk did not answer. Look at slk, then try again.'), moveBound);
+    moving.set(key, m);
+    drawMoving();
+    ownMoves.add(key);
+    applyOwn();
+    kb.mark();
+    slk.keyline();
+    return (state) => {
+      if (state === 'pending') return;
+      if (state !== 'done') ownMoves.delete(key);
+      end();
+    };
+  }
+  function endMove(key, m) {
+    clearTimeout(m.timer);
+    moving.delete(key);
+    drawMoving();
+    m.isOver();
+  }
+  // The frame says the row of the thread the page shows is on its way,
+  // for the key cap of the head's Pin or Unpin (threadstate.css): after
+  // every batch too, since the thread shown may be another by then.
+  const drawMoving = () => frameEl.classList.toggle('row-moving', moving.has(thread.firstElementChild?.dataset.thread));
+  slk.marks.push({ clear() {}, apply: drawMoving });
+
+  // showEarly draws the row of the thread t at once; dropEarly takes it
+  // away when slk would not list it.
+  function showEarly(t) {
+    if (!root || root.querySelector(`.pn-row:not([data-early])[data-key="${CSS.escape(t.key)}"]`)) return;
+    early = t;
+    applyOwn();
+    reveal(root.querySelector('.pn-row[data-early]'));
+  }
+  function dropEarly(key) {
+    if (early?.key !== key) return;
+    early = null;
+    applyOwn();
+  }
+
+  // pinKey pins the thread of an unpinned row where it is: its row moves
+  // under "Pinned" at once (moveEarly), and the keyboard's row goes with
+  // it (kb, by its key).
+  const pinKey = (row) => send('pin-thread', row.dataset.channel, row.dataset.thread, { open: false }, moveEarly(row.dataset.key, 'pinned'));
+
+  // closeUnpinned takes the thread key out of the sidebar, when it is
+  // listed without a pin: its row hides at once, the keyboard on it going
+  // to the row after it, and slk is asked. A thread whose unpin in place
+  // still waits for slk (moveEarly) is listed as far as he sees: its row
+  // goes too, and slk is asked once it answered the unpin. It answers the
+  // request as sent (a promise that settles once slk took it), or null
+  // when the thread is not listed.
+  function closeUnpinned(key) {
+    const wasEarly = early?.key === key;
+    const row = unpinnedRow(key);
+    const unpinning = moving.get(key)?.to === 'unpinned' ? moving.get(key) : null;
+    if (!row && !wasEarly && !unpinning) return null;
+    if (wasEarly) early = null;
+    if (row || unpinning) {
+      if (row && inSide && kb.el() === row) {
+        const all = stops();
+        const i = all.indexOf(row);
+        const next = all[i + 1] || all[i - 1];
+        moveTo(next);
+        // The keyboard came to this row with his q: a second q that came
+        // with it is not for this row (the keys' handler).
+        if (next) cameTo = { at: performance.now(), key: stopKey(next), says: 'The row just closed. Look, then press again.' };
+      }
+      closing.add(key);
+    }
+    applyOwn();
+    kb.mark();
+    const [channel, ts] = key.split('/');
+    return send('close-unpinned-thread', channel, ts, {}, (state) => {
+      if (state === 'pending' || !closing.delete(key)) return;
+      applyOwn();
+      kb.mark();
+    }, unpinning ? { after: unpinning.over } : {});
+  }
+  // closeKey is Close thread on an unpinned row: the thread the page
+  // shows is closed as q closes it (columns.js, which asks closeUnpinned
+  // here), another only leaves the sidebar.
+  const closeKey = (row) => (thread.firstElementChild?.dataset.thread === row.dataset.key ? closeThread() : closeUnpinned(row.dataset.key));
 
   // reveal scrolls the list (or the open shelf) that holds el by the
   // smallest move that shows it, and not at all when it shows already.
@@ -341,7 +597,9 @@
 
   // drawNotice shows the newest notice's toast and rings what it is
   // about for the first 2.4 s: the row, or the folded shelf's or group's
-  // header that holds it, or the whole block of a group he placed.
+  // header that holds it, or the whole block of a group he placed. The
+  // open thread's row has no ring when the page moved it in his press
+  // (ownMoves).
   function drawNotice() {
     const el = root?.querySelector('.pn-notice');
     if (!el) {
@@ -352,7 +610,7 @@
     const id = el.dataset.id;
     if (notice?.id !== id) {
       hideToast();
-      notice = { id, at: drawnOnce ? performance.now() : -Infinity, left: toastShows, from: 0 };
+      notice = { id, at: drawnOnce ? performance.now() : -Infinity, left: toastShows, from: 0, own: ownMoves.delete(el.dataset.ring) };
       if (drawnOnce) {
         showToast(el);
         if (!toasts.matches('.pointer-on:hover')) runToast();
@@ -361,6 +619,9 @@
     const age = performance.now() - notice.at;
     if (age >= 2400) return;
     const row = rowByKey(el.dataset.ring);
+    // He is in that thread and saw its row move as he pressed: the row's
+    // fill says where he is, and a ring on it reads as the keyboard's.
+    if (notice.own && row?.getAttribute('aria-current') === 'true') return;
     const hid = [...slot.querySelectorAll('.pn-row')].find((r) => r.dataset.key === el.dataset.ring);
     const group = el.dataset.ringGroup && [...slot.querySelectorAll('.pn-list .pn-group')].find((g) => g.dataset.group === el.dataset.ringGroup);
     const ring = group || row || hid?.closest('.pn-shelf')?.querySelector(':scope > .pn-shead') || hid?.closest('.pn-group')?.querySelector(':scope > .pn-ghead');
@@ -458,6 +719,7 @@
 
   // press is Enter on a stop, or a click on it.
   function press(el) {
+    if (waits(el)) return;
     if (el.classList.contains('pn-row')) return openRow(el);
     if (el.classList.contains('pn-shead')) return toggleShelf(el.closest('.pn-shelf'));
     if (el.classList.contains('pn-ghead')) return toggleGroup(el.closest('.pn-group'));
@@ -486,9 +748,9 @@
   // send posts an action on the thread channel/ts in the sidebar's
   // workspace; a refusal or failure says why in the key line. track
   // hears where it stands.
-  async function send(type, channel, ts, fields = {}, track = null) {
+  async function send(type, channel, ts, fields = {}, track = null, opts = {}) {
     const id = newID();
-    const res = await slk.post({ type, id, team: root?.dataset.team || '', channel, thread: ts, message: '', ...fields });
+    const res = await slk.post({ type, id, team: root?.dataset.team || '', channel, thread: ts, message: '', ...fields }, opts);
     if (res?.status === 202) {
       slk.track(id, (state, reason) => {
         if (state === 'refused' || state === 'failed') slk.toast(reason, state);
@@ -497,6 +759,7 @@
       return;
     }
     slk.toast(res?.text || 'slk did not answer. Look at slk, then try again.', 'failed');
+    track?.('failed', id);
   }
 
   // openRow has slk open row's thread. Once slk has, the frame shows the
@@ -538,19 +801,26 @@
   // act sends a move on row's thread. A row other than the open thread's
   // leaves where it was, so the keyboard goes on to the next row (the open
   // thread's row stays in sight wherever it goes).
-  function act(row, action, fields = {}) {
+  function act(row, action, fields = {}, track = null) {
     if (inSide && kb.el() === row && row.getAttribute('aria-current') !== 'true') {
       const rows = threadRows();
       const i = rows.indexOf(row);
       const next = rows[i + 1] || rows[i - 1];
       if (next) moveTo(next);
     }
-    send(action, row.dataset.channel, row.dataset.thread, fields);
+    send(action, row.dataset.channel, row.dataset.thread, fields, track);
   }
 
   const menuAction = (row, ...actions) => row.querySelector('.pn-rowmenu')?.querySelector(actions.map((a) => `[data-action="${a}"]`).join(','))?.dataset.action || '';
   const settleKey = (row) => act(row, menuAction(row, 'settle-thread', 'unsettle-thread'));
-  const unpinKey = (row) => act(row, 'unpin-thread');
+  // Unpin on the thread he is in (the thread view shows it) keeps its row
+  // in the sidebar, under "Not pinned": stay, and the row moves there at
+  // once (moveEarly). On another row the thread leaves the sidebar.
+  const unpinStays = (row) => (row.getAttribute('aria-current') === 'true' && frameEl.dataset.view === 'thread' ? { stay: true } : {});
+  function unpinKey(row) {
+    const fields = unpinStays(row);
+    act(row, 'unpin-thread', fields, fields.stay ? moveEarly(row.dataset.key, 'unpinned') : null);
+  }
   // A row's thread has a Claude Code session when the sessions list has
   // a row for it; s opens the thread with the session's panel showing
   // (session.js), as the open thread's chip shows it.
@@ -637,7 +907,7 @@
   // The key a row menu's item shows: the sidebar's key for the same move.
   // A group's menu has r for Rename… and i for Icon…, as a thread's has r
   // for its Rename… (pinnedtitle.js).
-  const itemKeys = { snooze: keys.snooze, 'wake-thread': keys.snooze, 'settle-thread': keys.settle, 'unsettle-thread': keys.settle, group: keys.group, 'unpin-thread': keys.pin, rename: 'r', icon: 'i' };
+  const itemKeys = { snooze: keys.snooze, 'wake-thread': keys.snooze, 'settle-thread': keys.settle, 'unsettle-thread': keys.settle, group: keys.group, 'unpin-thread': keys.pin, rename: 'r', icon: 'i', 'pin-thread': keys.pin, 'close-unpinned-thread': 'q' };
   slk.pinnedItemKeys = itemKeys; // pinnedtitle.js adds its items' keys
 
   // menuRow is what a menu was opened for: a thread's row, or for the
@@ -828,7 +1098,8 @@
     // "Order by activity again": the row gives up the place it was
     // dragged to (pinneddrag.js) and stays where the keyboard is.
     if (action === 'order-auto') return send('place-thread', row.dataset.channel, row.dataset.thread, { auto: true });
-    act(row, action);
+    if (action === 'unpin-thread') unpinKey(row);
+    else act(row, action);
   }
 
   // chooseGroup acts on a thread's group menu: into a group, out of its
@@ -916,17 +1187,20 @@
     if (fieldEl.contains(document.activeElement)) document.activeElement.blur();
     if (back) {
       enter(key);
-      fieldBack = { at: performance.now(), key };
+      cameTo = { at: performance.now(), key, says: fieldClosed };
     }
     slk.keyline();
   }
-  // fieldBack is when the field last gave the keyboard back, and to which
-  // row or header: a key on it within fieldStill ms of that (a second
-  // Enter that came with the one that saved) is refused, as a click is
-  // on a control that just showed (page.js's clickStill).
-  let fieldBack = { at: -Infinity, key: '' };
+  // cameTo is when the page last put the keyboard on a row or header by
+  // itself, and on which: the field gave it back, or the row he closed
+  // left and the keyboard went to the next. A key on it within fieldStill
+  // ms of that (a second Enter that came with the one that saved, a
+  // second q) is refused with says, as a click is on a control that just
+  // showed (page.js's clickStill).
+  let cameTo = { at: -Infinity, key: '', says: '' };
   const fieldStill = 400;
-  slk.pinnedFieldBack = (key) => { fieldBack = { at: performance.now(), key }; }; // pinnedtitle.js's field too
+  const fieldClosed = 'The field just closed. Look, then press again.';
+  slk.pinnedFieldBack = (key) => { cameTo = { at: performance.now(), key, says: fieldClosed }; }; // pinnedtitle.js's field too
 
   // placeField keeps the field under what it was opened for, and closes
   // it once that no longer shows; a group's field says the group went.
@@ -1046,6 +1320,8 @@
   const snoozeAct = (row) => row.querySelector('.pn-act[data-act="snooze"]');
   function pressAct(b) {
     const row = b.closest('.pn-row');
+    // An unpinned row's two: Pin (f) and Close thread (q).
+    if (unpinned(row)) return b.dataset.act === 'pin-thread' ? pinKey(row) : closeKey(row);
     if (b.getAttribute('aria-expanded') === 'true') closeMenu('snooze');
     else if (b.dataset.act === 'snooze' || b.dataset.act === 'wake-thread') snoozeKey(row, 'act');
     else settleKey(row);
@@ -1108,7 +1384,7 @@
   // Shift it is the browser's own menu. The keyboard stays where it is.
   slot.addEventListener('contextmenu', (e) => {
     const row = e.target.closest('.pn-row, .pn-ghead');
-    if (!row || e.shiftKey) return;
+    if (!row || e.shiftKey || 'unpinned' in row.dataset || waits(row)) return; // an unpinned row has no menu: its two moves are its buttons
     e.preventDefault();
     openMenu(row.classList.contains('pn-ghead') ? 'group' : 'row', row, { x: e.clientX, y: e.clientY });
   });
@@ -1176,14 +1452,20 @@
     const first = chord;
     chord = false;
     const k = e.key;
-    if (e.timeStamp - fieldBack.at < fieldStill && kb.el() && stopKey(kb.el()) === fieldBack.key && !['j', 'k', 'ArrowDown', 'ArrowUp', 'Escape'].includes(k)) {
+    if (e.timeStamp - cameTo.at < fieldStill && kb.el() && stopKey(kb.el()) === cameTo.key && !['j', 'k', 'ArrowDown', 'ArrowUp', 'Escape'].includes(k)) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      slk.toast('The field just closed. Look, then press again.', 'refused');
+      slk.toast(cameTo.says, 'refused');
       return;
     }
     const el = kb.el();
-    const row = el?.classList.contains('pn-row') ? el : null;
+    // A row drawn as waiting (moveEarly) takes no key of a row until slk
+    // answers: the keys that move the keyboard go on.
+    const idle = waits(el);
+    const row = el?.classList.contains('pn-row') && !idle ? el : null;
+    // A row listed without a pin takes Enter, f (Pin) and q (Close
+    // thread); e, w, T and s are a pinned row's.
+    const un = !!row && unpinned(row);
     let fn = null;
     if (k === 'g' && !first) chord = true;
     else if (k === 'g' || k === 'Home') fn = () => moveTo(stops()[0]);
@@ -1191,12 +1473,13 @@
     else if (k === 'k' || k === 'ArrowUp') fn = () => reveal(kb.move(-1));
     else if (k === 'G' || k === 'End') fn = () => moveTo(stops().at(-1));
     else if (k === 'PageDown' || k === 'PageUp') fn = () => pageBy(k === 'PageDown' ? 1 : -1);
-    else if (k === 'Enter' || k === ' ') fn = () => el && press(el);
-    else if (k === keys.settle) fn = () => row && settleKey(row);
-    else if (k === keys.snooze) fn = () => row && snoozeKey(row);
-    else if (k === keys.pin) fn = () => row && unpinKey(row);
-    else if (k === keys.session) fn = () => row && sessionKey(row);
-    else if (k === keys.group) fn = () => groupKey(el);
+    else if (k === 'Enter' || k === ' ') fn = () => el && press(el); // press takes none on a waiting row
+    else if (k === keys.settle) fn = () => row && !un && settleKey(row);
+    else if (k === keys.snooze) fn = () => row && !un && snoozeKey(row);
+    else if (k === keys.pin) fn = () => row && (un ? pinKey(row) : unpinKey(row));
+    else if (k === 'q') fn = () => un && closeKey(row);
+    else if (k === keys.session) fn = () => row && !un && sessionKey(row);
+    else if (k === keys.group) fn = () => !un && !idle && groupKey(el);
     else if (k === keys.prevThread) fn = () => stepThread(-1, true);
     else if (k === keys.nextThread) fn = () => stepThread(1, true);
     else if (k === 'Escape') fn = back;
@@ -1260,6 +1543,7 @@
     all: () => [
       { keys: ['j', 'k'], label: 'Move' },
       { keys: ['↵'], label: 'Open a thread or fold a shelf or group' },
+      { keys: ['q'], label: 'Close a thread that is not pinned' },
       { keys: [keys.undo], label: 'Undo the move its notice names, while it shows' },
       { keys: [keys.group], label: "Group a thread… or open a group's menu…" },
       { keys: [keys.prevThread, keys.nextThread], label: 'Previous, next thread' },
@@ -1268,9 +1552,18 @@
     hints: () => {
       const el = kbRow();
       const out = [{ keys: ['j', 'k'], label: 'Move' }];
-      if (el?.classList.contains('pn-shead') || el?.classList.contains('pn-ghead')) {
+      if (waits(el)) {
+        // A row that waits for slk has no key of its own yet.
+      } else if (el?.classList.contains('pn-shead') || el?.classList.contains('pn-ghead')) {
         out.push({ keys: ['↵'], label: el.getAttribute('aria-expanded') === 'true' ? 'Fold' : 'Unfold', run: () => rowNow(el) && press(el) });
         if (el.classList.contains('pn-ghead')) out.push({ keys: [keys.group], label: 'Open group menu…', run: () => rowNow(el) && groupKey(el) });
+      } else if (el?.classList.contains('pn-row') && unpinned(el)) {
+        // A thread that is not pinned: Enter, Pin and Close thread, as
+        // the thread's own keys do to it while it is the open one (same).
+        const k = el.dataset.key;
+        out.push({ keys: ['↵'], label: 'Open', same: `open ${k}`, run: () => rowNow(el) && press(el) });
+        out.push({ keys: [keys.pin], label: 'Pin', same: `pin ${k}`, run: () => rowNow(el) && pinKey(el) });
+        out.push({ keys: ['q'], label: 'Close thread', run: () => rowNow(el) && closeKey(el) });
       } else if (el?.classList.contains('pn-row')) {
         // same says what a key does to which thread: the thread's own
         // key does it to the open one (threadstate.js), and the list of
@@ -1313,8 +1606,11 @@
     openMenu('snooze', row, anchor);
     return true;
   };
-  // quiet says a key on the row or header the field gave the keyboard
-  // back to is still refused (fieldBack): for tools/pagetest, which waits
+  // quiet says a key on the row or header the page put the keyboard on
+  // by itself is still refused (cameTo): for tools/pagetest, which waits
   // it out as a reader does.
-  slk.pinnedList = { shown, reachable, active: here, enter, leave, snooze, about, quiet: () => performance.now() - fieldBack.at < fieldStill };
+  slk.pinnedList = {
+    shown, reachable, active: here, enter, leave, snooze, about, quiet: () => performance.now() - cameTo.at < fieldStill,
+    showEarly, dropEarly, moveEarly, moving: (key) => moving.has(key), closeUnpinned,
+  };
 })();

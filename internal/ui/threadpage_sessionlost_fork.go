@@ -49,6 +49,12 @@ type lostSessions struct {
 	// does not bring it back. It is for that session alone: a start or a
 	// continue that fails ends it, and so does the thread's next start.
 	stopAsked map[pinned.Key]bool
+	// undoContinues is each session an Undo asked to continue
+	// (continueOnUndo) until slk has: one whose stop is still on its way
+	// to the host is continued once it reads stopped. Any continue of
+	// the session spends the ask (resumeSession), so does his ending it
+	// again, and it stands no longer than undoContinuesFor.
+	undoContinues map[pinned.Key]undoAsk
 	// hostBackAt is when the claude host last answered a dial: slk's
 	// first welcome, or the first after it lost the host. A loss slk
 	// finds long after is not continued by itself (Loss.Late).
@@ -76,6 +82,7 @@ func mark(m *map[pinned.Key]bool, k pinned.Key) {
 func (a *App) endedByReader(k pinned.Key) tea.Cmd {
 	f := &a.follows
 	t := f.byKey[k]
+	delete(f.undoContinues, k) // he ended it again
 	switch {
 	case t == nil:
 		return nil
@@ -140,16 +147,142 @@ const endKept = "slk ends the session once the claude host answers."
 // endAsked sends the stop the reader asked for and the host did not get,
 // now that the host runs k's session: his End session stands. One line
 // where a welcome names a running session, and where a session starts.
+// The thread may have no pin by then: an unpin, or the Undo of the pin
+// a start made, that came before the host had the session's process. No
+// session runs on a thread without a pin.
 func (a *App) endAsked(k pinned.Key) tea.Cmd {
 	f := &a.follows
-	// A thread that is not pinned has its session stopped at the welcome
-	// already (sessionsUnpinned).
-	if _, pinnedHere := a.pinnedThread(k); !f.stopAsked[k] || f.host == nil || !pinnedHere {
+	if !f.stopAsked[k] || f.host == nil {
 		return nil
 	}
 	return a.sessionRequest("", k, "stop", func(ctx context.Context, h SessionHost, key string) error {
 		return h.Stop(ctx, key)
 	})
+}
+
+// endsOnUnpin says k's session runs at the host, so an unpin of its
+// thread stops it, and the Undo of that unpin continues it
+// (continueOnUndo). One that is stopped, or lost and waiting to come
+// back, ran nothing the unpin ended.
+func (f *follows) endsOnUnpin(k pinned.Key) bool {
+	t := f.byKey[k]
+	return t != nil && t.State != pinned.StateStopped
+}
+
+// continueOnUndo continues k's session, which the unpin this Undo takes
+// back stopped: the thread is pinned as it was, so its session runs as it
+// did, with what his Continue would send (continuePrompt). As a start
+// and a Continue do, it waits for the store's answer to the write that
+// pins the thread (pinStored, threadpage_sessionpin_fork.go; the Undo
+// queued that write just before), so no session runs with its pin not
+// stored. A session whose stop is still on its way to the host is
+// continued once it reads stopped (continueUndone, one line where a
+// session's state moves): the host runs one process a session. One slk
+// cannot continue (no id yet, or Claude Code no longer has it) stays
+// stopped, and its panel says why.
+func (a *App) continueOnUndo(k pinned.Key) tea.Cmd {
+	f := &a.follows
+	if f.byKey[k] == nil {
+		return nil
+	}
+	if f.undoContinues == nil {
+		f.undoContinues = map[pinned.Key]undoAsk{}
+	}
+	f.undoContinues[k] = undoAsk{at: a.now()}
+	stored := a.pinStored(k)
+	return func() tea.Msg { return undoPinStoredMsg{key: k, stored: stored()} }
+}
+
+// undoAsk is an Undo's ask to continue a session: when he pressed it,
+// and whether the store has answered that the thread is pinned again.
+type undoAsk struct {
+	at     time.Time
+	stored bool
+}
+
+// undoContinuesFor is how long an Undo's ask to continue stands: long
+// enough for a stop that is on its way to the host, and for slk to find
+// the host again after it gave up on it (reconnectFor and the slow
+// redials after). A session that ends later than that ends by itself,
+// for what the Undo knew, and is not continued with nobody pressing. A
+// fixed time, and not the life of a notice: the Undo's notice is gone
+// at the press.
+const undoContinuesFor = 2 * time.Minute
+
+// undoPinStoredMsg is the store's answer to the write an Undo of an
+// unpin pinned the thread with: stored says the thread is pinned there.
+type undoPinStoredMsg struct {
+	key    pinned.Key
+	stored bool
+}
+
+// undoPinStored takes that answer: the Undo's ask stands from here, or
+// goes when the store did not take the pin.
+func (a *App) undoPinStored(m undoPinStoredMsg) tea.Cmd {
+	f := &a.follows
+	ask, asked := f.undoContinues[m.key]
+	if !asked {
+		return nil // he ended or continued it meanwhile
+	}
+	if !m.stored {
+		delete(f.undoContinues, m.key)
+		return nil
+	}
+	ask.stored = true
+	f.undoContinues[m.key] = ask
+	return a.continueUndone(m.key)
+}
+
+// undoNotInBypass is the transcript's line when an Undo did not continue
+// the session its unpin stopped.
+const undoNotInBypass = "slk did not continue it with the Undo: it ran in Bypass permissions, which runs only in a start or a continue you press. Continue runs it again."
+
+// continueUndone continues k's session when an Undo asked for it
+// (continueOnUndo), its pin is stored, the ask still stands
+// (undoContinuesFor) and the session reads stopped now. It makes the checks his
+// Continue makes (continueRefusal's), and one more in place of the
+// options his Continue shows him: a session that would run in Bypass
+// permissions is not continued, since that mode runs only in a start or
+// a continue he presses with the panel saying so
+// (threadpage_sessionbypass_fork.go). It stays stopped, with Continue,
+// and a line says why.
+func (a *App) continueUndone(k pinned.Key) tea.Cmd {
+	f := &a.follows
+	t := f.byKey[k]
+	ask, asked := f.undoContinues[k]
+	if !asked || !ask.stored || t == nil {
+		return nil
+	}
+	if a.now().Sub(ask.at) > undoContinuesFor {
+		delete(f.undoContinues, k)
+		return nil
+	}
+	if t.State != pinned.StateStopped {
+		return nil
+	}
+	delete(f.undoContinues, k)
+	if a.resumeRefusal(k) != "" || t.AwaitsHost {
+		return nil
+	}
+	if opts, _ := f.continueOptions(k); opts.Mode == claudesession.ModeBypass {
+		t.Noted(undoNotInBypass, a.now())
+		a.followChanged()
+		return nil
+	}
+	return a.resumeSession(k, f.continuePrompt(k), false, "")
+}
+
+// continueAllUndone is continueUndone for every session an Undo asked
+// to continue: one line where sessions stop with no event of their own,
+// at the host's welcome. Not where slk gives the host up: a continue
+// sent to a host it cannot reach fails and spends the ask, and the
+// welcome of the host it finds again would have nothing to continue.
+func (a *App) continueAllUndone() tea.Cmd {
+	var cmds []tea.Cmd
+	for k := range a.follows.undoContinues {
+		cmds = append(cmds, a.continueUndone(k))
+	}
+	return tea.Batch(cmds...)
 }
 
 // lostEndedByReader ends k's lost session as the reader's: it reads
@@ -392,6 +525,8 @@ func (a *App) resumeRefusal(k pinned.Key) string {
 		return sessionUnset
 	case f.starting[k] || f.running(k):
 		return "Claude Code already follows this thread, so nothing was continued."
+	case f.continuing[k]:
+		return "slk is already continuing this thread's session, so nothing more was continued."
 	case !f.canContinue(k):
 		return "This thread has no session slk can continue. Start a new one."
 	}
@@ -435,7 +570,8 @@ func (a *App) resumeSession(k pinned.Key, message string, bySlk bool, id string)
 	delete(f.restored, k)
 	delete(f.undecided, k)
 	delete(f.stopAsked, k)
-	f.bypassSpent(k) // threadpage_sessionbypass_fork.go
+	delete(f.undoContinues, k) // an Undo's ask was for the session as it stopped
+	f.bypassSpent(k)           // threadpage_sessionbypass_fork.go
 	r.Options = opts
 	setRecord(&f.launching, k, r)
 	a.followChanged()
@@ -471,32 +607,65 @@ const sessionStoppedAsSent = "This thread's Claude Code session has stopped, so 
 // message, never at the open of the thread.
 func (a *App) pageWakeSession(act gui.Action) (tea.Cmd, pageOutcome) {
 	k := pinnedKeyOf(act.Target)
-	f := &a.follows
 	args := act.Args.(*gui.SessionPrompt)
 	text := trimPrompt(args.Text) // threadpage_session_fork.go
-	switch why := a.resumeRefusal(k); {
+	if why := a.wakeRefusal(k, text, args.Shown); why != "" {
+		return nil, refused(why)
+	}
+	pending := pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
+	// A thread listed without a pin is pinned first, as his Continue pins
+	// it, and the session wakes once the store took the pin
+	// (continuePinned, threadpage_sessionpin_fork.go).
+	pin, pinStored, why := a.pinForSession(k)
+	switch {
 	case why != "":
 		return nil, refused(why)
+	case pinStored != nil:
+		id, shown := act.ID, args.Shown
+		a.follows.continuesOncePinned(k) // threadpage_sessionpin_fork.go
+		return tea.Batch(pin, func() tea.Msg {
+			return sessionPinStoredMsg{id: id, key: k, stored: pinStored(), shown: shown, text: &text}
+		}), pending
+	}
+	return a.wakeSession(k, text, act.ID), pending
+}
+
+// wakeRefusal is why slk will not wake k's session with his message
+// text, "" when it will: slk can resume it (resumeRefusal), it does not
+// still wait for the host, the message is one to send, and the session's
+// options are still what its panel showed as he sent it (shown).
+func (a *App) wakeRefusal(k pinned.Key, text, shown string) string {
+	f := &a.follows
+	switch why := a.resumeRefusal(k); {
+	case why != "":
+		return why
 	case f.byKey[k].AwaitsHost:
-		return nil, refused("slk is still connecting to the claude host, so nothing was sent. Look, then send it again.")
+		return "slk is still connecting to the claude host, so nothing was sent. Look, then send it again."
 	case text == "":
-		return nil, refused("There is nothing to send.")
+		return "There is nothing to send."
 	case len([]rune(text)) > maxPrompt:
-		return nil, refused("That prompt is too long to send.")
+		return "That prompt is too long to send."
 	}
 	// A message that names no options was sent to a session that ran (the
 	// page names them only to one no process runs): it stopped as he sent.
-	if args.Shown == "" && !f.comesBack(k) {
-		return nil, refused(sessionStoppedAsSent)
+	if shown == "" && !f.comesBack(k) {
+		return sessionStoppedAsSent
 	}
-	if opts, _ := f.continueOptions(k); args.Shown != opts.String() {
-		return nil, refused("The session's options changed as you sent that, so nothing was sent. Look at them, then send it again.")
+	if opts, _ := f.continueOptions(k); shown != opts.String() {
+		return "The session's options changed as you sent that, so nothing was sent. Look at them, then send it again."
 	}
-	cmd := a.resumeSession(k, text, false, act.ID)
+	return ""
+}
+
+// wakeSession resumes k's session with his message text as its prompt,
+// for the action id.
+func (a *App) wakeSession(k pinned.Key, text, id string) tea.Cmd {
+	f := &a.follows
+	cmd := a.resumeSession(k, text, false, id)
 	before := f.beforeContinue[k]
 	before.typed = true
 	f.beforeContinue[k] = before
-	return cmd, pageOutcome{Outcome: gui.Outcome{State: gui.Pending}, awaits: act.ID}
+	return cmd
 }
 
 // continueByItself continues k's session, whose turn was lost, with

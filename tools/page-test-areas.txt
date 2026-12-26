@@ -23,6 +23,7 @@ notice-toast
 toasts
 threadstate
 zoom-sidebar
+unpinned
 followpage
 list
 listfilter

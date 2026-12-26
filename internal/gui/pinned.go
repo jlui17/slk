@@ -66,6 +66,9 @@ type PinnedSidebar struct {
 	// ThreadGroups is every thread group that holds a row, by name, for
 	// the group menu (pinnedgroups.go).
 	ThreadGroups []pinned.ThreadGroup
+	// Unpinned is the threads listed without a pin, above "Pinned"
+	// (unpinned.go); Open names one of them as it names a pinned row.
+	Unpinned []UnpinnedRow
 }
 
 // PinnedSessions is the sessions line at the sidebar's foot and the
@@ -207,6 +210,7 @@ var pinnedShapes = map[string]string{
 	"pencil":                        `<path d="M11.2 2.6a1.5 1.5 0 0 1 2.2 2.2L5.5 12.7l-3 .8.8-3z"/><path d="m9.8 4 2.2 2.2"/>`,
 	"ungroup":                       `<rect x="2.5" y="2.5" width="5" height="5" rx="1"/><rect x="8.5" y="8.5" width="5" height="5" rx="1"/><path d="M10.5 2.5h3v3M5.5 13.5h-3v-3"/>`,
 	"shut":                          `<rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11M10 6.5 8.5 8l1.5 1.5"/>`,
+	"close":                         `<path d="m4 4 8 8M12 4l-8 8"/>`,
 	"more":                          `<circle cx="3.5" cy="8" r="1" class="fill"/><circle cx="8" cy="8" r="1" class="fill"/><circle cx="12.5" cy="8" r="1" class="fill"/>`,
 	"offline":                       `<path d="M2.5 6.5a8 8 0 0 1 11 0M4.7 9a5 5 0 0 1 6.6 0M8 12v.1M2.5 2.5l11 11"/>`,
 	"wake":                          `<circle cx="8" cy="9" r="4.5"/><path d="M8 6.6V9l1.6 1.1M3 3.9 5 2.4M13 3.9 11 2.4"/>`,
@@ -259,6 +263,7 @@ func renderPinned(v PinnedSidebar) string {
 		fmt.Fprintf(&b, `<span class="pn-count" title="%d new in the Inbox">%d</span>`, v.SlackCount, v.SlackCount)
 	}
 	b.WriteString(`</span></div></nav>`)
+	b.WriteString(unpinnedHTML(v.Unpinned, v.Open)) // unpinned.go
 	b.WriteString(`<div class="pn-lab">Pinned</div>`)
 	if v.Offline != "" {
 		b.WriteString(`<p class="pn-conn" role="status">` + pinnedIcon("offline", "") + `<span>` + esc(v.Offline) + `</span></p>`)

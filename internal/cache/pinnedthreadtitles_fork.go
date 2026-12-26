@@ -33,12 +33,12 @@ func (db *DB) migratePinnedThreadTitles() error {
 
 // withPinnedTitles is PinnedThreads' answer, pins (read with err), with
 // each pin's titles filled in.
-func (db *DB) withPinnedTitles(workspaceID string, pins []pinned.Pin, err error) ([]pinned.Pin, error) {
+func withPinnedTitles(q rowsQuerier, workspaceID string, pins []pinned.Pin, err error) ([]pinned.Pin, error) {
 	if err != nil || len(pins) == 0 {
 		return pins, err
 	}
 	slack, noSlack := bothWorkspaces(workspaceID) // threadworkspace_fork.go
-	rows, err := db.conn.Query(`
+	rows, err := q.Query(`
 		SELECT channel_id, thread_ts, auto_title, typed_title
 		FROM agent_thread_marks
 		WHERE `+workspaceThreads+` AND (auto_title <> '' OR typed_title <> '')`, slack, noSlack)

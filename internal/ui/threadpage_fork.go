@@ -55,9 +55,12 @@ type threadPage struct {
 	// slk's focus where it is while it lands (threadpage_links_fork.go):
 	// a move is that one while it is slk's pendingLinkNav.
 	linkNav *pendingLinkNav
-	header  pageHeader // slk's commands on the headers (threadpage_commands_fork.go)
-	toasts  pageToasts // slk's toasts about the page's actions (threadpage_toasts_fork.go)
-	cli     pageCLI    // the commands a shell sent (threadpage_cli_fork.go)
+	// slackLink is the Slack link the page last opened, until it lands
+	// (threadpage_linklands_fork.go).
+	slackLink pageSlackLink
+	header    pageHeader // slk's commands on the headers (threadpage_commands_fork.go)
+	toasts    pageToasts // slk's toasts about the page's actions (threadpage_toasts_fork.go)
+	cli       pageCLI    // the commands a shell sent (threadpage_cli_fork.go)
 	// folds is the reader's rules of Folded messages
 	// (threadpage_foldrules_fork.go).
 	folds   pageFoldRules

@@ -1,0 +1,47 @@
+/* Threads the sidebar lists without a pin (docs/fork.md, "Open threads
+   show in the sidebar"; rows: internal/gui/unpinned.go, pinned.js): the
+   part labelled "Not pinned", between the nav rows and "Pinned". It
+   holds five rows, so it does not scroll and the pinned list under it
+   keeps the scroll. */
+[data-look="t3"] {
+  .pn-unpinned { flex: none; padding: 0 8px; }
+  /* A row he closed is hidden until slk answers (pinned.js), and the
+     label with its last row; so is slk's row of a thread f moved, whose
+     place the page's own row takes in the other part. */
+  .pn-unlab[hidden], .pn-unpinned > [hidden], .pn-row[data-moved] { display: none; }
+  /* A row the page drew for what slk has not answered yet (a pin, an
+     unpin in place, a link that is opening) is dim: the one sign of a row
+     that waits. It has no button, and takes no key of a row. */
+  .pn-row[data-waiting] { opacity: .55; }
+  /* "Nothing pinned yet" goes as his first pin's row shows (has-early
+     on the list: pinned.js, markAhead). */
+  .pn-list.has-early > :is(.pn-first, .pn-none) { display: none; }
+
+  /* A row is one line, the height of a nav row: the conversation's
+     mark and the title. A pinned row has two lines or three, so the two
+     parts differ by the rows' shape and by their labels, not by a
+     colour. */
+  .pn-row[data-unpinned] { padding: 4px 10px; }
+  .pn-row[data-unpinned] .top { height: 20px; gap: 7px; }
+  .pn-row[data-unpinned] .ttl { flex: 1 1 auto; min-width: 0; margin: 0; }
+  .pn-row[data-unpinned] .st { margin-left: 0; }
+
+  /* Its two buttons, Pin and Close thread, stand where a pinned row's
+     stand, at the row's right end (it has no "…"), and show as those
+     do. */
+  .pn-row[data-unpinned] .pn-acts { right: 6px; }
+  &:not(.pn-dragging) :is(.pn-row[data-unpinned]:hover, .pinned-keys .pn-row[data-unpinned].at) .top { padding-right: 52px; }
+  /* While the page's own row stands for the open thread, before slk
+     lists it, the thread's sentence says "Not pinned." and no more: slk's
+     words still say it is not in the sidebar. Nor more once he closed
+     the thread (q) or pinned it (f), before slk answers: "It stays in
+     your sidebar until you close it." is no longer so. The frame says
+     either (row-ahead: pinned.js, markAhead). A :has() on the page's top
+     asked the same, and put the whole page in every :has() invalidation
+     (tools/pagetest/gesture-restyle.mjs). */
+  .frame.row-ahead .ts-sentence[data-kind="not-pinned"] .tx { display: none; }
+  /* The row the page draws before slk lists the thread has no button
+     yet. */
+  .pn-row[data-early] { cursor: default; }
+  .pn-row[data-early] .top { padding-right: 0; }
+}

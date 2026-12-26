@@ -234,11 +234,14 @@ type Word struct {
 // Sentence is the line under the open thread's header: the row's word
 // as a sentence, the cause in grey, and a button when he parked the
 // thread ("Wake" or "Un-settle"). Word is zero when the row shows a
-// time.
+// time. Key is the key that does what Text ends on, shown as a key cap
+// before Text's full stop: the key line has no room for it under 1440
+// px.
 type Sentence struct {
 	Word   Word
 	Text   string
 	Button string
+	Key    string
 }
 
 // ThirdLine is the third line of a row that needs him. Chip is the
@@ -330,4 +333,10 @@ const (
 	MoveSnooze   Move = "snooze"
 	MoveWake     Move = "wake"
 	MovePlace    Move = "place" // a place or a group given by hand (place.go)
+	// MoveUnpinInPlace unpins the thread he is in, which stays in the
+	// sidebar without a pin (its session stops, as at any unpin), and
+	// MoveClose takes a thread listed without a pin out of the sidebar
+	// (unpinned.go).
+	MoveUnpinInPlace Move = "unpin-in-place"
+	MoveClose        Move = "close"
 )

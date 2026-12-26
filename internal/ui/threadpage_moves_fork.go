@@ -89,14 +89,19 @@ func (a *App) pageWalkHistory(act gui.Action) (tea.Cmd, pageOutcome) {
 // workspace it belongs to first when that is another one slk is signed
 // in to, and opens it in the browser when slk cannot.
 func (a *App) pageOpenSlackLink(act gui.Action) (tea.Cmd, pageOutcome) {
-	url := strings.TrimSpace(act.Args.(*gui.OpenSlackLink).URL)
-	if _, ok := slackurl.Parse(url); !ok {
+	args := act.Args.(*gui.OpenSlackLink)
+	url := strings.TrimSpace(args.URL)
+	link, ok := slackurl.Parse(url)
+	if !ok {
 		return nil, refused(slackLinkErrorText + ", so nothing was opened.")
 	}
 	if why := a.pageTerminalBusy(true); why != "" {
 		return nil, refused(why)
 	}
 	cmd := a.pageMove(func() tea.Cmd { return a.openFinderPermalink(url) })
+	// Where it lands, the page selects the linked message, and a thread
+	// it opened in the thread view is listed (threadpage_linklands_fork.go).
+	a.threadPage.slackLink = pageSlackLink{awaits: landKey(act.ID), link: link, full: args.Full}
 	return landsLater(act, pageSwitchSteps("", cmd))
 }
 

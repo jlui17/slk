@@ -613,7 +613,12 @@ var pinnedWalkReads = []string{"PinnedThreads", "PinnedThreadGroups", "PinnedThr
 // pinnedWalkLeftOut is the cache's methods that name the pinned tables
 // and that the walk does not call, each with why.
 var pinnedWalkLeftOut = map[string]string{
-	"PruneSessionRecords": "reads agent_thread_marks to keep a pinned thread's session record, and writes no pinned row",
+	"PruneSessionRecords":      "reads agent_thread_marks to keep a pinned thread's session record, and writes no pinned row",
+	"ShowUnpinnedThread":       "reads agent_thread_marks to leave a pinned thread as it is, and writes no pinned row",
+	"PutUnpinnedThreadBack":    "ShowUnpinnedThread without its trim: it reads agent_thread_marks to leave a pinned thread as it is, and writes no pinned row",
+	"UndoPinOfUnpinnedThread":  "UnpinThreadInPlace without its trim: to the pins it is UnpinThread's delete of the row, which the walk draws (TestUnpinnedThreads_AnUndoTakesNoThreadOut holds what it lists)",
+	"PinnedAndUnpinnedThreads": "PinnedThreads, which the walk reads after every call, in a read transaction with the unpinned threads (TestPinnedAndUnpinnedThreads_ReadsBothAsOneWriteLeftThem)",
+	"UnpinThreadInPlace":       "to the pins it is UnpinThread's delete of the row, which the walk draws; what it adds is a row of unpinned_threads, no pinned table (TestUnpinThreadInPlace_ListsTheThreadAndEndsItsSessionAsAnUnpinDoes holds both)",
 }
 
 // pinnedWalkVersionMoves is the calls that move the version though no
